@@ -15,15 +15,23 @@ describe("AdminNav", () => {
     expect(screen.queryByText("Settings")).not.toBeInTheDocument();
   });
 
+  it("shows Lab reports to an owner and hides it from an editor", () => {
+    const { rerender } = render(<AdminNav role="owner" />);
+    expect(screen.getByRole("link", { name: "Lab reports" })).toBeInTheDocument();
+
+    rerender(<AdminNav role="editor" />);
+    expect(screen.queryByText("Lab reports")).not.toBeInTheDocument();
+  });
+
   it("lists every other item for an editor, in order", () => {
     render(<AdminNav role="editor" />);
     const labels = screen.getAllByRole("listitem").map((item) => item.textContent);
 
+    // Lab reports are Owner only (D42), so an editor never sees the item.
     expect(labels.map((label) => label?.replace("Coming soon", ""))).toEqual([
       "Home",
       "Products",
       "Orders",
-      "Lab reports",
       "Content",
       "Discounts",
       "Customers",
@@ -34,15 +42,19 @@ describe("AdminNav", () => {
     render(<AdminNav role="owner" />);
 
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    // Home, Products (Phase 2) and Orders (Phase 3) are links; the rest wait for their phase.
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    // Home, Products, Orders and Lab reports (Phases 2–4) are links; the rest wait for their phase.
+    expect(screen.getAllByRole("link")).toHaveLength(4);
     expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute(
       "href",
       "/admin/products",
     );
     expect(screen.getByRole("link", { name: "Orders" })).toHaveAttribute("href", "/admin/orders");
-    expect(screen.getByText("Lab reports").closest("[aria-disabled='true']")).not.toBeNull();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(5);
+    expect(screen.getByRole("link", { name: "Lab reports" })).toHaveAttribute(
+      "href",
+      "/admin/lab-reports",
+    );
+    expect(screen.getByText("Content").closest("[aria-disabled='true']")).not.toBeNull();
+    expect(screen.getAllByText("Coming soon")).toHaveLength(4);
   });
 
   it("closes the drawer through onNavigate and is reachable by keyboard", async () => {

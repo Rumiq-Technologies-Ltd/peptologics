@@ -46,8 +46,9 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     label: "Lab reports",
     href: "/admin/lab-reports",
     icon: FlaskConicalIcon,
-    available: false,
-    minRole: "editor",
+    available: true,
+    // Lab reports are an Owner-only area (D42).
+    minRole: "owner",
   },
   {
     label: "Content",

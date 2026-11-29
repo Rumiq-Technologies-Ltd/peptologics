@@ -27,6 +27,8 @@ export const INDEX = {
 
 export const CATALOG_PARTITION = "PRODUCTS";
 export const OPEN_NOTIFICATIONS_PARTITION = "NOTIF_OPEN";
+/** Sparse `GSI1` partition holding every lab report, so `/lab-testing` reads them in one Query (D42). */
+export const COA_REPORTS_PARTITION = "COAS";
 
 /** The counter is advanced from this value, so a fresh table issues PL-001000 first. */
 export const ORDER_COUNTER_START = 999;
@@ -53,6 +55,11 @@ export const keys = {
     PK: `ORDER#${orderId}`,
     SK: `NOTE#${createdAt}#${noteId}`,
   }),
+  /** A lab report lives in its product's partition (D42). */
+  coaReport: (productId: string, reportId: string): TableKey => ({
+    PK: `PRODUCT#${productId}`,
+    SK: `COA#${reportId}`,
+  }),
   idempotency: (idempotencyKey: string): TableKey => ({
     PK: `IDEMP#${idempotencyKey}`,
     SK: "GUARD",
@@ -71,6 +78,9 @@ export const keys = {
 
 /** Sort-key prefixes inside an order's partition, for reading one kind of child item. */
 export const ORDER_SK = { item: "ITEM#", notification: "NOTIF#", note: "NOTE#" } as const;
+
+/** Sort-key prefix of a lab report inside its product's partition. */
+export const COA_SK_PREFIX = "COA#";
 
 /** GSI2 partition holding one order, so the admin can open an order by its number. */
 export function orderNumberPartition(orderNumber: string): string {
@@ -297,6 +307,44 @@ export function buildOrderLineItem(line: OrderLineSource): Item {
     strength_mg: Number(line.strength_mg),
     updated_at: line.updated_at ?? line.created_at,
     entity: "order_item",
+  });
+}
+
+// --- Lab reports (D42) --------------------------------------------------------
+
+export interface CoaReportSource {
+  id: string;
+  product_id: string;
+  /** Null for a report issued to another company, which has no lab verification (D27). */
+  lab_id?: string | null;
+  /** Stored exactly as typed, apart from trimming. Absent when unverified. */
+  report_code?: string | null;
+  lot?: string | null;
+  /** As the lab states it, for example "99.88%". */
+  purity?: string | null;
+  /** `/coa/<file>` or a media address. Absent on a link-only report. */
+  file?: string | null;
+  role: "current" | "previous" | "archived";
+  previous_label?: string | null;
+  version?: number;
+  deleted_at?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+/**
+ * A lab report. Every report carries the sparse `GSI1PK=COAS` keys, sorted by product then report,
+ * so the public page reads all of them with one Query and no Scan.
+ */
+export function buildCoaReportItem(report: CoaReportSource): Item {
+  return compact({
+    ...report,
+    ...keys.coaReport(report.product_id, report.id),
+    GSI1PK: COA_REPORTS_PARTITION,
+    GSI1SK: `${report.product_id}#${report.id}`,
+    entity: "coa_report",
+    version: report.version ?? 1,
+    updated_at: report.updated_at ?? report.created_at,
   });
 }
 

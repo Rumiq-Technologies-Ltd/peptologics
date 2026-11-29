@@ -15,7 +15,6 @@ import {
 import { CoaFacts, VerifyWithLabLink } from "@/features/coa/components/CoaFacts";
 import {
   DEFAULT_PREVIOUS_LABEL,
-  getCoaEntry,
   getPreviousReport,
   isPdf,
   type CoaEntry,
@@ -32,8 +31,8 @@ import { cn } from "@/utils/cn";
  * itself in a dialog rather than a new tab, so the visitor never loses the page they
  * were reading.
  *
- * The list is the catalog filtered to products with an entry in `COA_ENTRIES` (the single
- * source of truth for COAs, keyed by slug), so a product without one simply does not
+ * The list is the catalog filtered to products with an entry in `entries` (keyed by slug; read
+ * from DynamoDB, or from `coaReports.ts` in Supabase mode), so a product without one simply does not
  * appear rather than offering a dead button. A hosted image scan shows in the dialog; a
  * hosted PDF opens in a new tab from the dialog; a link-only product shows the lab
  * reports and sends the customer to the lab.
@@ -44,6 +43,8 @@ import { cn } from "@/utils/cn";
 export interface CoaLibraryProps {
   /** The active catalog. Products without a certificate are filtered out here. */
   products: readonly Product[];
+  /** The published COAs, keyed by product slug: from DynamoDB or `coaReports.ts` (D42). */
+  entries: Readonly<Record<string, CoaEntry>>;
 }
 
 /**
@@ -69,9 +70,9 @@ interface ViewedCoa {
   entry: CoaEntry;
 }
 
-export function CoaLibrary({ products }: CoaLibraryProps) {
+export function CoaLibrary({ products, entries }: CoaLibraryProps) {
   const documented = products.flatMap((product): ViewedCoa[] => {
-    const entry = getCoaEntry(product.slug);
+    const entry = Object.hasOwn(entries, product.slug) ? entries[product.slug] : undefined;
     return entry ? [{ product, entry }] : [];
   });
 

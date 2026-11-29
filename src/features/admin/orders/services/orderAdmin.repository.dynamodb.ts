@@ -1,13 +1,8 @@
 import "server-only";
 
-import {
-  GetCommand,
-  QueryCommand,
-  TransactWriteCommand,
-  type QueryCommandInput,
-  type TransactWriteCommandInput,
-} from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 
+import { commitAdminSteps, queryAllItems as queryAll } from "@/features/admin/services/adminCommit";
 import { getDocumentClient, getTableName } from "@/lib/dynamodb/client.server";
 import {
   INDEX,
@@ -19,31 +14,15 @@ import {
 import { toDatabaseError } from "@/lib/dynamodb/errors";
 
 import {
-  MAX_TRANSACTION_ITEMS,
   OrderWriteConflict,
   type OrderAdminRepository,
-  type OrderWriteStep,
+  type OrderConflictKind,
 } from "./orderAdmin.repository";
 
 /**
  * Order reads and writes for the admin. Persistence only: the rules live in the service.
  * No call here scans the table: every read is a Query on a key or an index.
  */
-
-/** Follows `LastEvaluatedKey` until the Query is exhausted. */
-async function queryAll(input: QueryCommandInput): Promise<Item[]> {
-  const client = getDocumentClient();
-  const items: Item[] = [];
-  let startKey: Record<string, unknown> | undefined;
-
-  do {
-    const page = await client.send(new QueryCommand({ ...input, ExclusiveStartKey: startKey }));
-    items.push(...((page.Items ?? []) as Item[]));
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
-
-  return items;
-}
 
 export function createDynamoOrderAdminRepository(): OrderAdminRepository {
   return {
@@ -140,77 +119,11 @@ export function createDynamoOrderAdminRepository(): OrderAdminRepository {
       return total;
     },
 
-    async commit(steps): Promise<void> {
-      if (steps.length > MAX_TRANSACTION_ITEMS) {
-        throw toDatabaseError("orderAdmin.commit", new Error("Too many items in one change."));
-      }
-
-      const input: TransactWriteCommandInput = {
-        TransactItems: steps.map((step) => toTransactItem(step)),
-      };
-
-      try {
-        await getDocumentClient().send(new TransactWriteCommand(input));
-      } catch (error) {
-        const conflict = conflictFrom(error, steps);
-        if (conflict) throw conflict;
-        throw toDatabaseError("orderAdmin.commit", error);
-      }
-    },
+    commit: (steps) =>
+      commitAdminSteps<OrderConflictKind>(steps, {
+        operation: "orderAdmin.commit",
+        defaultConflict: "version",
+        toConflict: (kind) => new OrderWriteConflict(kind),
+      }),
   };
-}
-
-function toTransactItem(
-  step: OrderWriteStep,
-): NonNullable<TransactWriteCommandInput["TransactItems"]>[number] {
-  const TableName = getTableName();
-  const condition = step.condition && {
-    ConditionExpression: step.condition.expression,
-    ExpressionAttributeNames: step.condition.names,
-    ExpressionAttributeValues: step.condition.values,
-  };
-
-  if (step.kind === "put") return { Put: { TableName, Item: step.item, ...condition } };
-
-  if (step.kind === "check") {
-    return {
-      ConditionCheck: {
-        TableName,
-        Key: step.key,
-        ConditionExpression: step.condition.expression,
-        ExpressionAttributeNames: step.condition.names,
-        ExpressionAttributeValues: step.condition.values,
-      },
-    };
-  }
-
-  return {
-    Update: {
-      TableName,
-      Key: step.key,
-      UpdateExpression: step.update,
-      ConditionExpression: step.condition?.expression,
-      // The update's own names and values sit beside the condition's.
-      ExpressionAttributeNames: mergeOrUndefined(step.names, step.condition?.names),
-      ExpressionAttributeValues: mergeOrUndefined(step.values, step.condition?.values),
-    },
-  };
-}
-
-function mergeOrUndefined<T>(
-  a?: Record<string, T>,
-  b?: Record<string, T>,
-): Record<string, T> | undefined {
-  return a || b ? { ...a, ...b } : undefined;
-}
-
-/** Maps a cancelled transaction to the first step whose condition failed. */
-function conflictFrom(error: unknown, steps: readonly OrderWriteStep[]): OrderWriteConflict | null {
-  if (!(error instanceof Error) || error.name !== "TransactionCanceledException") return null;
-
-  const reasons = (error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons;
-  const index = reasons?.findIndex((reason) => reason.Code === "ConditionalCheckFailed") ?? -1;
-  if (index < 0) return null;
-
-  return new OrderWriteConflict(steps[index]?.onConflict ?? "version");
 }

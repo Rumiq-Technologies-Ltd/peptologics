@@ -22,6 +22,8 @@ test.describe("admin disabled (the default server)", () => {
     "/admin/products/new",
     "/admin/orders",
     "/admin/orders/PL-001032",
+    "/admin/lab-reports",
+    "/admin/lab-reports/11111111-1111-4111-8111-111111111111",
     "/api/auth/sign-in",
     "/api/auth/sign-up",
   ]) {
@@ -47,6 +49,8 @@ test.describe("admin enabled", () => {
     "/admin/products/new",
     "/admin/orders",
     "/admin/orders/PL-001032",
+    "/admin/lab-reports",
+    "/admin/lab-reports/11111111-1111-4111-8111-111111111111",
   ]) {
     test(`signed out, ${path} redirects to sign-in`, async ({ request }) => {
       const response = await request.get(path, { maxRedirects: 0 });

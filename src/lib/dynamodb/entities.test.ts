@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  COA_SK_PREFIX,
+  buildCoaReportItem,
   buildLiveSlugGuard,
   buildNotificationItem,
   buildRetiredSlugGuard,
@@ -216,5 +218,48 @@ describe("staff notes (D41)", () => {
   it("keeps the order's version optional so copied orders need none", () => {
     const [item] = buildOrderItems(order);
     expect(item).not.toHaveProperty("version");
+  });
+});
+
+describe("lab reports (D42)", () => {
+  const source = {
+    id: "r1",
+    product_id: "p1",
+    lab_id: "axiom",
+    report_code: "AX-2026-1759-FVQU",
+    lot: "L1",
+    purity: "99.51%",
+    file: "/coa/a.pdf",
+    role: "current" as const,
+    created_at: "2026-11-29T00:00:00.000Z",
+  };
+
+  it("lives in its product's partition and on the sparse COAS partition of GSI1", () => {
+    const item = buildCoaReportItem(source);
+
+    expect(item).toMatchObject({
+      PK: "PRODUCT#p1",
+      SK: "COA#r1",
+      GSI1PK: "COAS",
+      GSI1SK: "p1#r1",
+      entity: "coa_report",
+      report_code: "AX-2026-1759-FVQU",
+      version: 1,
+      updated_at: "2026-11-29T00:00:00.000Z",
+    });
+  });
+
+  it("drops absent values, so an unverified report has no code and a link-only one no file", () => {
+    const item = buildCoaReportItem({ ...source, lab_id: null, report_code: null, file: null });
+
+    expect(item).not.toHaveProperty("lab_id");
+    expect(item).not.toHaveProperty("report_code");
+    expect(item).not.toHaveProperty("file");
+  });
+
+  it("never collides with the product's own item or an order's keys", () => {
+    expect(keys.coaReport("p1", "r1")).not.toEqual(keys.product("p1"));
+    expect(keys.coaReport("p1", "r1").PK).toBe(keys.product("p1").PK);
+    expect(keys.coaReport("p1", "r1").SK.startsWith(COA_SK_PREFIX)).toBe(true);
   });
 });

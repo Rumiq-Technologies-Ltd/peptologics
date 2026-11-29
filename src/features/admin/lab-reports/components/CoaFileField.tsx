@@ -101,8 +101,8 @@ export function CoaFileField({
             className="text-primary inline-flex items-center gap-1 underline underline-offset-4"
           >
             <ExternalLinkIcon className="size-4" aria-hidden="true" />
-            {value.toLowerCase().endsWith(".pdf") ? "Open PDF" : "Open image"}
-            <span className="sr-only"> (opens in a new tab)</span>
+            {value.toLowerCase().endsWith(".pdf") ? "Open PDF" : "Open image"}{" "}
+            <span className="sr-only">(opens in a new tab)</span>
           </a>
         ) : (
           <span className="text-ink-600">

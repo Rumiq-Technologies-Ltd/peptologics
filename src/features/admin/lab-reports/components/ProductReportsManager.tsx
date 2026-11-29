@@ -123,7 +123,7 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
                     disabled={pending}
                     onClick={() => setDialog({ kind: "edit", report })}
                   >
-                    Edit<span className="sr-only"> {reportName(report)}</span>
+                    Edit <span className="sr-only">{reportName(report)}</span>
                   </Button>
                   <Button
                     variant="ghost"
@@ -131,7 +131,7 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
                     disabled={pending}
                     onClick={() => setDialog({ kind: "archive", report })}
                   >
-                    Archive<span className="sr-only"> {reportName(report)}</span>
+                    Archive <span className="sr-only">{reportName(report)}</span>
                   </Button>
                 </>
               }
@@ -154,7 +154,7 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
                     disabled={pending}
                     onClick={() => setDialog({ kind: "edit", report: previous })}
                   >
-                    Edit<span className="sr-only"> {reportName(previous)}</span>
+                    Edit <span className="sr-only">{reportName(previous)}</span>
                   </Button>
                   <Button
                     variant="ghost"
@@ -162,7 +162,7 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
                     disabled={pending}
                     onClick={() => setDialog({ kind: "archive", report: previous })}
                   >
-                    Archive<span className="sr-only"> {reportName(previous)}</span>
+                    Archive <span className="sr-only">{reportName(previous)}</span>
                   </Button>
                 </>
               }
@@ -200,7 +200,7 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
                     disabled={pending}
                     onClick={() => setDialog({ kind: "restore", report })}
                   >
-                    Restore<span className="sr-only"> {reportName(report)}</span>
+                    Restore <span className="sr-only">{reportName(report)}</span>
                   </Button>
                   {eligiblePreviousIds.includes(report.id) ? (
                     <Button
@@ -209,7 +209,7 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
                       disabled={pending}
                       onClick={() => setDialog({ kind: "previous", report })}
                     >
-                      Set as previous<span className="sr-only"> {reportName(report)}</span>
+                      Set as previous <span className="sr-only">{reportName(report)}</span>
                     </Button>
                   ) : null}
                 </>
@@ -347,8 +347,8 @@ function ReportCard({
             className="text-primary mt-2 inline-flex items-center gap-1 underline underline-offset-4"
           >
             <ExternalLinkIcon className="size-4" aria-hidden="true" />
-            {isPdfReference(report.file) ? "Open PDF" : "Open image"}
-            <span className="sr-only"> (opens in a new tab)</span>
+            {isPdfReference(report.file) ? "Open PDF" : "Open image"}{" "}
+            <span className="sr-only">(opens in a new tab)</span>
           </a>
         ) : null}
         {note ? <p className="text-ink-600 mt-1">{note}</p> : null}

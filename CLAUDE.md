@@ -65,7 +65,7 @@ Company representatives will:
 
 Content rules:
 
-- Certificates of analysis (COAs): `src/features/coa/constants/coaReports.ts` is the single source of truth. `products.coa_url` is unused. See `docs/coa-verification.md`.
+- Certificates of analysis (COAs): the source of truth follows `INQUIRY_DATA_STORE` (D42). In DynamoDB mode (staging, dev, and production after Stage 4) it is the lab-report items the Owner edits at `/admin/lab-reports`. In Supabase mode (production today) it is `src/features/coa/constants/coaReports.ts`, which is also the seed for DynamoDB and is deleted at Stage 4. `products.coa_url` is unused. See `docs/coa-verification.md`.
 - Naming rule (D23, D25): the generic compound names behind PL3 and PL2, and their short forms, must not appear in the site, code, docs or file names. The only exceptions are the redirect lines in `next.config.ts`, two migrations and `public/assets/`.
 
 The website should maximize trust, simplicity, speed, and conversion.

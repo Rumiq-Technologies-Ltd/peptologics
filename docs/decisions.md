@@ -1069,3 +1069,25 @@ acquisition plan.
 - The public and admin CSP gain the media bucket's origin in `connect-src` when a bucket is configured.
 - Out of stock still hides a product from the shop (no "sold out" label).
 - A `next.config.ts` redirect outranks a product page, and the admin cannot see those sources. The form warns staff; moving them into data is a follow-up after Stage 4.
+
+---
+
+## ADR-040 — Admin lab reports: COAs in DynamoDB behind a switch, files under `coa/*`, one commit helper
+
+**Status** Accepted (D42, 2026-11-29)
+
+**Decision.**
+
+- **Owner only.** Lab reports are an Owner-only area; an Editor never sees them and is refused on every page and action.
+- **The source follows `INQUIRY_DATA_STORE`.** DynamoDB mode reads lab-report items; Supabase mode keeps reading `coaReports.ts`, which is also the seed and is deleted at Stage 4. No Supabase table is added. The page asks a `CoaRepository` (two implementations) and gets the same `CoaEntry` shape either way, so `CoaLibrary` renders identically.
+- **A report is an item in its product's partition** (`PK=PRODUCT#<id>`, `SK=COA#<uuid>`) with `GSI1PK=COAS` on the existing index, so every report is one Query and no index is added. Joined to the catalog by product id, a slug rename cannot orphan a report.
+- **Archive, not delete**, and one "Previous certificate" at a time, set only where `getPreviousReport()` would show it. The pure mapper that builds a `CoaEntry` from reports is shared by the public read and the admin, so they cannot disagree.
+- **Files** use the product-image flow under `coa/*`: PDFs are checked by their `%PDF-` bytes and stored unchanged; images are re-encoded to WebP. Existing files stay in `public/coa/`.
+- **One transaction helper.** `adminCommit.ts` holds the transaction build, the size guard and the failed-condition mapping for products, orders and lab reports. Moving the first two onto it changed no behaviour: their tests pass unchanged.
+
+**Consequences.**
+
+- Until Stage 4 the admin edits staging and dev only; production's `/lab-testing` still reads `coaReports.ts`.
+- The seed script must run on each table (the control chat runs it) before `/lab-testing` shows anything there.
+- The compute role and both media bucket policies need `coa/*`.
+- "One report per product per lab code" is checked by a read before the write, not by a guard item: a rare double submit by two Owners at once could add the same code twice. Acceptable for one Owner at low volume; a guard item is the fix if that changes.

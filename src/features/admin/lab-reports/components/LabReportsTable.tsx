@@ -143,7 +143,7 @@ export function LabReportsTable({ summaries, initialNoCoaOnly = false }: LabRepo
                       href={`/admin/lab-reports/${product.id}`}
                       className="text-primary text-sm font-medium underline underline-offset-4"
                     >
-                      Manage<span className="sr-only"> lab reports for {product.name}</span>
+                      Manage <span className="sr-only">lab reports for {product.name}</span>
                     </Link>
                   </td>
                 </tr>

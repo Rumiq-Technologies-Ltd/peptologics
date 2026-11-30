@@ -31,9 +31,9 @@ import { fail, ok, type ServiceResult } from "@/types/result";
 
 export const UPLOAD_PREFIX = "uploads/";
 export const PRODUCT_IMAGE_PREFIX = "products/";
-const UPLOAD_KEY_PATTERN =
+export const UPLOAD_KEY_PATTERN =
   /^uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const TICKET_LIFETIME_SECONDS = 300;
+export const TICKET_LIFETIME_SECONDS = 300;
 /** A year, and `immutable`: a replaced image gets a new key, so nothing is ever purged. */
 const IMAGE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 

@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { COA_ENTRIES } from "@/features/coa/constants/coaReports";
 import { CoaLibrary } from "@/features/products/components/CoaLibrary";
 import { makeProduct } from "@/test/factories";
 
@@ -26,7 +27,7 @@ function header(dialog: HTMLElement): HTMLElement {
 }
 
 function open(name: RegExp) {
-  render(<CoaLibrary products={products} />);
+  render(<CoaLibrary products={products} entries={COA_ENTRIES} />);
   const user = userEvent.setup();
   const trigger = screen.getByRole("button", { name });
   return { user, trigger };
@@ -34,7 +35,7 @@ function open(name: RegExp) {
 
 describe("CoaLibrary", () => {
   it("lists only products with a COA entry", () => {
-    render(<CoaLibrary products={products} />);
+    render(<CoaLibrary products={products} entries={COA_ENTRIES} />);
 
     expect(screen.getAllByRole("button", { name: /^View COA/ })).toHaveLength(6);
     expect(screen.queryByText("NoCoa")).not.toBeInTheDocument();

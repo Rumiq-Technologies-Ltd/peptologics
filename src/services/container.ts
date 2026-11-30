@@ -13,6 +13,11 @@ import { createDynamoOrderRepository } from "@/features/inquiry/services/order.r
 import { createRateLimitRepository } from "@/features/inquiry/services/rate-limit.repository";
 import { createDynamoRateLimitRepository } from "@/features/inquiry/services/rate-limit.repository.dynamodb";
 import { createRateLimitService } from "@/features/inquiry/services/rate-limit.service";
+import {
+  createCodeCoaRepository,
+  type CoaRepository,
+} from "@/features/coa/services/coa.repository";
+import { createDynamoCoaRepository } from "@/features/coa/services/coa.repository.dynamodb";
 import { createProductRepository } from "@/features/products/services/product.repository";
 import { createDynamoProductRepository } from "@/features/products/services/product.repository.dynamodb";
 import {
@@ -44,6 +49,8 @@ export interface Container {
   products: ProductService;
   inquiries: InquiryService;
   contact: ContactService;
+  /** Where `/lab-testing` reads COAs from: DynamoDB, or `coaReports.ts` in Supabase mode (D42). */
+  coa: CoaRepository;
 }
 
 let container: Container | undefined;
@@ -75,6 +82,7 @@ function createRepositories() {
       orders: createDynamoOrderRepository(),
       rateLimit: createDynamoRateLimitRepository(),
       notifications: createDynamoNotificationRepository(),
+      coa: createDynamoCoaRepository(),
     };
   }
 
@@ -83,6 +91,7 @@ function createRepositories() {
     orders: createOrderRepository(),
     rateLimit: createRateLimitRepository(),
     notifications: createNotificationRepository(),
+    coa: createCodeCoaRepository(),
   };
 }
 
@@ -99,6 +108,7 @@ function buildContainer(): Container {
 
   return {
     products: createProductService({ repository: productRepository }),
+    coa: repositories.coa,
 
     inquiries: createInquiryService({
       orders: repositories.orders,

@@ -1,3 +1,4 @@
+import type { AdminWriteStep } from "@/features/admin/services/adminCommit.types";
 import type { Item } from "@/lib/dynamodb/entities";
 
 /** What the admin order service needs from storage, with no AWS in sight. */
@@ -11,34 +12,14 @@ export class OrderWriteConflict extends Error {
   }
 }
 
-/** The condition that guards a step. */
-export interface StepCondition {
-  expression: string;
-  names?: Record<string, string>;
-  values?: Record<string, unknown>;
-}
+export type { StepCondition } from "@/features/admin/services/adminCommit.types";
 
 /** One write of the transaction. Orders change by update, so a concurrent email result is never overwritten. */
-export type OrderWriteStep =
-  | { kind: "put"; item: Item; condition?: StepCondition; onConflict?: OrderConflictKind }
-  | {
-      kind: "update";
-      key: { PK: string; SK: string };
-      update: string;
-      names?: Record<string, string>;
-      values?: Record<string, unknown>;
-      condition?: StepCondition;
-      onConflict?: OrderConflictKind;
-    }
-  | {
-      kind: "check";
-      key: { PK: string; SK: string };
-      condition: StepCondition;
-      onConflict?: OrderConflictKind;
-    };
+export type OrderWriteStep = AdminWriteStep<OrderConflictKind> & {
+  kind: "put" | "update" | "check";
+};
 
-/** DynamoDB's own limit on items in one transaction. */
-export const MAX_TRANSACTION_ITEMS = 100;
+export { MAX_TRANSACTION_ITEMS } from "@/features/admin/services/adminCommit.types";
 
 export interface OrderAdminRepository {
   /** Every order filed under one UTC month (`yyyy-mm`), newest first. */

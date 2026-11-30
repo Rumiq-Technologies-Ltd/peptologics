@@ -1,21 +1,17 @@
 import "server-only";
 
-import {
-  GetCommand,
-  QueryCommand,
-  TransactWriteCommand,
-  type TransactWriteCommandInput,
-} from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+
+import { commitAdminSteps } from "@/features/admin/services/adminCommit";
 
 import { getDocumentClient, getTableName } from "@/lib/dynamodb/client.server";
 import { CATALOG_PARTITION, INDEX, keys, type Item } from "@/lib/dynamodb/entities";
 import { toDatabaseError } from "@/lib/dynamodb/errors";
 
 import {
-  MAX_TRANSACTION_ITEMS,
   ProductWriteConflict,
+  type ConflictKind,
   type ProductAdminRepository,
-  type WriteStep,
 } from "./productAdmin.repository";
 
 /**
@@ -65,41 +61,11 @@ export function createDynamoProductAdminRepository(): ProductAdminRepository {
       }
     },
 
-    async commit(steps): Promise<void> {
-      if (steps.length > MAX_TRANSACTION_ITEMS) {
-        throw toDatabaseError("productAdmin.commit", new Error("Too many items in one change."));
-      }
-
-      const input: TransactWriteCommandInput = {
-        TransactItems: steps.map((step) => ({
-          Put: {
-            TableName: getTableName(),
-            Item: step.item,
-            ConditionExpression: step.condition?.expression,
-            ExpressionAttributeNames: step.condition?.names,
-            ExpressionAttributeValues: step.condition?.values,
-          },
-        })),
-      };
-
-      try {
-        await getDocumentClient().send(new TransactWriteCommand(input));
-      } catch (error) {
-        const conflict = conflictFrom(error, steps);
-        if (conflict) throw conflict;
-        throw toDatabaseError("productAdmin.commit", error);
-      }
-    },
+    commit: (steps) =>
+      commitAdminSteps<ConflictKind>(steps, {
+        operation: "productAdmin.commit",
+        defaultConflict: "exists",
+        toConflict: (kind) => new ProductWriteConflict(kind),
+      }),
   };
-}
-
-/** Maps a cancelled transaction to the first step whose condition failed. */
-function conflictFrom(error: unknown, steps: readonly WriteStep[]): ProductWriteConflict | null {
-  if (!(error instanceof Error) || error.name !== "TransactionCanceledException") return null;
-
-  const reasons = (error as { CancellationReasons?: { Code?: string }[] }).CancellationReasons;
-  const index = reasons?.findIndex((reason) => reason.Code === "ConditionalCheckFailed") ?? -1;
-  if (index < 0) return null;
-
-  return new ProductWriteConflict(steps[index]?.onConflict ?? "exists");
 }

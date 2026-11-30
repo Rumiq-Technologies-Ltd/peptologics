@@ -8,7 +8,10 @@ import { Button } from "@/components/ui/button";
 import { HexFrame } from "@/components/ui/HexFrame";
 import { ROUTES } from "@/constants/routes";
 import { SITE_NAME } from "@/constants/site";
+import type { CoaEntry } from "@/features/coa/constants/coaReports";
 import { CoaLibrary } from "@/features/products/components/CoaLibrary";
+import type { Product } from "@/features/products/types/product";
+import { logger } from "@/lib/logger";
 import { getContainer } from "@/services/container";
 
 /**
@@ -18,7 +21,8 @@ import { getContainer } from "@/services/container";
  * appears only beside a report, exactly as the lab states it.
  *
  * The certificate library lists the catalog products that have an entry in
- * `src/features/coa/constants/coaReports.ts`, the single source of truth for COAs.
+ * `src/features/coa/constants/coaReports.ts` in Supabase mode, or the lab-report items in DynamoDB
+ * (D42), which `/admin/lab-reports` edits.
  * Products without one are absent from the list rather than offering a button that goes
  * nowhere. A COA's lot and purity are shown beside it as the lab states them.
  */
@@ -56,10 +60,21 @@ const PANEL = [
   },
 ] as const;
 
+/** A failed read shows no certificates rather than an error page, and is logged. */
+async function readCoaEntries(products: readonly Product[]): Promise<Record<string, CoaEntry>> {
+  try {
+    return await getContainer().coa.getEntriesBySlug(products);
+  } catch (error) {
+    logger.error("lab_testing_coa_read_failed", { error });
+    return {};
+  }
+}
+
 export default async function LabTestingPage() {
   // Server-read, like every other catalog surface. Only the dialog is client-side.
   const catalog = await getContainer().products.listActive();
   const products = catalog.success ? catalog.data : [];
+  const entries = await readCoaEntries(products);
   return (
     <>
       <PageHero
@@ -118,7 +133,7 @@ export default async function LabTestingPage() {
             </p>
 
             <div className="mt-6">
-              <CoaLibrary products={products} />
+              <CoaLibrary products={products} entries={entries} />
             </div>
           </div>
 

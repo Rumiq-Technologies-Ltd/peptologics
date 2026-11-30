@@ -8,21 +8,33 @@ The site publishes a copy (or only a pointer); the laboratory's own record is th
 here claims an accreditation (neither laboratory is ISO/IEC 17025 accredited), and a test fails the
 build if the words appear.
 
-## One source of truth
+## Where the COAs come from (D42)
 
-`src/features/coa/constants/coaReports.ts` is the **only** place that says which products have a COA.
-It is keyed by **product slug**. `products.coa_url` in the database is **unused**: the migration
-`20261127120000_coa_config_and_slug_rename.sql` clears it on every row, the repositories and mapper no
-longer read it, `/lab-testing` is built from the catalog plus this file, and the DynamoDB `coa_url`
-attribute is no longer read or written (any leftover attribute on a staging or prod item is ignored
-and can be removed). The Supabase column stays until Supabase is retired.
+The source follows `INQUIRY_DATA_STORE`, the same switch as the rest of the site. Both sources hand
+`CoaLibrary` the same shape (`CoaEntry`, keyed by product slug), so the dialog never knows which it got.
 
-| What                             | File                                              |
-| -------------------------------- | ------------------------------------------------- |
-| The laboratories and their URL   | `src/features/coa/constants/labs.ts`              |
-| Every COA (lab, code, lot, file) | `src/features/coa/constants/coaReports.ts`        |
-| The facts strip and Verify link  | `src/features/coa/components/CoaFacts.tsx`        |
-| The library and dialog           | `src/features/products/components/CoaLibrary.tsx` |
+| Mode                                        | Source of truth                                                           | Edited by                       |
+| ------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------- |
+| DynamoDB (staging, dev, prod after Stage 4) | Lab-report items under each product, read with one Query on `GSI1PK=COAS` | The Owner, `/admin/lab-reports` |
+| Supabase (production today)                 | `src/features/coa/constants/coaReports.ts`, exactly as before             | A code change                   |
+
+`coaReports.ts` stays as the Supabase-mode source and as the seed for DynamoDB. It is **deleted at
+Stage 4**. `products.coa_url` in the database is **unused**: the migration
+`20261127120000_coa_config_and_slug_rename.sql` clears it on every row, and nothing reads it. The
+Supabase column stays until Supabase is retired.
+
+`/lab-testing` is built from the catalog plus the COAs, and refreshes within about a minute of a change
+(`revalidate = 60`).
+
+| What                                | File                                                                       |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| The laboratories and their URLs     | `src/features/coa/constants/labs.ts` (code: adding a lab is a code change) |
+| The Supabase-mode COAs and the seed | `src/features/coa/constants/coaReports.ts`                                 |
+| The source switch                   | `src/features/coa/services/coa.repository.ts` and `.dynamodb.ts`           |
+| Reports to the `CoaEntry` shape     | `src/features/coa/services/coaEntry.mapper.ts`                             |
+| The facts strip and Verify link     | `src/features/coa/components/CoaFacts.tsx`                                 |
+| The library and dialog              | `src/features/products/components/CoaLibrary.tsx`                          |
+| The admin (rules, screens, upload)  | `src/features/admin/lab-reports/` (see [admin.md](./admin.md))             |
 
 ## One dialog that adapts to each report
 
@@ -55,9 +67,29 @@ labelled with its own lot ("Previous certificate · 10 mg lot" for Tesamorelin).
 
 ## Adding or replacing a certificate
 
+**DynamoDB mode:** the Owner uses `/admin/lab-reports` (see [admin.md](./admin.md)): pick the product,
+**Add report**, choose the lab, type the code **exactly as the lab prints it**, the lot and purity, and
+optionally upload the file. Open it on `/lab-testing` within a minute and check the dialog.
+
+**Supabase mode (until Stage 4):**
+
 1. Put the file (if hosted) in `public/coa/`, named for the lab's report ID.
 2. Add or edit the product's entry in `coaReports.ts`, with the code **exactly as the lab prints it**.
 3. Open it on `/lab-testing` and check the dialog. A unit test confirms every hosted file exists.
+
+### Seeding DynamoDB from `coaReports.ts`
+
+```bash
+node scripts/seed-coa-reports.ts --table peptologics-staging            # dry run (default)
+node scripts/seed-coa-reports.ts --table peptologics-staging --apply
+```
+
+It copies every entry unchanged (codes as written, existing files as `/coa/...` paths), finds each product
+by slug with a Query, refuses a `prod` table without `--allow-prod` (Stage 4 only), and is safe to repeat:
+a report that already exists, or whose lab code the product already has, is skipped. Report ids are derived
+from the slug, so a repeat finds the same keys. A slug with no product in the table is reported and
+skipped (exit code 1). After seeding, `/lab-testing` must look identical: same products, order, dialogs,
+Verify buttons and "Previous certificate".
 
 ## Reports we do not verify
 

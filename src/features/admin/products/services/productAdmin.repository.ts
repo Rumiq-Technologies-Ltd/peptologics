@@ -24,8 +24,7 @@ export interface WriteStep {
   onConflict?: ConflictKind;
 }
 
-/** DynamoDB's own limit on items in one transaction. */
-export const MAX_TRANSACTION_ITEMS = 100;
+export { MAX_TRANSACTION_ITEMS } from "@/features/admin/services/adminCommit.types";
 
 export interface ProductAdminRepository {
   listItems(): Promise<Item[]>;

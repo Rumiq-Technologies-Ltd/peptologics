@@ -54,11 +54,11 @@ Strict cookie when Cognito sends the visitor back (ADR-038). Access and ID token
 
 A role is a Cognito **group**, read from the `cognito:groups` claim.
 
-| Group    | Role   | Can                                                 |
-| -------- | ------ | --------------------------------------------------- |
-| `owner`  | Owner  | Everything, including Settings and staff            |
-| `editor` | Editor | Products, content and orders. No Settings, no staff |
-| neither  | none   | Signs in, then sees **No access**                   |
+| Group    | Role   | Can                                                                 |
+| -------- | ------ | ------------------------------------------------------------------- |
+| `owner`  | Owner  | Everything, including Settings and staff                            |
+| `editor` | Editor | Products, content and orders. No Settings, no staff, no lab reports |
+| neither  | none   | Signs in, then sees **No access**                                   |
 
 A person in both groups is an Owner. The sidebar hides what a role cannot use, but **the server
 enforces it**: every page, server action and route calls `requireAdmin({ role })`.
@@ -226,6 +226,68 @@ node scripts/backfill-order-number-index.ts --table peptologics-staging --apply
 
 It touches only order items without the key, sets only that attribute, and is safe to repeat. It uses one
 Scan, once, which is fine for a one-off. It never prints customer values. The Stage 4 copy needs no backfill.
+
+## Lab reports (Phase 4)
+
+`/admin/lab-reports` and `/admin/lab-reports/[productId]` (**Owner only**, D42). Every page calls
+`requireAdmin({ role: "owner" })` and every change `requireAdmin({ role: "owner", mutating: true })`. The
+nav item and the home card show only to an Owner; an Editor who opens the URL is sent to **No access**, as
+for Settings. The Owner can add any type of report, including one issued to another company (no lab
+verification, D27).
+
+**List.** Every product with its current report count, laboratory (or "Other company") and a **No COA**
+badge. Search by name or address, and an **Only products with no lab report** filter (the home card links
+to it). Archived products are listed too: they can hold reports but do not appear on `/lab-testing`.
+
+**Product page.** Current reports, the Previous certificate, and the Archived list. Each report shows its
+lab, code, lot, purity and file.
+
+- **Add report:** laboratory (Axiom, Bioviridian, or another company's report), code, lot, purity and
+  optionally a file. No file means link-only, as PL3 and PL2 are today.
+- **Edit:** lot, purity and file only. The lab and code never change: add a new report instead.
+- **Archive** (a soft delete, no hard delete, D37 spirit) and **Restore**, each behind a confirm dialog. A
+  restored report is a current report again.
+- **Set as previous:** only an archived report, only where `getPreviousReport()` would show it (every report
+  has a file hosted here and the product has reports from both labs), with an optional button label (up to
+  60 characters, default "Previous certificate"). Setting one sends the old previous report back to the
+  archive, in the same transaction. To stop showing it, archive it.
+
+**Rules the form and the server both enforce** (`utils/coaRules.ts`, `validation/coaReport.schema.ts`):
+
+- **Code format by lab.** Axiom `^AX-\d{4}-\d{4}-[A-Z0-9]{4}$` (for example `AX-2026-1759-FVQU`); Bioviridian
+  `^COA\d{4}$` (for example `COA9409`). Both were tested against every code in `coaReports.ts` and needed no
+  widening. The code is stored **exactly as typed**, apart from trimming spaces: it is never re-cased.
+- **Purity as the lab states it:** 0 to 100 with up to two decimals and `%`, optionally followed by one
+  bracketed note, at most 80 characters ("99.78% (mean of the two components)").
+- **No accreditation claims.** The word "accredited" (any form) and ISO/IEC 17025 are refused in the lot,
+  purity and previous label. Neither laboratory is accredited.
+- **PL3 and PL2 are link-only.** A file on any `pl3-*` or `pl2-*` product is refused (D22, D25).
+- **One report per product per lab code**, archived ones included (restore it instead of adding it again).
+- A verified report needs a code, lot and purity; a report with no lab code must have a file.
+- Reports attach to an existing product by id.
+
+**Files.** The same flow as product photos: the browser PUTs to `uploads/<uuid>` with a presigned URL signed
+for the exact type and size; the server then checks the object by its bytes and moves it to `coa/<uuid>.<ext>`,
+served through CloudFront. A **PDF** must start with `%PDF-`, be at most 10 MB and have been uploaded as
+`application/pdf`; it is stored **unchanged**. An **image** (JPEG, PNG or WebP, at most 20 MB and 4000 px on the
+longest side) is re-encoded to WebP with sharp. Everything else is refused. The 15 files already in
+`public/coa/` stay there: a report's file is either a site path `/coa/<file>` (existing files only) or a media
+address `<NEXT_PUBLIC_MEDIA_BASE_URL>/coa/<uuid>.pdf|webp`. No other host is accepted. The compute role and
+both media bucket policies need `coa/*` (Put/Get for the role; CloudFront `GetObject` for the bucket policy).
+
+**Two people editing.** Reports carry a `version`. A change carries the version it was opened with; if someone
+else saved first it is refused with "This report changed since you opened it. Reload."
+
+**Audit actions.** `coa_report_added`, `coa_report_updated` (each changed field as before and after),
+`coa_report_archived`, `coa_report_restored`, `coa_previous_set` and `coa_file_uploaded` (the stored key).
+`target` is `<productId>#<reportId>`. Each change and its audit item are one `TransactWriteItems`, built by
+the shared commit helper (`src/features/admin/services/adminCommit.ts`) that products and orders use too.
+
+**Refresh.** `/lab-testing` keeps `revalidate = 60`, so a change shows within about a minute (the save also
+refreshes the origin's copy straight away). No rebuild webhook (D39).
+
+**Not here (yet).** Changing what COAs are shown today (D27), the purity claim copy, a lab editor, bulk
+upload, reading PDFs, and COAs on product pages.
 
 ## Limits worth knowing
 

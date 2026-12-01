@@ -2,17 +2,17 @@
 
 **Today:** AWS Amplify Hosting (Next.js SSR, `WEB_COMPUTE`). Production runs on Supabase (PostgreSQL) and
 Resend (email); staging runs on DynamoDB.
-**Planned:** production moves to the `us-east-1` Amplify app ([ADR-033](./decisions.md)), DynamoDB replaces
-Supabase (ADR-035) and Amazon SES replaces Resend (ADR-037).
+Production and staging are branches of one Amplify app in `us-east-1` ([ADR-033](./decisions.md), since
+2026-12-01). **Planned:** DynamoDB replaces Supabase (ADR-035) and Amazon SES replaces Resend (ADR-037).
 
 > **The previous host is no longer used.** Earlier versions of this document described its setup.
 > Nothing here depends on it. ADR-033 records the move.
 
-## Current state (2026-11-27)
+## Current state (2026-12-01)
 
 | Area     | Production (live)                                                                                                                                                                           | Staging                                                                                                                                               |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hosting  | Amplify app `peptologics` (`d1zqn3kd1eopzq`), **eu-north-1**, branch `main`. Moves to the `us-east-1` app in Stage 2                                                                        | Amplify app `d10n0qgtlyryh5`, **us-east-1**, branch `staging`, <https://staging.d10n0qgtlyryh5.amplifyapp.com> (live, `APP_ENV=staging`, not indexed) |
+| Hosting  | Amplify app `peptologics` (`d10n0qgtlyryh5`), **us-east-1**, branch `main`, <https://peptologics.com> (since 2026-12-01, Stage 2)                                                           | Amplify app `d10n0qgtlyryh5`, **us-east-1**, branch `staging`, <https://staging.d10n0qgtlyryh5.amplifyapp.com> (live, `APP_ENV=staging`, not indexed) |
 | Database | Supabase (`INQUIRY_DATA_STORE` default). DynamoDB `peptologics-prod` arrives in Stage 4                                                                                                     | DynamoDB `peptologics-staging` (`INQUIRY_DATA_STORE=dynamodb`). Dev: `peptologics-dev`, used by local machines                                        |
 | Email    | Resend (`INQUIRY_EMAIL_PROVIDER` default). **SES production access is granted** (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`). The switch to SES is Stage 3 | **Off** by default (no email variables). Turned on briefly for testing on 2026-11-27, then off again                                                  |
 
@@ -33,22 +33,36 @@ the control chat. Workers do not run AWS commands.
 
 ## Hosting
 
-| Item          | Today                                                                             | Planned ([ADR-033](./decisions.md))                                  |
-| ------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Service       | AWS Amplify Hosting, `WEB_COMPUTE` (Next.js SSR)                                  | unchanged                                                            |
-| App           | `peptologics` (id `d1zqn3kd1eopzq`)                                               | a new app with the same name                                         |
-| Region        | `eu-north-1`                                                                      | `us-east-1`                                                          |
-| Branch builds | `main` only                                                                       | two branch sites: `staging` (live) and `main`. There is no dev site. |
-| Previews      | none (the previous host's previews are gone). Amplify branch deploys replace them | the `staging` site                                                   |
+| Item          | Today ([ADR-033](./decisions.md))                                                            |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| Service       | AWS Amplify Hosting, `WEB_COMPUTE` (Next.js SSR)                                             |
+| App           | `peptologics` (id `d10n0qgtlyryh5`), **us-east-1**, tag `project=peptologics`                |
+| Branch builds | two branch sites: `main` (production, `peptologics.com`) and `staging`. There is no dev site |
+| Previews      | the `staging` site                                                                           |
 
 Amplify builds a branch when it receives a push. Merging a PR into `main` deploys production.
 
-The `us-east-1` app is half done. Staging exists: app `d10n0qgtlyryh5`, `WEB_COMPUTE`, branch `staging`,
-compute role `peptologics-amplify-compute-staging`. The build (service) role
-`AmplifySSRLoggingRole-b72c4fed-…` has a read-only DynamoDB policy, because builds prerender pages.
+| Branch    | Stage       | Compute role                          | Domain                                   |
+| --------- | ----------- | ------------------------------------- | ---------------------------------------- |
+| `main`    | PRODUCTION  | `peptologics-amplify-compute-prod`    | `peptologics.com`, `www.peptologics.com` |
+| `staging` | DEVELOPMENT | `peptologics-amplify-compute-staging` | `staging.d10n0qgtlyryh5.amplifyapp.com`  |
 
-TODO(control-chat): add the `main` branch (Stage 2): the exact steps to connect it, set per-branch
-variables and cut the domain over.
+- **Environment variables are set per branch, never at app level.** An app-level variable reaches both
+  branches, so staging would inherit production's database keys and email settings.
+- The build (service) role `AmplifySSRLoggingRole-b72c4fed-…` is shared by both branches. It has a
+  read-only DynamoDB policy on `peptologics-staging`, because builds prerender pages. `main` gets the same
+  read on `peptologics-prod` at Stage 4.
+- The domain uses an ACM certificate in `us-east-1` (DNS-validated in Route 53), attached to the domain
+  association as a custom certificate.
+- Both branches write to one log group, `/aws/amplify/d10n0qgtlyryh5` (streams prefixed `main/` and
+  `staging/`). The live email alarm `peptologics-live-email-failures` (SNS `peptologics-site-alerts`,
+  us-east-1) therefore counts only send failures, not the "not configured" events staging logs while its
+  email is off.
+
+**Stage 2 (2026-12-01).** Production moved here from the `eu-north-1` app `d1zqn3kd1eopzq`. That app has
+no domain and auto-build off, and is kept only as a rollback until it is deleted. Moving a domain between
+Amplify apps means removing it from one app before adding it to the other, so expect a few minutes of
+downtime (about 7 minutes on 2026-12-01).
 
 ## Environments
 
@@ -193,9 +207,8 @@ Do these in order. The domain only enters at step 5.
 
 1. **Create the app.** Amplify Hosting, platform `WEB_COMPUTE`, connected to
    `Rumiq-Technologies-Ltd/peptologics`. Framework preset Next.js; the repo needs no build overrides.
-   Done for staging (app `d10n0qgtlyryh5`, see [Hosting](#hosting)). TODO(control-chat): the same for
-   `main` (Stage 2), with the app tags.
-2. **Set the environment variables** from the table above, per branch.
+   Done: app `d10n0qgtlyryh5` with branches `staging` and `main` (see [Hosting](#hosting)).
+2. **Set the environment variables** from the table above, **per branch** (never at app level).
 3. **Deploy a branch and check it.** Against the branch URL:
 
    ```bash
@@ -205,9 +218,16 @@ Do these in order. The domain only enters at step 5.
    Expect `database: "reachable"` and `channels.email: "configured"`.
 
 4. **Promote.** Merge a `staging` → `main` PR. Amplify builds and releases `main`.
-5. **Add the domain and the redirects.** Recreate both redirect rules on the new app:
-   `https://www.peptologics.com/<*>` → `https://peptologics.com/<*>` (301), plus the existing second
-   rule. TODO(control-chat): domain association, certificate and the exact redirect rules.
+5. **Add the domain and the redirects.** Done for `main`. Request the ACM certificate (`us-east-1`, apex +
+   `www`, DNS validation) before touching the domain, then associate `peptologics.com` (apex and `www`)
+   with branch `main` using that certificate; Amplify updates the Route 53 apex alias and `www` record.
+   The app's rewrite rules, in order:
+
+   | Source                            | Target                        | Type    |
+   | --------------------------------- | ----------------------------- | ------- |
+   | `https://www.peptologics.com`     | `https://peptologics.com`     | 301     |
+   | `https://www.peptologics.com/<*>` | `https://peptologics.com/<*>` | 301     |
+   | `/<*>`                            | `/index.html`                 | 404-200 |
 
 ---
 

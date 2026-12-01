@@ -499,11 +499,12 @@ The contact form (D33, `/contact`, `POST /api/contact`) is email only: it emails
 
 ## Hosting
 
-AWS Amplify Hosting (`WEB_COMPUTE`, Next.js SSR). Production: app `peptologics` (`d1zqn3kd1eopzq`) in `eu-north-1`, built from `main`.
+AWS Amplify Hosting (`WEB_COMPUTE`, Next.js SSR), one app in `us-east-1`: `peptologics` (`d10n0qgtlyryh5`), with two branch sites (ADR-033):
 
-Staging: app `d10n0qgtlyryh5` in `us-east-1`, branch `staging`, live and not indexed (`APP_ENV=staging`).
+- Production: branch `main`, serving `peptologics.com` since 2026-12-01 (Stage 2).
+- Staging: branch `staging`, live and not indexed (`APP_ENV=staging`).
 
-Planned (ADR-033): production moves to the `us-east-1` app (Stage 2). There is no dev site.
+Environment variables are set per branch, never at app level, so staging never inherits production values. There is no dev site. The old `eu-north-1` app (`d1zqn3kd1eopzq`) has no domain and is kept only as a rollback until it is deleted.
 
 The previous host is no longer used.
 

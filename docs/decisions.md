@@ -903,6 +903,10 @@ acquisition plan.
 
 ## ADR-033 — The host is AWS Amplify in `us-east-1`
 
+> **Update (2026-12-01, Stage 2):** done. `peptologics.com` is served by branch `main` of the `us-east-1` app
+> `d10n0qgtlyryh5`, next to `staging`. The `eu-north-1` app `d1zqn3kd1eopzq` named in the context below has no
+> domain and is kept only as a rollback until it is deleted. See [deployment.md](./deployment.md#hosting).
+
 **Status** Accepted · AWS migration. **Supersedes** the previous-host-specific parts of ADR-008 (cache measurement), ADR-025 (host checks), ADR-028 (single-proxy assumption), ADR-029 (previous-deployment wording) and ADR-031 (host "not settled").
 
 **Context.** The site runs on **AWS Amplify Hosting** (`WEB_COMPUTE`, Next.js SSR), app `peptologics`, id `d1zqn3kd1eopzq`, region `eu-north-1`, building `main`. The previous host is no longer used, yet the code and documentation described its setup. The AWS account is shared with other projects, so only peptologics resources are in scope. The owner chose one account with strict IAM (D1).

@@ -29,7 +29,7 @@ export class DatabaseError extends AppError {
   }
 }
 
-/** A third-party API (Resend, Meta) rejected or failed to answer a call. */
+/** A third-party API (SES, Meta) rejected or failed to answer a call. */
 export class ExternalServiceError extends AppError {
   readonly publicMessage = "An external service is temporarily unavailable.";
   readonly service: string;
@@ -76,7 +76,7 @@ export class TimeoutError extends AppError {
   }
 }
 
-/** 429 from Resend/Meta, or 5xx — worth another attempt. 4xx is not. */
+/** 429 from SES/Meta, or 5xx — worth another attempt. 4xx is not. */
 function isRetryableStatus(status?: number): boolean {
   if (status === undefined) return false;
   return status === 408 || status === 429 || status >= 500;

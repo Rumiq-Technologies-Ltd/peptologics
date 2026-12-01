@@ -22,7 +22,7 @@ describe("withRetry", () => {
   it("retries a retryable failure and returns the eventual success", async () => {
     const operation = vi
       .fn()
-      .mockRejectedValueOnce(new ExternalServiceError("Resend", "boom", { status: 503 }))
+      .mockRejectedValueOnce(new ExternalServiceError("SES", "boom", { status: 503 }))
       .mockResolvedValueOnce("recovered");
 
     await expect(withRetry(operation, { operationName: "test", baseDelayMs: 1 })).resolves.toBe(
@@ -33,7 +33,7 @@ describe("withRetry", () => {
 
   it("does not retry a non-retryable failure", async () => {
     // A 401 will never succeed on a second attempt.
-    const unauthorised = new ExternalServiceError("Resend", "bad key", { status: 401 });
+    const unauthorised = new ExternalServiceError("SES", "bad key", { status: 401 });
     const operation = vi.fn().mockRejectedValue(unauthorised);
 
     await expect(withRetry(operation, { operationName: "test", baseDelayMs: 1 })).rejects.toBe(
@@ -50,7 +50,7 @@ describe("withRetry", () => {
   ])("treats HTTP %s as retryable", async (_label, status) => {
     const operation = vi
       .fn()
-      .mockRejectedValueOnce(new ExternalServiceError("Resend", "transient", { status }))
+      .mockRejectedValueOnce(new ExternalServiceError("SES", "transient", { status }))
       .mockResolvedValueOnce("ok");
 
     await expect(withRetry(operation, { operationName: "test", baseDelayMs: 1 })).resolves.toBe(
@@ -67,7 +67,7 @@ describe("withRetry", () => {
   ])("treats HTTP %s as final", async (_label, status) => {
     const operation = vi
       .fn()
-      .mockRejectedValue(new ExternalServiceError("Resend", "client error", { status }));
+      .mockRejectedValue(new ExternalServiceError("SES", "client error", { status }));
 
     await expect(
       withRetry(operation, { operationName: "test", baseDelayMs: 1 }),
@@ -78,7 +78,7 @@ describe("withRetry", () => {
   it("gives up after the attempt budget and rethrows the last error", async () => {
     const operation = vi
       .fn()
-      .mockRejectedValue(new ExternalServiceError("Resend", "still down", { status: 500 }));
+      .mockRejectedValue(new ExternalServiceError("SES", "still down", { status: 500 }));
 
     await expect(
       withRetry(operation, { operationName: "test", attempts: 3, baseDelayMs: 1 }),

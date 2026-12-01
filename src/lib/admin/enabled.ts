@@ -7,12 +7,11 @@
  *
  * - the three Cognito settings are present (an unconfigured deployment has nothing to sign in to);
  * - the data store is DynamoDB (the admin's audit log and every later phase live there);
- * - this is not production. **Stage 4 removes this last line in its own PR**, once the
- *   production pool and table exist. Until then production answers `/admin` with a 404 twice
- *   over: no pool is configured there, and this refuses even if someone sets one.
+ *
+ * There is no production exception (removed at Stage 4, ADR-038). A deployment without the
+ * three Cognito settings and the DynamoDB store, production included, answers `/admin` with a 404.
  */
 export interface AdminGateInput {
-  APP_ENV?: "development" | "staging" | "production";
   INQUIRY_DATA_STORE: "supabase" | "dynamodb";
   NEXT_PUBLIC_COGNITO_USER_POOL_ID?: string;
   NEXT_PUBLIC_COGNITO_CLIENT_ID?: string;
@@ -24,7 +23,6 @@ export function isAdminEnabled(input: AdminGateInput): boolean {
     Boolean(input.NEXT_PUBLIC_COGNITO_USER_POOL_ID) &&
     Boolean(input.NEXT_PUBLIC_COGNITO_CLIENT_ID) &&
     Boolean(input.NEXT_PUBLIC_COGNITO_DOMAIN) &&
-    input.INQUIRY_DATA_STORE === "dynamodb" &&
-    input.APP_ENV !== "production"
+    input.INQUIRY_DATA_STORE === "dynamodb"
   );
 }

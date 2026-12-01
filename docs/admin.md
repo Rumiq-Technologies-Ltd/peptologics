@@ -4,17 +4,16 @@ The admin is a Shopify-style back office for staff (D35, ADR-038). **Phase 1 is 
 sign-in, the layout, roles and the audit log. **Phase 2 is Products** (below, ADR-039). **Phase 3 is Orders**
 (below, D41). Lab reports and content arrive in later phases (4 to 6), each as its own change.
 
-It exists on **staging and on developer machines only**. It stays off production until Stage 4.
+It runs on **staging and on developer machines**. The production gate was removed in Stage 4 (ADR-038), so on production it turns on as soon as the control chat sets the three Cognito settings and `INQUIRY_DATA_STORE=dynamodb` on `main` at the cutover (date set by the control chat). Until then live answers `/admin` with a 404.
 
 ## When it is on
 
 `/admin` is on only when **all** of these hold (`src/lib/admin/enabled.ts`):
 
-| Condition                                                                                                        | Why                                                                              |
-| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_COGNITO_USER_POOL_ID`, `NEXT_PUBLIC_COGNITO_CLIENT_ID` and `NEXT_PUBLIC_COGNITO_DOMAIN` are all set | Nothing to sign in to otherwise. None is a secret                                |
-| `INQUIRY_DATA_STORE=dynamodb`                                                                                    | The audit log and every later phase live in DynamoDB                             |
-| `APP_ENV` is not `production`                                                                                    | Production has no pool or table yet. **Stage 4 removes this line in its own PR** |
+| Condition                                                                                                        | Why                                                  |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `NEXT_PUBLIC_COGNITO_USER_POOL_ID`, `NEXT_PUBLIC_COGNITO_CLIENT_ID` and `NEXT_PUBLIC_COGNITO_DOMAIN` are all set | Nothing to sign in to otherwise. None is a secret    |
+| `INQUIRY_DATA_STORE=dynamodb`                                                                                    | The audit log and every later phase live in DynamoDB |
 
 Otherwise `/admin`, `/admin/no-access` and `/api/auth/*` answer with the same 404 as any unknown URL.
 There is no `ADMIN_ENABLED` variable: Amplify only passes a fixed list of variable prefixes to the

@@ -1,16 +1,14 @@
 import "server-only";
 
 import { env } from "@/lib/env";
-import { sendResendEmail } from "@/lib/resend";
 import { sendSesEmail } from "@/lib/ses";
 
 /**
  * Provider-neutral email transport (ADR-037).
  *
- * `INQUIRY_EMAIL_PROVIDER` picks the provider; unset means `resend`, so shipping this code
- * changes nothing until the variable is set. There is deliberately no fallback from one
- * provider to the other inside a send: two providers per message makes a failure hard to
- * trace. Rollback is flipping the variable back and rebuilding.
+ * Amazon SES is the only provider. Credentials come from the Amplify app's IAM role; the
+ * configuration set (bounce and complaint tracking) comes from `INQUIRY_SES_CONFIGURATION_SET`.
+ * The adapter stays behind this function so a future provider change touches one file.
  */
 
 export interface EmailMessage {
@@ -28,11 +26,7 @@ export interface EmailSendResult {
 }
 
 export async function sendEmail(message: EmailMessage): Promise<EmailSendResult> {
-  if (env.INQUIRY_EMAIL_PROVIDER === "ses") {
-    return sendSesEmail(message, env.INQUIRY_SES_CONFIGURATION_SET);
-  }
-
-  return sendResendEmail(message, env.RESEND_API_KEY ?? "");
+  return sendSesEmail(message, env.INQUIRY_SES_CONFIGURATION_SET);
 }
 
 /** Splits the comma-separated recipient list from the environment. */

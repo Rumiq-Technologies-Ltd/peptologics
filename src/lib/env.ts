@@ -64,14 +64,12 @@ const serverEnvSchema = z.object({
    */
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
 
-  // --- Email (Resend or SES, ADR-037) ---------------------------------------
-  /** Which provider sends inquiry email. Unset means `resend`; flipping it is the rollback. */
-  INQUIRY_EMAIL_PROVIDER: z.enum(["resend", "ses"]).default("resend"),
-  /** SES configuration set; tracks bounces and complaints. Required in production for `ses`. */
+  // --- Email (Amazon SES, ADR-037) ------------------------------------------
+  /** Only `ses` is accepted. Kept so a build that still sets it keeps passing; unset means `ses`. */
+  INQUIRY_EMAIL_PROVIDER: z.enum(["ses"]).default("ses"),
+  /** SES configuration set; tracks bounces and complaints. Required in production. */
   INQUIRY_SES_CONFIGURATION_SET: z.string().min(1).optional(),
-  /** Required only when the provider is `resend`. Retired once SES is proven. */
-  RESEND_API_KEY: z.string().min(1).optional(),
-  /** Must be on a domain verified with the active provider. */
+  /** Must be on a domain verified with SES. */
   INQUIRY_NOTIFICATION_FROM: z.string().min(1).optional(),
   /** Comma-separated list of internal recipients. */
   INQUIRY_NOTIFICATION_TO: z.string().min(1).optional(),
@@ -200,30 +198,22 @@ export const serverEnvSchemaWithProductionRules = serverEnvSchema
     (value) => {
       if (value.APP_ENV !== "production") return true;
 
-      return Boolean(
-        value.INQUIRY_NOTIFICATION_FROM &&
-        value.INQUIRY_NOTIFICATION_TO &&
-        (value.INQUIRY_EMAIL_PROVIDER === "ses" || value.RESEND_API_KEY),
-      );
+      return Boolean(value.INQUIRY_NOTIFICATION_FROM && value.INQUIRY_NOTIFICATION_TO);
     },
     {
       error:
-        "INQUIRY_NOTIFICATION_FROM and INQUIRY_NOTIFICATION_TO are required in production, plus " +
-        "RESEND_API_KEY when INQUIRY_EMAIL_PROVIDER is resend (the default). Email is the only " +
-        "notification channel (ADR-023): without them an inquiry still saves and still returns a " +
-        "cheerful confirmation, but nobody is ever told about the lead.",
+        "INQUIRY_NOTIFICATION_FROM and INQUIRY_NOTIFICATION_TO are required in production. Email " +
+        "is the only notification channel (ADR-023): without them an inquiry still saves and still " +
+        "returns a cheerful confirmation, but nobody is ever told about the lead.",
       path: ["INQUIRY_NOTIFICATION_FROM"],
     },
   )
   .refine(
-    (value) =>
-      value.APP_ENV !== "production" ||
-      value.INQUIRY_EMAIL_PROVIDER !== "ses" ||
-      Boolean(value.INQUIRY_SES_CONFIGURATION_SET),
+    (value) => value.APP_ENV !== "production" || Boolean(value.INQUIRY_SES_CONFIGURATION_SET),
     {
       error:
-        "INQUIRY_SES_CONFIGURATION_SET is required in production when INQUIRY_EMAIL_PROVIDER is " +
-        "ses: without it bounces and complaints are not tracked.",
+        "INQUIRY_SES_CONFIGURATION_SET is required in production: without it bounces and " +
+        "complaints are not tracked.",
       path: ["INQUIRY_SES_CONFIGURATION_SET"],
     },
   )
@@ -258,7 +248,7 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 /**
  * Drops empty-string values so `.optional()` and `.default()` behave as written.
  *
- * A variable declared but left blank in a `.env` file — `RESEND_API_KEY=` — is
+ * A variable declared but left blank in a `.env` file — `INQUIRY_NOTIFICATION_TO=` — is
  * read as `""`, not `undefined`. Zod treats that as a value present and failing
  * `.min(1)`, so a perfectly ordinary "not configured yet" env file would refuse
  * to boot. Normalising here is what makes a blank line in `.env.local` mean
@@ -298,11 +288,9 @@ export const env: ServerEnv = loadServerEnv();
 /** Whether `/admin` is on for this deployment (ADR-038). Off means a 404. */
 export const adminEnabled: boolean = isAdminEnabled(env);
 
-/** True only when everything the active email provider needs is present. */
+/** True only when both the sender and the recipient list are present. */
 export const isEmailConfigured: boolean = Boolean(
-  env.INQUIRY_NOTIFICATION_FROM &&
-  env.INQUIRY_NOTIFICATION_TO &&
-  (env.INQUIRY_EMAIL_PROVIDER === "ses" || env.RESEND_API_KEY),
+  env.INQUIRY_NOTIFICATION_FROM && env.INQUIRY_NOTIFICATION_TO,
 );
 
 /**

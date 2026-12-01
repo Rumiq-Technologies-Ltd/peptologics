@@ -1,20 +1,20 @@
 # Deployment — PeptoLogics
 
 **Today:** AWS Amplify Hosting (Next.js SSR, `WEB_COMPUTE`). Production runs on Supabase (PostgreSQL) and
-Resend (email); staging runs on DynamoDB.
+Amazon SES (email, since 2026-12-01); staging runs on DynamoDB.
 Production and staging are branches of one Amplify app in `us-east-1` ([ADR-033](./decisions.md), since
-2026-12-01). **Planned:** DynamoDB replaces Supabase (ADR-035) and Amazon SES replaces Resend (ADR-037).
+2026-12-01). **Planned:** DynamoDB replaces Supabase (ADR-035, Stage 4; the control chat sets the cutover date). Resend is removed from the code (ADR-037).
 
 > **The previous host is no longer used.** Earlier versions of this document described its setup.
 > Nothing here depends on it. ADR-033 records the move.
 
 ## Current state (2026-12-01)
 
-| Area     | Production (live)                                                                                                                                                                           | Staging                                                                                                                                               |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hosting  | Amplify app `peptologics` (`d10n0qgtlyryh5`), **us-east-1**, branch `main`, <https://peptologics.com> (since 2026-12-01, Stage 2)                                                           | Amplify app `d10n0qgtlyryh5`, **us-east-1**, branch `staging`, <https://staging.d10n0qgtlyryh5.amplifyapp.com> (live, `APP_ENV=staging`, not indexed) |
-| Database | Supabase (`INQUIRY_DATA_STORE` default). DynamoDB `peptologics-prod` arrives in Stage 4                                                                                                     | DynamoDB `peptologics-staging` (`INQUIRY_DATA_STORE=dynamodb`). Dev: `peptologics-dev`, used by local machines                                        |
-| Email    | Resend (`INQUIRY_EMAIL_PROVIDER` default). **SES production access is granted** (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`). The switch to SES is Stage 3 | **Off** by default (no email variables). Turned on briefly for testing on 2026-11-27, then off again                                                  |
+| Area     | Production (live)                                                                                                                           | Staging                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosting  | Amplify app `peptologics` (`d10n0qgtlyryh5`), **us-east-1**, branch `main`, <https://peptologics.com> (since 2026-12-01, Stage 2)           | Amplify app `d10n0qgtlyryh5`, **us-east-1**, branch `staging`, <https://staging.d10n0qgtlyryh5.amplifyapp.com> (live, `APP_ENV=staging`, not indexed) |
+| Database | Supabase (`INQUIRY_DATA_STORE` default). DynamoDB `peptologics-prod` arrives in Stage 4                                                     | DynamoDB `peptologics-staging` (`INQUIRY_DATA_STORE=dynamodb`). Dev: `peptologics-dev`, used by local machines                                        |
+| Email    | **Amazon SES** (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`), since 2026-12-01 (Stage 3). Resend is removed | **Off** by default (no email variables). Turned on briefly for testing on 2026-11-27, then off again                                                  |
 
 Branches: `staging` (default) → `main` (see [Branches and promotion](#branches-and-promotion)).
 
@@ -157,23 +157,22 @@ Start the build straight after step 2, not after the deploy of any other change.
 Today these live in **Amplify environment variables**. The Amplify build spec writes them into
 `.env.production` at build time. Set them per branch.
 
-| Variable                                                      | Value                                                                                                                   |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                                                     | `production` on `main`, `staging` on `staging`, unset locally                                                           |
-| `SUPABASE_URL`                                                | `https://<project-ref>.supabase.co` (retired by ADR-035 once merged)                                                    |
-| `SUPABASE_ANON_KEY`                                           | Supabase → Settings → API → `anon` key                                                                                  |
-| `SUPABASE_SERVICE_ROLE_KEY`                                   | Supabase → Settings → API → `service_role`. Secret                                                                      |
-| `NEXT_PUBLIC_SITE_URL`                                        | `https://peptologics.com` on production only, no trailing slash                                                         |
-| `INQUIRY_EMAIL_PROVIDER`                                      | `resend` or `ses`. Unset means `resend`. Flip + rebuild to switch/roll back (ADR-037)                                   |
-| `INQUIRY_SES_CONFIGURATION_SET`                               | `peptologics-prod`. Required in production when the provider is `ses`                                                   |
-| `RESEND_API_KEY`                                              | Resend → API Keys. Secret. Needed only while the provider is `resend`                                                   |
-| `INQUIRY_NOTIFICATION_FROM`                                   | `PeptoLogics <inquiries@peptologics.com>`: note the space before `<`                                                    |
-| `INQUIRY_NOTIFICATION_TO`                                     | Where inquiries land. Comma-separated for several recipients                                                            |
-| `NEXT_PUBLIC_CONTACT_EMAIL`                                   | Public address shown in the footer and on the contact page                                                              |
-| `NEXT_PUBLIC_COGNITO_USER_POOL_ID` / `_CLIENT_ID` / `_DOMAIN` | Admin sign-in (ADR-038, [admin.md](./admin.md)). Not secrets. Set all three or none. Staging only until Stage 4         |
-| `NEXT_PUBLIC_MEDIA_BUCKET_NAME` / `_BASE_URL`                 | Admin product images (ADR-039). Not secrets. Set both or neither. Base URL is the CloudFront address, no `/` at the end |
-| `REVALIDATE_SECRET`                                           | 24 random bytes hex. Secret                                                                                             |
-| `RATE_LIMIT_SALT`                                             | 24 random bytes hex. Secret. Changing it resets all rate-limit windows                                                  |
+| Variable                                                      | Value                                                                                                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `APP_ENV`                                                     | `production` on `main`, `staging` on `staging`, unset locally                                                            |
+| `SUPABASE_URL`                                                | `https://<project-ref>.supabase.co` (retired by ADR-035 once merged)                                                     |
+| `SUPABASE_ANON_KEY`                                           | Supabase → Settings → API → `anon` key                                                                                   |
+| `SUPABASE_SERVICE_ROLE_KEY`                                   | Supabase → Settings → API → `service_role`. Secret                                                                       |
+| `NEXT_PUBLIC_SITE_URL`                                        | `https://peptologics.com` on production only, no trailing slash                                                          |
+| `INQUIRY_EMAIL_PROVIDER`                                      | Only `ses` is accepted; unset means `ses`. A leftover `ses` value is harmless (ADR-037)                                  |
+| `INQUIRY_SES_CONFIGURATION_SET`                               | `peptologics-prod`. Required in production                                                                               |
+| `INQUIRY_NOTIFICATION_FROM`                                   | `PeptoLogics <inquiries@peptologics.com>`: note the space before `<`                                                     |
+| `INQUIRY_NOTIFICATION_TO`                                     | Where inquiries land. Comma-separated for several recipients                                                             |
+| `NEXT_PUBLIC_CONTACT_EMAIL`                                   | Public address shown in the footer and on the contact page                                                               |
+| `NEXT_PUBLIC_COGNITO_USER_POOL_ID` / `_CLIENT_ID` / `_DOMAIN` | Admin sign-in (ADR-038, [admin.md](./admin.md)). Not secrets. Set all three or none. Production from the Stage 4 cutover |
+| `NEXT_PUBLIC_MEDIA_BUCKET_NAME` / `_BASE_URL`                 | Admin product images (ADR-039). Not secrets. Set both or neither. Base URL is the CloudFront address, no `/` at the end  |
+| `REVALIDATE_SECRET`                                           | 24 random bytes hex. Secret                                                                                              |
+| `RATE_LIMIT_SALT`                                             | 24 random bytes hex. Secret. Changing it resets all rate-limit windows                                                   |
 
 Generate the two secrets:
 
@@ -184,10 +183,10 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 Two Amplify rules that fail **silently**:
 
 1. **The server runtime only receives variables with an allowed prefix.** The Amplify build spec
-   passes a variable to the runtime only if its name starts with `SUPABASE_`, `RESEND_`, `INQUIRY_`,
+   passes a variable to the runtime only if its name starts with `SUPABASE_`, `INQUIRY_`,
    `CUSTOMER_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV`. A new variable with any
    other prefix is set in the console, builds fine, and never reaches the live site. The control chat
-   adds the prefix to the build spec. Raise this in the PR that introduces the variable.
+   adds the prefix to the build spec, which lives in the Amplify app settings, not in the repo. It still lists `RESEND_`; the control chat removes it at the cutover. Raise this in the PR that introduces the variable.
 2. **Amplify does not allow variable names that start with `AWS_`.** Use another name.
 
 Build-time guardrails in `src/lib/env.ts` fail the build rather than deploy something
@@ -198,8 +197,7 @@ visible from inside the application (ADR-025, amended by ADR-032):
   `*.amplifyapp.com`. Pointed at the deployment URL, every canonical link, Open Graph URL, sitemap
   entry and JSON-LD `@id` names a host that is not the one being served.
 - `INQUIRY_NOTIFICATION_FROM` and `INQUIRY_NOTIFICATION_TO` are required when `APP_ENV=production`,
-  plus `RESEND_API_KEY` while the provider is `resend` (the default), or
-  `INQUIRY_SES_CONFIGURATION_SET` when it is `ses`. Email is the only notification channel, so
+  plus `INQUIRY_SES_CONFIGURATION_SET`. Email is the only notification channel, so
   without them an inquiry saves, returns `201`, shows the customer a reference number, and nobody is
   told about the lead.
 - `SUPABASE_SERVICE_ROLE_KEY` is required when `NODE_ENV=production`.
@@ -272,11 +270,7 @@ and the root SPF record were not touched.
 
 ### Sending domain for email
 
-**Today (Resend).** The sender domain must be verified in Resend with its SPF/DKIM records before
-inquiry email can reach anyone but the Resend account owner. Production must not ship on the sandbox
-sender `onboarding@resend.dev`.
-
-**SES (ADR-037).** Amazon SES in `us-east-1` replaces Resend once `INQUIRY_EMAIL_PROVIDER=ses` is set and proven. Both variables use the `INQUIRY_` prefix, so the Amplify build spec already passes them. The app's IAM role supplies credentials; there are no keys. The sender addresses stay as
+**Amazon SES (ADR-037)** in `us-east-1` is the only provider, live since 2026-12-01 (SPF, DKIM and DMARC pass). Resend is removed from the code; its DNS records and account are closed by the control chat and the owner. The `INQUIRY_` variables are already passed by the Amplify build spec. The app's IAM role supplies credentials; there are no keys. The sender addresses stay as
 they are today. Expected volume is under 10 inquiries a day.
 
 ---

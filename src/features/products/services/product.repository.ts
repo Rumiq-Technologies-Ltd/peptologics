@@ -22,7 +22,7 @@ import { getReadClient } from "@/lib/supabase/client.server";
  * audit timestamps over the wire on every catalog render for nothing.
  */
 const PRODUCT_COLUMNS =
-  "id, slug, name, description, category, strength_mg, strength_unit, price_cents, cost_per_mg, is_blend, featured, sort_order, image_url, coa_url, status";
+  "id, slug, name, description, category, strength_mg, strength_unit, price_cents, cost_per_mg, is_blend, featured, sort_order, image_url, status";
 
 export interface ProductRepository {
   findActive(options?: ProductListOptions): Promise<Product[]>;
@@ -30,6 +30,11 @@ export interface ProductRepository {
   findBySlug(slug: string): Promise<Product | null>;
   findByIds(ids: readonly string[]): Promise<Product[]>;
   listActiveSlugs(): Promise<{ slug: string; updatedAt: string }[]>;
+  /**
+   * The current slug of the product that once had `slug`, or null. Only the DynamoDB store
+   * records retired slugs (D26); the Supabase store never has any.
+   */
+  findCurrentSlugForRetired(slug: string): Promise<string | null>;
 }
 
 /** Escapes PostgREST `ilike` wildcards so a search for "%" is literal. */
@@ -143,6 +148,10 @@ export function createProductRepository(): ProductRepository {
       }
 
       return toProducts((data ?? []) as unknown as ProductRow[]);
+    },
+
+    async findCurrentSlugForRetired(): Promise<string | null> {
+      return null;
     },
 
     async listActiveSlugs(): Promise<{ slug: string; updatedAt: string }[]> {

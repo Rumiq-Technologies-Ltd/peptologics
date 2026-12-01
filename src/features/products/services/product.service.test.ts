@@ -28,10 +28,15 @@ function makeHarness() {
   const findBySlug = vi.fn<ProductRepository["findBySlug"]>(async () => makeProduct());
   const findByIds = vi.fn<ProductRepository["findByIds"]>(async () => []);
   const listActiveSlugs = vi.fn<ProductRepository["listActiveSlugs"]>(async () => [
-    { slug: "retatrutide-10mg", updatedAt: "2026-08-01" },
+    { slug: "pl3-10mg", updatedAt: "2026-08-01" },
   ]);
 
+  const findCurrentSlugForRetired = vi.fn<ProductRepository["findCurrentSlugForRetired"]>(
+    async () => null,
+  );
+
   const repository: ProductRepository = {
+    findCurrentSlugForRetired,
     findActive,
     findFeatured,
     findBySlug,
@@ -45,6 +50,7 @@ function makeHarness() {
     findFeatured,
     findBySlug,
     listActiveSlugs,
+    findCurrentSlugForRetired,
   };
 }
 
@@ -75,9 +81,9 @@ describe("listActive", () => {
   it("sanitises a search term before it reaches the repository", async () => {
     const { service, findActive } = makeHarness();
 
-    await service.listActive({ search: "  reta​trutide  " });
+    await service.listActive({ search: "  pl​3  " });
 
-    expect(findActive).toHaveBeenCalledWith(expect.objectContaining({ search: "retatrutide" }));
+    expect(findActive).toHaveBeenCalledWith(expect.objectContaining({ search: "pl3" }));
   });
 
   it("caps an absurdly long search term", async () => {
@@ -116,6 +122,27 @@ describe("listFeatured", () => {
 
     expect(result.success && result.data).toHaveLength(1);
     expect(findActive).not.toHaveBeenCalled();
+  });
+
+  it("never returns more than FEATURED_PRODUCT_LIMIT, even if the repository does", async () => {
+    // The home page renders one card per product returned, so the cap lives here.
+    const { service, findFeatured, findActive } = makeHarness();
+    const many = Array.from({ length: FEATURED_PRODUCT_LIMIT + 4 }, (_, index) =>
+      makeProduct({ id: `featured-${index}`, slug: `featured-${index}` }),
+    );
+    findFeatured.mockResolvedValueOnce(many);
+
+    const featured = await service.listFeatured();
+
+    expect(featured.success && featured.data).toHaveLength(FEATURED_PRODUCT_LIMIT);
+    expect(featured.success && featured.data.map((product) => product.id)).toEqual(
+      many.slice(0, FEATURED_PRODUCT_LIMIT).map((product) => product.id),
+    );
+
+    findFeatured.mockResolvedValueOnce([]);
+    findActive.mockResolvedValueOnce(many);
+    const fallback = await service.listFeatured();
+    expect(fallback.success && fallback.data).toHaveLength(FEATURED_PRODUCT_LIMIT);
   });
 
   it("falls back to the top of the default order when nothing is flagged", async () => {
@@ -160,5 +187,28 @@ describe("listSlugsForSitemap", () => {
     listActiveSlugs.mockRejectedValueOnce(new Error("connection reset"));
 
     await expect(service.listSlugsForSitemap()).resolves.toEqual([]);
+  });
+});
+
+describe("retired slugs (D26)", () => {
+  it("returns where a retired slug now lives", async () => {
+    const { service, findCurrentSlugForRetired } = makeHarness();
+    findCurrentSlugForRetired.mockResolvedValueOnce("pl3-30mg");
+
+    await expect(service.resolveRetiredSlug("old-30mg")).resolves.toBe("pl3-30mg");
+  });
+
+  it("does not look up a malformed slug", async () => {
+    const { service, findCurrentSlugForRetired } = makeHarness();
+
+    await expect(service.resolveRetiredSlug("../etc/passwd")).resolves.toBeNull();
+    expect(findCurrentSlugForRetired).not.toHaveBeenCalled();
+  });
+
+  it("degrades to no redirect when the lookup fails, rather than erroring the page", async () => {
+    const { service, findCurrentSlugForRetired } = makeHarness();
+    findCurrentSlugForRetired.mockRejectedValueOnce(new Error("down"));
+
+    await expect(service.resolveRetiredSlug("old-30mg")).resolves.toBeNull();
   });
 });

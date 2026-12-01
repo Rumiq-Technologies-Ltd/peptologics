@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  COA_SK_PREFIX,
+  buildCoaReportItem,
+  buildLiveSlugGuard,
   buildNotificationItem,
+  buildRetiredSlugGuard,
   buildOrderItems,
+  buildOrderNoteItem,
   buildOrderLineItem,
   buildProductItems,
   formatOrderNumber,
@@ -27,7 +32,6 @@ const product: ProductSource = {
   featured: true,
   sort_order: 20,
   image_url: "/products/bpc-157-10mg.webp",
-  coa_url: null,
   status: "active",
 };
 
@@ -86,7 +90,6 @@ describe("buildProductItems", () => {
   it("omits null columns instead of storing them", () => {
     const [item] = buildProductItems(product, NOW);
     expect(item).not.toHaveProperty("description");
-    expect(item).not.toHaveProperty("coa_url");
   });
 
   it.each([
@@ -108,6 +111,8 @@ describe("buildOrderItems", () => {
       SK: "META",
       GSI1PK: "ORDERS#2026-11",
       GSI1SK: "2026-11-24T23:30:00.123Z",
+      // Lets the admin open an order by its number.
+      GSI2PK: "ORDERNO#PL-001000",
       // The original timestamp is kept verbatim.
       created_at: order.created_at,
     });
@@ -154,5 +159,107 @@ describe("notification and line items", () => {
     });
 
     expect(line).toMatchObject({ ...keys.orderItem(order.id, product.id), strength_mg: 10 });
+  });
+});
+
+describe("admin product items (D26, D35)", () => {
+  it("starts a product at version 1 and carries retired slugs", () => {
+    const [item] = buildProductItems({ ...product, previous_slugs: ["old-bpc-10mg"] }, NOW);
+    expect(item).toMatchObject({ version: 1, previous_slugs: ["old-bpc-10mg"] });
+
+    const [plain] = buildProductItems(product, NOW);
+    expect(plain).not.toHaveProperty("previous_slugs");
+  });
+
+  it("keeps a version the caller supplies", () => {
+    expect(buildProductItems({ ...product, version: 7 }, NOW)[0]).toMatchObject({ version: 7 });
+  });
+
+  it("keeps a retired slug on its guard key and names the product it now belongs to", () => {
+    expect(buildRetiredSlugGuard("old-bpc-10mg", "p-1", NOW)).toEqual({
+      PK: "SLUG#old-bpc-10mg",
+      SK: "GUARD",
+      entity: "slug_redirect",
+      product_id: "p-1",
+      slug: "old-bpc-10mg",
+      retired_at: NOW,
+    });
+  });
+
+  it("builds a live guard on the same key a retired one uses", () => {
+    expect(buildLiveSlugGuard("bpc-157-10mg", "p-1")).toEqual({
+      PK: "SLUG#bpc-157-10mg",
+      SK: "GUARD",
+      entity: "slug_guard",
+      product_id: "p-1",
+    });
+  });
+});
+
+describe("staff notes (D41)", () => {
+  it("files a note under its order, oldest first by sort key", () => {
+    const item = buildOrderNoteItem({
+      id: "note-1",
+      order_id: order.id,
+      body: "Called, no answer.",
+      author_email: "editor@example.com",
+      author_role: "editor",
+      created_at: "2026-11-28T10:00:00.000Z",
+    });
+
+    expect(item).toMatchObject({
+      PK: `ORDER#${order.id}`,
+      SK: "NOTE#2026-11-28T10:00:00.000Z#note-1",
+      entity: "order_note",
+      body: "Called, no answer.",
+    });
+  });
+
+  it("keeps the order's version optional so copied orders need none", () => {
+    const [item] = buildOrderItems(order);
+    expect(item).not.toHaveProperty("version");
+  });
+});
+
+describe("lab reports (D42)", () => {
+  const source = {
+    id: "r1",
+    product_id: "p1",
+    lab_id: "axiom",
+    report_code: "AX-2026-1759-FVQU",
+    lot: "L1",
+    purity: "99.51%",
+    file: "/coa/a.pdf",
+    role: "current" as const,
+    created_at: "2026-11-29T00:00:00.000Z",
+  };
+
+  it("lives in its product's partition and on the sparse COAS partition of GSI1", () => {
+    const item = buildCoaReportItem(source);
+
+    expect(item).toMatchObject({
+      PK: "PRODUCT#p1",
+      SK: "COA#r1",
+      GSI1PK: "COAS",
+      GSI1SK: "p1#r1",
+      entity: "coa_report",
+      report_code: "AX-2026-1759-FVQU",
+      version: 1,
+      updated_at: "2026-11-29T00:00:00.000Z",
+    });
+  });
+
+  it("drops absent values, so an unverified report has no code and a link-only one no file", () => {
+    const item = buildCoaReportItem({ ...source, lab_id: null, report_code: null, file: null });
+
+    expect(item).not.toHaveProperty("lab_id");
+    expect(item).not.toHaveProperty("report_code");
+    expect(item).not.toHaveProperty("file");
+  });
+
+  it("never collides with the product's own item or an order's keys", () => {
+    expect(keys.coaReport("p1", "r1")).not.toEqual(keys.product("p1"));
+    expect(keys.coaReport("p1", "r1").PK).toBe(keys.product("p1").PK);
+    expect(keys.coaReport("p1", "r1").SK.startsWith(COA_SK_PREFIX)).toBe(true);
   });
 });

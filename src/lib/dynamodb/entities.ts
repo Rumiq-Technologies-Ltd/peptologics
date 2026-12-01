@@ -27,6 +27,8 @@ export const INDEX = {
 
 export const CATALOG_PARTITION = "PRODUCTS";
 export const OPEN_NOTIFICATIONS_PARTITION = "NOTIF_OPEN";
+/** Sparse `GSI1` partition holding every lab report, so `/lab-testing` reads them in one Query (D42). */
+export const COA_REPORTS_PARTITION = "COAS";
 
 /** The counter is advanced from this value, so a fresh table issues PL-001000 first. */
 export const ORDER_COUNTER_START = 999;
@@ -48,9 +50,24 @@ export const keys = {
     PK: `ORDER#${orderId}`,
     SK: `NOTIF#${channel}`,
   }),
+  /** Staff notes sort oldest first within the order's partition (D41). */
+  orderNote: (orderId: string, createdAt: string, noteId: string): TableKey => ({
+    PK: `ORDER#${orderId}`,
+    SK: `NOTE#${createdAt}#${noteId}`,
+  }),
+  /** A lab report lives in its product's partition (D42). */
+  coaReport: (productId: string, reportId: string): TableKey => ({
+    PK: `PRODUCT#${productId}`,
+    SK: `COA#${reportId}`,
+  }),
   idempotency: (idempotencyKey: string): TableKey => ({
     PK: `IDEMP#${idempotencyKey}`,
     SK: "GUARD",
+  }),
+  /** One partition per month, so a month's log is a single Query, oldest first. */
+  audit: (timestamp: string, id: string): TableKey => ({
+    PK: `AUDIT#${monthOf(timestamp)}`,
+    SK: `${timestamp}#${id}`,
   }),
   orderCounter: { PK: "COUNTER#order_number", SK: "META" } satisfies TableKey,
   rateLimit: (bucketKey: string, windowStartSeconds: number): TableKey => ({
@@ -58,6 +75,17 @@ export const keys = {
     SK: "META",
   }),
 };
+
+/** Sort-key prefixes inside an order's partition, for reading one kind of child item. */
+export const ORDER_SK = { item: "ITEM#", notification: "NOTIF#", note: "NOTE#" } as const;
+
+/** Sort-key prefix of a lab report inside its product's partition. */
+export const COA_SK_PREFIX = "COA#";
+
+/** GSI2 partition holding one order, so the admin can open an order by its number. */
+export function orderNumberPartition(orderNumber: string): string {
+  return `ORDERNO#${orderNumber}`;
+}
 
 export type Item = Record<string, unknown>;
 
@@ -99,11 +127,17 @@ export interface ProductSource {
   featured: boolean;
   sort_order: number;
   image_url?: string | null;
-  coa_url?: string | null;
   status: string;
   deleted_at?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
+  /**
+   * Optimistic-lock counter, bumped by every admin write. Items copied from Supabase have
+   * none: a missing version counts as 0, and the first write makes it 1.
+   */
+  version?: number;
+  /** Slugs this product used to have (D26). Each has a `slug_redirect` guard. */
+  previous_slugs?: string[];
 }
 
 /** Dollars per milligram at full precision. Computed here, never taken from input. */
@@ -156,20 +190,34 @@ export function buildProductItems(product: ProductSource, now: string): Item[] {
     featured: product.featured,
     sort_order: product.sort_order,
     image_url: product.image_url,
-    coa_url: product.coa_url,
     status: product.status,
     deleted_at: product.deleted_at,
+    version: product.version ?? 1,
+    previous_slugs: product.previous_slugs?.length ? product.previous_slugs : undefined,
     created_at: createdAt,
     updated_at: product.updated_at ?? createdAt,
   });
 
-  const guard = compact({
-    ...keys.slugGuard(product.slug),
-    entity: "slug_guard",
-    product_id: product.id,
-  });
+  return [item, buildLiveSlugGuard(product.slug, product.id)];
+}
 
-  return [item, guard];
+/**
+ * The guard a retired slug keeps forever (D26). It stops any other product taking the slug,
+ * and names the product it now belongs to, so a redirect never goes stale across later renames.
+ */
+export function buildRetiredSlugGuard(slug: string, productId: string, retiredAt: string): Item {
+  return compact({
+    ...keys.slugGuard(slug),
+    entity: "slug_redirect",
+    product_id: productId,
+    slug,
+    retired_at: retiredAt,
+  });
+}
+
+/** The guard of a live slug. */
+export function buildLiveSlugGuard(slug: string, productId: string): Item {
+  return compact({ ...keys.slugGuard(slug), entity: "slug_guard", product_id: productId });
 }
 
 // --- Orders ------------------------------------------------------------------
@@ -199,6 +247,11 @@ export interface OrderSource {
   created_at: string;
   updated_at: string;
   deleted_at?: string | null;
+  /**
+   * Optimistic-lock counter, bumped by every admin write (D41). Orders created by the site
+   * or copied from Supabase have none: a missing version counts as 0.
+   */
+  version?: number;
 }
 
 /** UTC `yyyy-mm` of a timestamp, for the per-month order listing. */
@@ -218,6 +271,7 @@ export function buildOrderItems(order: OrderSource): Item[] {
     ...keys.order(order.id),
     GSI1PK: `ORDERS#${monthOf(order.created_at)}`,
     GSI1SK: sortable,
+    GSI2PK: orderNumberPartition(order.order_number),
     entity: "order",
   });
 
@@ -256,6 +310,44 @@ export function buildOrderLineItem(line: OrderLineSource): Item {
   });
 }
 
+// --- Lab reports (D42) --------------------------------------------------------
+
+export interface CoaReportSource {
+  id: string;
+  product_id: string;
+  /** Null for a report issued to another company, which has no lab verification (D27). */
+  lab_id?: string | null;
+  /** Stored exactly as typed, apart from trimming. Absent when unverified. */
+  report_code?: string | null;
+  lot?: string | null;
+  /** As the lab states it, for example "99.88%". */
+  purity?: string | null;
+  /** `/coa/<file>` or a media address. Absent on a link-only report. */
+  file?: string | null;
+  role: "current" | "previous" | "archived";
+  previous_label?: string | null;
+  version?: number;
+  deleted_at?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+/**
+ * A lab report. Every report carries the sparse `GSI1PK=COAS` keys, sorted by product then report,
+ * so the public page reads all of them with one Query and no Scan.
+ */
+export function buildCoaReportItem(report: CoaReportSource): Item {
+  return compact({
+    ...report,
+    ...keys.coaReport(report.product_id, report.id),
+    GSI1PK: COA_REPORTS_PARTITION,
+    GSI1SK: `${report.product_id}#${report.id}`,
+    entity: "coa_report",
+    version: report.version ?? 1,
+    updated_at: report.updated_at ?? report.created_at,
+  });
+}
+
 // --- Notifications -----------------------------------------------------------
 
 export interface NotificationSource {
@@ -288,5 +380,55 @@ export function buildNotificationItem(notification: NotificationSource): Item {
       : undefined,
     updated_at: notification.updated_at ?? notification.created_at,
     entity: "notification",
+  });
+}
+
+// --- Staff notes (D41) -------------------------------------------------------
+
+export interface OrderNoteSource {
+  id: string;
+  order_id: string;
+  body: string;
+  author_email: string;
+  author_role: "owner" | "editor";
+  /** ISO 8601, UTC. */
+  created_at: string;
+}
+
+/** An internal note on an order. Written once; the application never updates or deletes it. */
+export function buildOrderNoteItem(note: OrderNoteSource): Item {
+  return compact({
+    ...note,
+    ...keys.orderNote(note.order_id, note.created_at, note.id),
+    entity: "order_note",
+  });
+}
+
+// --- Admin audit log (ADR-038) ------------------------------------------------
+
+/** What an admin did. Phase 1 logs the first three; later phases add one per change. */
+export type AuditAction = "sign_in" | "sign_out" | "access_denied" | (string & {});
+
+export interface AuditSource {
+  id: string;
+  /** ISO 8601, UTC. */
+  timestamp: string;
+  /** The staff email: the only personal data the log holds. */
+  actor_email: string;
+  /** Null when the person is signed in but in neither group. */
+  actor_role: "owner" | "editor" | null;
+  action: AuditAction;
+  /** What the action touched (a path or a record id), when there is one. */
+  target?: string | null;
+  /** For a change: each field that moved, as before and after. Product data only. */
+  changes?: Record<string, { from: unknown; to: unknown }> | null;
+  request_id: string;
+}
+
+export function buildAuditItem(entry: AuditSource): Item {
+  return compact({
+    ...entry,
+    ...keys.audit(entry.timestamp, entry.id),
+    entity: "audit",
   });
 }

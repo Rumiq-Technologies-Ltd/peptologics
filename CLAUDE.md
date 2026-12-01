@@ -6,10 +6,10 @@
 > UI Library: React
 > Styling: Tailwind CSS + shadcn/ui
 > Database: Supabase PostgreSQL (migrating to DynamoDB, planned: ADR-035)
-> Deployment: AWS Amplify Hosting (Vercel is no longer used; ADR-033)
+> Deployment: AWS Amplify Hosting (ADR-033)
 > AI Assistant: Claude Code
 > Version: 1.0
-> Last Updated: August 2026
+> Last Updated: November 2026
 
 ---
 
@@ -54,7 +54,7 @@ Customers will:
 - Browse research peptide products.
 - View detailed product information.
 - Add products to cart.
-- Submit an inquiry.
+- Submit an inquiry, or send a message through the contact form (`/contact`, email only).
 - Receive manual follow-up from company representatives.
 
 Company representatives will:
@@ -62,6 +62,11 @@ Company representatives will:
 - Receive inquiries via Email (the only notification channel, ADR-023).
 - Contact customers manually.
 - Complete orders outside the website.
+
+Content rules:
+
+- Certificates of analysis (COAs): the source of truth follows `INQUIRY_DATA_STORE` (D42). In DynamoDB mode (staging, dev, and production after Stage 4) it is the lab-report items the Owner edits at `/admin/lab-reports`. In Supabase mode (production today) it is `src/features/coa/constants/coaReports.ts`, which is also the seed for DynamoDB and is deleted at Stage 4. `products.coa_url` is unused. See `docs/coa-verification.md`.
+- Naming rule (D23, D25): the generic compound names behind PL3 and PL2, and their short forms, must not appear in the site, code, docs or file names. The only exceptions are the redirect lines in `next.config.ts`, two migrations and `public/assets/`.
 
 The website should maximize trust, simplicity, speed, and conversion.
 
@@ -461,40 +466,47 @@ Claude must not replace technologies without approval.
 
 ## Database
 
-Supabase PostgreSQL today.
+Production runs on Supabase PostgreSQL (the `INQUIRY_DATA_STORE` default).
 
-Planned (ADR-035): DynamoDB, with a dev table (local machines only), a staging table and a prod table.
+Staging runs on DynamoDB (`peptologics-staging`, `INQUIRY_DATA_STORE=dynamodb`). Local machines use the `peptologics-dev` table (ADR-035).
+
+Planned (ADR-035): the `peptologics-prod` table and the production cutover (Stage 4), after which Supabase is retired and this section is rewritten for DynamoDB.
 
 ---
 
 ## Backend Services
 
-- Supabase (planned: replaced by DynamoDB, ADR-035)
+- Supabase (production today; staging already runs on DynamoDB, ADR-035)
 - Next.js Route Handlers
 
 ---
 
 ## Email
 
-Resend today.
+Resend today on production.
 
-Planned (ADR-037): Amazon SES in `us-east-1`.
+Amazon SES production access is granted (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`). Planned (ADR-037): switch production to SES (Stage 3). Staging has email off by default.
 
 ---
 
 ## Notifications
 
-Email is the only notification channel (ADR-023). WhatsApp was dropped and is not used.
+Email is the only notification channel (ADR-023). A second notification channel was dropped and is not used.
+
+The contact form (D33, `/contact`, `POST /api/contact`) is email only: it emails the company inbox and sends the visitor a fixed-text confirmation. It stores nothing in the database. See `docs/api.md`.
 
 ---
 
 ## Hosting
 
-AWS Amplify Hosting (`WEB_COMPUTE`, Next.js SSR). Today: app `peptologics` in `eu-north-1`, built from `main`.
+AWS Amplify Hosting (`WEB_COMPUTE`, Next.js SSR), one app in `us-east-1`: `peptologics` (`d10n0qgtlyryh5`), with two branch sites (ADR-033):
 
-Planned (ADR-033): Amplify in `us-east-1` with two branch sites, `staging` and `main`, and no dev site.
+- Production: branch `main`, serving `peptologics.com` since 2026-12-01 (Stage 2).
+- Staging: branch `staging`, live and not indexed (`APP_ENV=staging`).
 
-Vercel is no longer used.
+Environment variables are set per branch, never at app level, so staging never inherits production values. There is no dev site. The old `eu-north-1` app (`d1zqn3kd1eopzq`) has no domain and is kept only as a rollback until it is deleted.
+
+The previous host is no longer used.
 
 ---
 
@@ -648,29 +660,31 @@ main (production)
 
 staging (default branch)
 
-Rules:
+Rules (ADR-041, D43):
 
-- Never commit directly.
-- Never force push.
-- Never bypass pull requests.
+- Changes reach `staging` and `main` by a direct push. There are no pull requests and no GitHub Actions CI.
+- Never force push and never delete `main` or `staging`. The ruleset `no-force-push-no-delete` enforces this.
+- **Push to `staging` only once a whole work item is done and checked**, never after each small commit. Every push to `staging` or `main` starts an Amplify build.
+- **Ask the owner before every push** to `staging` or `main`. After the owner confirms, run `npm run verify` and push only if it passes.
+- Docs-only changes wait for the next work item, or carry `[skip-cd]` in the commit message so Amplify skips the build.
 
-Rulesets enforce this: PR required, check `ci` required, 0 required approvals (the owner is the only approver). There is no `develop` or `dev` branch (retired, tag `archive/dev`; ADR-034).
+There is no `develop` or `dev` branch (retired, tag `archive/dev`; ADR-034).
 
 ## Branch Flow
 
 ```
-feature/* or fix/*  (branch from staging, test locally against the dev table)
-        │  PR, ci green, squash merge
+feature/* or fix/*  (branch from staging; commit freely, pushing this branch builds nothing)
+        │  work item done → ask the owner → npm run verify → merge into staging, one push
         ▼
-staging
-        │  PR, ci green, merge commit (never squash)
+staging  (Amplify builds the staging site; test there)
+        │  owner approves → npm run verify → git merge --no-ff staging into main, one push
         ▼
-main
+main  (Amplify builds production)
 ```
 
-Hotfix: branch `hotfix/*` from `main`, PR into `main` (squash), then back-merge `main` into `staging` with a PR using a merge commit.
+Hotfix: commit the fix on `main` (or a `hotfix/*` branch merged into `main`), run `npm run verify`, push after the owner confirms, then merge `main` back into `staging` and push.
 
-CI fails any PR into `main` whose source is not `staging` or `hotfix/*`.
+Undo a bad change with `git revert <commit>` and a push, or redeploy the previous build in Amplify.
 
 ---
 
@@ -882,21 +896,11 @@ These messages provide no value.
 
 ---
 
-# Pull Requests
+# Pushing Finished Work
 
-Every feature should be submitted through a Pull Request.
+There are no pull requests (ADR-041). Before asking the owner to push a finished work item, check:
 
-Claude should recommend creating a PR after completing a feature.
-
----
-
-## Pull Request Checklist
-
-Before opening a PR:
-
-- Build succeeds
-- TypeScript passes
-- ESLint passes
+- `npm run verify` passes (typecheck, lint, format, tests, build)
 - No console errors
 - Mobile tested
 - Desktop tested
@@ -904,11 +908,7 @@ Before opening a PR:
 - Documentation updated
 - No duplicate code introduced
 
----
-
-## Pull Request Description
-
-Each PR should contain:
+Tell the owner, in the request to push:
 
 Summary
 
@@ -950,16 +950,14 @@ Consistency
 
 Use:
 
-Squash and Merge
-
-unless project requirements change.
+- a normal merge of the work item's branch into `staging` (squash it locally first if its commits are noisy)
+- `git merge --no-ff staging` into `main`, so each release is one merge commit
 
 Benefits:
 
-- Cleaner Git history
+- Clean Git history
 - Easier rollback
-- Smaller commit history
-- Better readability
+- One release = one merge commit on `main`
 
 ---
 
@@ -2790,8 +2788,6 @@ supabase/
 
 resend/
 
-whatsapp/
-
 logger/
 
 validation/
@@ -4118,10 +4114,6 @@ Send email
 
 ↓
 
-Send WhatsApp notification
-
-↓
-
 Return success
 
 ---
@@ -4336,8 +4328,6 @@ Examples:
 ```
 EmailService
 
-WhatsAppService
-
 AnalyticsService
 
 StorageService
@@ -4349,7 +4339,7 @@ The rest of the application should not know implementation details.
 
 # Notifications
 
-Email and WhatsApp notifications should be independent.
+Notifications (the company email and the customer confirmation) should be independent.
 
 Failure to send one notification should not corrupt the order itself.
 
@@ -4378,7 +4368,6 @@ Temporary external failures should support retries.
 Examples:
 
 - Email provider timeout
-- WhatsApp API unavailable
 - Network interruption
 
 Do not retry validation failures.
@@ -4437,7 +4426,6 @@ Examples:
 
 - Inquiry created
 - Email sent
-- WhatsApp sent
 - Validation failed
 
 Never log sensitive personal information unnecessarily.
@@ -5790,7 +5778,7 @@ Use readable, descriptive URLs.
 Good:
 
 ```
-/products/retatrutide-10mg
+/products/pl3-10mg
 ```
 
 Avoid:
@@ -6113,7 +6101,6 @@ Verify:
 - Network failures
 - Database failures
 - Email failures
-- WhatsApp failures
 - Invalid requests
 
 Applications should fail gracefully.
@@ -6195,7 +6182,6 @@ Mock external dependencies when appropriate.
 Examples:
 
 - Email provider
-- WhatsApp API
 - Analytics
 - Third-party services
 
@@ -6402,29 +6388,27 @@ hotfix/email-timeout
 feature/*  (from staging)
         │
         ▼
-Pull Request (squash)
+owner confirms → npm run verify → one push to staging
         │
         ▼
 staging
         │
         ▼
-Pull Request (merge commit)
+owner approves → npm run verify → git merge --no-ff staging, one push
         │
         ▼
 main  (production)
 ```
 
-Hotfixes branch from `main`, merge into `main`, then `main` is merged back into `staging`.
+Hotfixes are committed on `main`, then `main` is merged back into `staging`.
 
-Never develop directly on `main` or `staging`.
+Never develop half-finished work directly on `main` or `staging`; push to them only when a work item is done (ADR-041).
 
 ---
 
-# Pull Requests
+# Finished Work Items
 
-Every feature must be submitted through a Pull Request.
-
-A Pull Request should contain:
+Every work item reaches `staging` as one push, after the owner confirms. Describe it to the owner with:
 
 - Summary
 - Screenshots (for UI changes)
@@ -6432,13 +6416,13 @@ A Pull Request should contain:
 - Known limitations
 - Related issue (if applicable)
 
-Pull Requests should remain focused on a single logical change.
+A work item should remain focused on a single logical change.
 
 ---
 
 # Code Review
 
-Every Pull Request should be reviewed before merging.
+Every work item should be reviewed (self-review plus the owner's confirmation) before it is pushed.
 
 Review focus:
 
@@ -6456,10 +6440,10 @@ Avoid approving code that introduces technical debt without discussion.
 
 # Merge Strategy
 
-Preferred merge method:
+Preferred:
 
 ```
-Squash and Merge
+merge the work item into staging; git merge --no-ff staging into main
 ```
 
 Benefits:
@@ -6476,7 +6460,7 @@ Maintain separate environment configurations for:
 
 Development (a developer's machine; no dev site)
 
-Staging (the Amplify `staging` branch site, planned: ADR-033)
+Staging (the Amplify `staging` branch site, live; ADR-033)
 
 Production (the Amplify `main` branch site)
 
@@ -6502,8 +6486,6 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 
 RESEND_API_KEY=
-
-WHATSAPP_ACCESS_TOKEN=
 ```
 
 Amplify rules: environment variables are set per branch in Amplify and written into `.env.production` at build time. Amplify does **not** allow variable names starting with `AWS_`. The build spec passes only variables prefixed `SUPABASE_`, `RESEND_`, `INQUIRY_`, `CUSTOMER_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV` to the server runtime, so a new variable with another prefix silently never reaches the live site. See `docs/deployment.md`.
@@ -6566,7 +6548,7 @@ Secrets belong only in:
 - Amplify environment variables
 - Secure secret managers (SSM Parameter Store is under consideration)
 
-Planned (ADR-033): DynamoDB and SES are reached through the Amplify app's IAM role, with no access keys.
+DynamoDB and SES are reached through the Amplify app's IAM role, with no access keys (ADR-033). Staging DynamoDB already works this way; production and SES are planned.
 
 Never store secrets:
 
@@ -6598,7 +6580,6 @@ Monitor production for:
 - API failures
 - Database availability
 - Email failures
-- WhatsApp failures
 - Performance regressions
 
 Critical failures should be investigated promptly.
@@ -6642,7 +6623,7 @@ Before creating a production release:
 
 ✓ Database migrations reviewed
 
-✓ Pull Request approved
+✓ Owner approved the push
 
 Only after these checks should production deployment proceed.
 
@@ -6650,7 +6631,7 @@ Only after these checks should production deployment proceed.
 
 # Amplify Deployment
 
-Production deployments use AWS Amplify Hosting (Vercel is no longer used; ADR-033). Amplify builds `main` for production. A `staging` branch site is planned.
+Production deployments use AWS Amplify Hosting (ADR-033). Amplify builds `main` for production. The `staging` branch site is live in `us-east-1`.
 
 Deployment configuration should remain consistent across environments.
 
@@ -6668,7 +6649,7 @@ Avoid manual production edits through the Supabase dashboard unless responding t
 
 # CI/CD
 
-When Continuous Integration is introduced, the pipeline should automatically run:
+There is no GitHub Actions CI (ADR-041; the `ci` workflow is switched off, not deleted). The checks run on the developer's machine before every push:
 
 - Install dependencies
 - Lint
@@ -6676,7 +6657,7 @@ When Continuous Integration is introduced, the pipeline should automatically run
 - Unit tests
 - Build
 
-A failing pipeline should prevent merging into protected branches.
+`npm run verify` runs them all. A failing `verify` blocks the push. Amplify then builds and deploys the pushed branch; a failed Amplify build leaves the previous version live.
 
 ---
 
@@ -6716,7 +6697,7 @@ Before every production deployment, verify:
 
 ✓ Documentation updated
 
-✓ Pull Request approved
+✓ Owner approved the push
 
 ✓ Rollback plan available
 
@@ -7320,7 +7301,7 @@ Before merging:
 
 ✓ Changes committed with a meaningful commit message.
 
-✓ Pull Request prepared.
+✓ Owner confirmed the push.
 
 ✓ Code review completed (where applicable).
 

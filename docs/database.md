@@ -22,11 +22,11 @@ same invariants.
 All three are identical: on-demand billing; key `PK` (S) + `SK` (S); TTL attribute `expires_at`.
 Never point a local machine at `peptologics-prod`.
 
-| Index  | Keys               | Projection | Serves                                             |
-| ------ | ------------------ | ---------- | -------------------------------------------------- |
-| `GSI1` | `GSI1PK`, `GSI1SK` | ALL        | The catalog, and orders listed by month            |
-| `GSI2` | `GSI2PK`           | ALL        | A product by slug                                  |
-| `GSI3` | `GSI3PK`, `GSI3SK` | ALL        | Notifications still `pending` or `failed` (sparse) |
+| Index  | Keys               | Projection | Serves                                                         |
+| ------ | ------------------ | ---------- | -------------------------------------------------------------- |
+| `GSI1` | `GSI1PK`, `GSI1SK` | ALL        | The catalog, orders by month, and lab reports (`COAS`, sparse) |
+| `GSI2` | `GSI2PK`           | ALL        | A product by slug; an order by its number                      |
+| `GSI3` | `GSI3PK`, `GSI3SK` | ALL        | Notifications still `pending` or `failed` (sparse)             |
 
 Attribute names are the old column names (`snake_case`); a null column is an absent attribute. Key
 formats live in one file, `src/lib/dynamodb/entities.ts`, shared by the repositories and the migration
@@ -34,30 +34,40 @@ script.
 
 ## Entities
 
-| Entity               | PK                               | SK                  | Other keys and notes                                                                                                      |
-| -------------------- | -------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Product              | `PRODUCT#<id>`                   | `META`              | `GSI1PK=PRODUCTS`, `GSI1SK=<sort_order, 6 digits>#<name>`, `GSI2PK=SLUG#<slug>`. `cost_per_mg` is computed on write       |
-| Slug guard           | `SLUG#<slug>`                    | `GUARD`             | Written with a product under `attribute_not_exists`, to make a slug unique                                                |
-| Order                | `ORDER#<id>`                     | `META`              | `GSI1PK=ORDERS#<yyyy-mm UTC>`, `GSI1SK=<created_at ISO>`: newest-first per month, for staff and the future admin page     |
-| Order item           | `ORDER#<id>`                     | `ITEM#<product_id>` | The sort key makes one line per product automatic                                                                         |
-| Notification         | `ORDER#<id>`                     | `NOTIF#<channel>`   | `channel` is `email` or `customer_email`. `GSI3PK=NOTIF_OPEN`, `GSI3SK=<created_at>#<order_id>#<channel>` only while open |
-| Idempotency guard    | `IDEMP#<idempotency_key>`        | `GUARD`             | Holds `order_id` and `order_number`, so a replay is answered with one read                                                |
-| Order-number counter | `COUNTER#order_number`           | `META`              | `seq`. Advanced with `SET seq = if_not_exists(seq, 999) + 1`, so a fresh table's first order is `PL-001000`               |
-| Rate-limit bucket    | `RL#<bucket_key>#<window_start>` | `META`              | `hits`, advanced by `ADD`. `expires_at` (epoch seconds) is the TTL attribute                                              |
+| Entity               | PK                               | SK                     | Other keys and notes                                                                                                                                                                                                                                                                                                                                                |
+| -------------------- | -------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product              | `PRODUCT#<id>`                   | `META`                 | `GSI1PK=PRODUCTS`, `GSI1SK=<sort_order, 6 digits>#<name>`, `GSI2PK=SLUG#<slug>`. `cost_per_mg` is computed on write. `version` (optimistic lock; absent = 0), `previous_slugs` (list)                                                                                                                                                                               |
+| Lab report           | `PRODUCT#<product_id>`           | `COA#<report_id>`      | `GSI1PK=COAS`, `GSI1SK=<product_id>#<report_id>` (every report, one Query). `entity=coa_report`, `lab_id`, `report_code` (absent when unverified, stored exactly as typed), `lot`, `purity`, `file` (`/coa/...` or a media URL; absent = link-only), `role` (`current`/`previous`/`archived`), `previous_label`, `version`, `deleted_at` (set while archived) (D42) |
+| Slug guard           | `SLUG#<slug>`                    | `GUARD`                | Written with a product under `attribute_not_exists`, to make a slug unique. `entity=slug_guard`, `product_id`                                                                                                                                                                                                                                                       |
+| Retired slug         | `SLUG#<slug>`                    | `GUARD`                | The same item after the admin renames the product (D26): `entity=slug_redirect`, `product_id`, `retired_at`. (Items written before 2026-11-28 also carry `GSI1PK=SLUG_REDIRECTS`; nothing reads it.) Never deleted, so no other product can take the slug                                                                                                           |
+| Order                | `ORDER#<id>`                     | `META`                 | `GSI1PK=ORDERS#<yyyy-mm UTC>`, `GSI1SK=<created_at ISO>`: newest-first per month, for the admin. `GSI2PK=ORDERNO#<order_number>` opens an order by its number. `version` (optimistic lock, bumped by admin writes; absent = 0). `deleted_at` = hidden as test or spam                                                                                               |
+| Order item           | `ORDER#<id>`                     | `ITEM#<product_id>`    | The sort key makes one line per product automatic                                                                                                                                                                                                                                                                                                                   |
+| Notification         | `ORDER#<id>`                     | `NOTIF#<channel>`      | `channel` is `email` or `customer_email`. `GSI3PK=NOTIF_OPEN`, `GSI3SK=<created_at>#<order_id>#<channel>` only while open                                                                                                                                                                                                                                           |
+| Order staff note     | `ORDER#<id>`                     | `NOTE#<ISO>#<id>`      | `entity=order_note`, `body`, `author_email`, `author_role`, `created_at`. Append-only, staff-only (D41). Supabase has no notes table, so copied orders start with none                                                                                                                                                                                              |
+| Idempotency guard    | `IDEMP#<idempotency_key>`        | `GUARD`                | Holds `order_id` and `order_number`, so a replay is answered with one read                                                                                                                                                                                                                                                                                          |
+| Order-number counter | `COUNTER#order_number`           | `META`                 | `seq`. Advanced with `SET seq = if_not_exists(seq, 999) + 1`, so a fresh table's first order is `PL-001000`                                                                                                                                                                                                                                                         |
+| Admin audit entry    | `AUDIT#<yyyy-mm>`                | `<ISO timestamp>#<id>` | `actor_email`, `actor_role`, `action`, `target`, `request_id`. Append-only; one month is one Query (ADR-038, [admin.md](./admin.md))                                                                                                                                                                                                                                |
+| Rate-limit bucket    | `RL#<bucket_key>#<window_start>` | `META`                 | `hits`, advanced by `ADD`. `expires_at` (epoch seconds) is the TTL attribute                                                                                                                                                                                                                                                                                        |
 
 ## Access patterns
 
-| Need                          | How                                                                    | Code                                                  |
-| ----------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------- |
-| Catalog, filter, sort, search | One Query on `GSI1PK=PRODUCTS`, then filter and sort in code (ADR-036) | `product.repository.dynamodb.ts`, `product.query.ts`  |
-| Featured, by ids, slug list   | The same catalog Query, filtered in code                               | `product.repository.dynamodb.ts`                      |
-| Product by slug               | Query `GSI2` on `SLUG#<slug>`                                          | `product.repository.dynamodb.ts`                      |
-| Create an inquiry             | Read the guard, advance the counter, one `TransactWriteItems`          | `order.repository.dynamodb.ts`                        |
-| Record a notification outcome | `UpdateItem`; `sent`/`skipped` remove the `GSI3` keys                  | `notification.repository.dynamodb.ts`                 |
-| Dead-letter list (not sent)   | Query `GSI3PK=NOTIF_OPEN`                                              | Not used by the app yet; for staff and the admin page |
-| Orders, newest first          | Query `GSI1PK=ORDERS#<yyyy-mm>`, descending                            | For the admin page (D4)                               |
-| Rate limit                    | One `UpdateItem ... ADD hits 1 ... ReturnValues UPDATED_NEW`           | `rate-limit.repository.dynamodb.ts`                   |
-| Health                        | The catalog read (needs `Query` on `GSI1`)                             | `src/app/api/health/route.ts`                         |
+| Need                           | How                                                                                                   | Code                                                 |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Catalog, filter, sort, search  | One Query on `GSI1PK=PRODUCTS`, then filter and sort in code (ADR-036)                                | `product.repository.dynamodb.ts`, `product.query.ts` |
+| Featured, by ids, slug list    | The same catalog Query, filtered in code                                                              | `product.repository.dynamodb.ts`                     |
+| Product by slug                | Query `GSI2` on `SLUG#<slug>`                                                                         | `product.repository.dynamodb.ts`                     |
+| Create an inquiry              | Read the guard, advance the counter, one `TransactWriteItems`                                         | `order.repository.dynamodb.ts`                       |
+| Record a notification outcome  | `UpdateItem`; `sent`/`skipped` remove the `GSI3` keys                                                 | `notification.repository.dynamodb.ts`                |
+| Dead-letter list (not sent)    | Query `GSI3PK=NOTIF_OPEN`                                                                             | The admin orders list (email badge)                  |
+| Orders, newest first           | Query `GSI1PK=ORDERS#<yyyy-mm>`, descending, one month at a time                                      | `orderAdmin.repository.dynamodb.ts`                  |
+| Order by number                | Query `GSI2` on `ORDERNO#<number>`, then Query `PK=ORDER#<id>` for its lines, notifications and notes | `orderAdmin.repository.dynamodb.ts`                  |
+| New orders (home card)         | `Select: COUNT` Query per month on `GSI1`, filtered to `new` and not hidden                           | `orderAdmin.repository.dynamodb.ts`                  |
+| Admin product list             | The same catalog Query, every status                                                                  | `productAdmin.repository.dynamodb.ts`                |
+| Lab reports, all (Lab Testing) | One Query on `GSI1PK=COAS`, grouped by product id and joined to the catalog                           | `coa.repository.dynamodb.ts`                         |
+| Lab reports of one product     | Query `PK=PRODUCT#<id>` with `begins_with(SK, "COA#")`                                                | `coaAdmin.repository.dynamodb.ts`                    |
+| Redirect target of a slug      | `GetItem` the guard, then `GetItem` its product                                                       | `product.repository.dynamodb.ts`                     |
+| Rate limit                     | One `UpdateItem ... ADD hits 1 ... ReturnValues UPDATED_NEW`                                          | `rate-limit.repository.dynamodb.ts`                  |
+| Health                         | The catalog read (needs `Query` on `GSI1`)                                                            | `src/app/api/health/route.ts`                        |
 
 ## Invariants and where each now lives
 
@@ -105,7 +115,9 @@ harmless.
 ## IAM the app role needs
 
 `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `Query`, `TransactWriteItems`, `ConditionCheckItem` and
-`DescribeTable`, on the one table and `table/<name>/index/*` only. The app never scans.
+`DescribeTable`, on the one table and `table/<name>/index/*` only. The app never scans. Every admin
+product change is one `TransactWriteItems` holding the product, its slug guards and its audit item; the
+admin adds no new table permission.
 
 ## Migrating data from Supabase
 

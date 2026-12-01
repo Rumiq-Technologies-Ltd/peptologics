@@ -46,6 +46,12 @@ import type { NextConfig } from "next";
  */
 const DEV_SCRIPT_SRC = process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'";
 
+/** ` https://<bucket>.s3.us-east-1.amazonaws.com` when a media bucket is configured, else empty. */
+function mediaBucketOrigin(): string {
+  const bucket = process.env.NEXT_PUBLIC_MEDIA_BUCKET_NAME;
+  return bucket ? ` https://${bucket}.s3.us-east-1.amazonaws.com` : "";
+}
+
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   // Inline: Next's bootstrap and the gate's pre-paint script. See the note above.
@@ -56,8 +62,9 @@ const CONTENT_SECURITY_POLICY = [
   // photography in Supabase Storage works without another deploy.
   "img-src 'self' data: https:",
   "font-src 'self' data:",
-  // The browser talks to our own origin only. Supabase is server-side exclusively.
-  "connect-src 'self'",
+  // The browser talks to our own origin only, plus (admin product images) a direct PUT to the
+  // private media bucket, which accepts nothing without a presigned signature.
+  `connect-src 'self'${mediaBucketOrigin()}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -91,6 +98,11 @@ const SECURITY_HEADERS = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
+const ADMIN_HEADERS = [
+  { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+  { key: "Cache-Control", value: "private, no-store, max-age=0" },
+];
+
 /**
  * The Supabase Storage host, derived from the project URL rather than hardcoded.
  *
@@ -119,6 +131,28 @@ function supabaseImagePattern() {
   }
 }
 
+/**
+ * The media CDN host for product images uploaded through the admin, derived from the public
+ * base URL like the Supabase pattern above. Only `/products/*` is ever served from it.
+ */
+function mediaImagePattern() {
+  const base = process.env.NEXT_PUBLIC_MEDIA_BASE_URL;
+  if (!base) return [];
+
+  try {
+    return [
+      {
+        protocol: "https" as const,
+        hostname: new URL(base).hostname,
+        pathname: "/products/**",
+      },
+    ];
+  } catch {
+    // The Zod env schema reports a malformed URL properly at runtime.
+    return [];
+  }
+}
+
 const nextConfig: NextConfig = {
   /**
    * Keeps `sharp` out of the server bundle.
@@ -139,11 +173,18 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp"],
 
   images: {
-    remotePatterns: supabaseImagePattern(),
+    remotePatterns: [...supabaseImagePattern(), ...mediaImagePattern()],
     // AVIF first, WebP as the fallback: both are widely supported and materially
     // smaller than the JPEG or PNG a supplier will send us.
     formats: ["image/avif", "image/webp"],
   },
+
+  /**
+   * Renders `app/global-not-found.tsx` for URLs that match no route. Needed because the site
+   * and the admin are separate root layouts (ADR-038), so there is no shared layout to hold a
+   * plain `not-found.tsx`.
+   */
+  experimental: { globalNotFound: true },
 
   // Emits no `X-Powered-By: Next.js`. Free, and there is no reason to advertise the
   // framework and its version to anyone scanning.
@@ -156,6 +197,13 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: SECURITY_HEADERS,
       },
+      {
+        // The admin and its sign-in routes: never indexed, never cached by a browser or a CDN
+        // (ADR-038). The nonce-based CSP for `/admin` is set per request in `src/proxy.ts`.
+        source: "/admin/:path*",
+        headers: ADMIN_HEADERS,
+      },
+      { source: "/api/auth/:path*", headers: ADMIN_HEADERS },
     ];
   },
 
@@ -178,6 +226,27 @@ const nextConfig: NextConfig = {
    * case where redirecting is the wrong answer. Otherwise leave them alone: a stale
    * redirect costs nothing, and deleting one breaks links that are already in the wild.
    */
+  /**
+   * Share-image URLs keep their old addresses.
+   *
+   * Moving the public routes into the `(site)` group (ADR-038) makes Next add a hash of the
+   * route's folder to the name of every metadata image inside it, so the site share image is
+   * now served at `/opengraph-image-<hash>` and the product one at
+   * `/products/<slug>/opengraph-image-<hash>`, and each page's `og:image` tag points there.
+   * Links shared or cached before the move still name the unhashed addresses; these keep
+   * them working. The hashes come from the folders `/(site)` and `/(site)/products/[slug]`,
+   * so they change only if those folders move (the build output lists the current ones).
+   */
+  async rewrites() {
+    return [
+      { source: "/opengraph-image", destination: "/opengraph-image-12o0cb" },
+      {
+        source: "/products/:slug/opengraph-image",
+        destination: "/products/:slug/opengraph-image-17ynyi",
+      },
+    ];
+  },
+
   async redirects() {
     return [
       /*
@@ -211,7 +280,7 @@ const nextConfig: NextConfig = {
        * the one still sold rather than 404ing on a link someone already has. Retargeted to
        * the 20 mg vial on 24 Nov 2026, when it replaced the 10 mg.
        *
-       * RETA-PL3 10 mg had the same redirect until 21 Sep 2026, when the vial returned to
+       * PL3 10 mg had the same redirect until 21 Sep 2026, when the vial returned to
        * the catalog. A permanent redirect off its own slug would now hide the product.
        */
       {
@@ -238,6 +307,16 @@ const nextConfig: NextConfig = {
         destination: "/products/ghk-cu-100mg",
         permanent: true,
       },
+      /*
+       * 27 Nov 2026. PL3, PL2 and Elora moved to new slugs (the compound names came off the
+       * site; Elora's slug now matches its name). The old slugs are the only place the old
+       * names remain, by owner decision, so a link someone already has still lands.
+       */
+      { source: "/products/retatrutide-10mg", destination: "/products/pl3-10mg", permanent: true },
+      { source: "/products/retatrutide-30mg", destination: "/products/pl3-30mg", permanent: true },
+      { source: "/products/tirzepatide-10mg", destination: "/products/pl2-10mg", permanent: true },
+      { source: "/products/tirzepatide-30mg", destination: "/products/pl2-30mg", permanent: true },
+      { source: "/products/eloralintide-5mg", destination: "/products/elora-5mg", permanent: true },
       /*
        * K-L-O-W deliberately has no redirect. It is discontinued with no equivalent vial,
        * and pointing it at an unrelated compound would answer a request for one product

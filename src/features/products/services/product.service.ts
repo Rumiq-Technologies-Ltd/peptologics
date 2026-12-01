@@ -32,6 +32,8 @@ export interface ProductService {
   listFeatured(): Promise<ServiceResult<Product[]>>;
   getBySlug(slug: string): Promise<ServiceResult<Product>>;
   listSlugsForSitemap(): Promise<{ slug: string; updatedAt: string }[]>;
+  /** Where a retired product URL should now point (D26), or null if it is not a retired slug. */
+  resolveRetiredSlug(slug: string): Promise<string | null>;
   /** Narrows an untrusted `?sort=` value to a supported option. */
   resolveSort(value: string | undefined): ProductSort;
 }
@@ -68,7 +70,12 @@ export function createProductService({ repository }: ProductServiceDeps): Produc
 
     async listFeatured(): Promise<ServiceResult<Product[]>> {
       try {
-        const featured = await repository.findFeatured(FEATURED_PRODUCT_LIMIT);
+        // Slice as well as ask: the home page lays out exactly this many cards, so a
+        // repository that returns more must not widen the strip.
+        const featured = (await repository.findFeatured(FEATURED_PRODUCT_LIMIT)).slice(
+          0,
+          FEATURED_PRODUCT_LIMIT,
+        );
 
         // A catalog with nothing flagged `featured` should not leave the home page
         // with an empty section, so fall back to the top of the default order.
@@ -77,7 +84,7 @@ export function createProductService({ repository }: ProductServiceDeps): Produc
             sort: "recommended",
             limit: FEATURED_PRODUCT_LIMIT,
           });
-          return ok(fallback);
+          return ok(fallback.slice(0, FEATURED_PRODUCT_LIMIT));
         }
 
         return ok(featured);
@@ -105,6 +112,18 @@ export function createProductService({ repository }: ProductServiceDeps): Produc
       } catch (error) {
         logger.error("product_fetch_failed", { error, slug });
         return fail("UNEXPECTED", MESSAGES.products.loadFailed);
+      }
+    },
+
+    async resolveRetiredSlug(slug): Promise<string | null> {
+      if (!isValidSlug(slug)) return null;
+
+      try {
+        return await repository.findCurrentSlugForRetired(slug);
+      } catch (error) {
+        // A failed lookup degrades to a 404 rather than an error page.
+        logger.error("product_redirect_lookup_failed", { error, slug });
+        return null;
       }
     },
 

@@ -1,12 +1,26 @@
 # Deployment — PeptoLogics
 
-**Today:** AWS Amplify Hosting (Next.js SSR, `WEB_COMPUTE`) + Supabase (PostgreSQL) + Resend (email).
-**Planned:** Amplify in `us-east-1` with a `staging` and a `main` site ([ADR-033](./decisions.md)),
-DynamoDB instead of Supabase (ADR-035, written by the DynamoDB workstream) and Amazon SES instead of
-Resend (ADR-037, written by the SES workstream).
+**Today:** AWS Amplify Hosting (Next.js SSR, `WEB_COMPUTE`). Production runs on Supabase (PostgreSQL) and
+Resend (email); staging runs on DynamoDB.
+Production and staging are branches of one Amplify app in `us-east-1` ([ADR-033](./decisions.md), since
+2026-12-01). **Planned:** DynamoDB replaces Supabase (ADR-035) and Amazon SES replaces Resend (ADR-037).
 
-> **Vercel is no longer used.** Earlier versions of this document described a Vercel setup. Nothing
-> here depends on it. ADR-033 records the move.
+> **The previous host is no longer used.** Earlier versions of this document described its setup.
+> Nothing here depends on it. ADR-033 records the move.
+
+## Current state (2026-12-01)
+
+| Area     | Production (live)                                                                                                                                                                           | Staging                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosting  | Amplify app `peptologics` (`d10n0qgtlyryh5`), **us-east-1**, branch `main`, <https://peptologics.com> (since 2026-12-01, Stage 2)                                                           | Amplify app `d10n0qgtlyryh5`, **us-east-1**, branch `staging`, <https://staging.d10n0qgtlyryh5.amplifyapp.com> (live, `APP_ENV=staging`, not indexed) |
+| Database | Supabase (`INQUIRY_DATA_STORE` default). DynamoDB `peptologics-prod` arrives in Stage 4                                                                                                     | DynamoDB `peptologics-staging` (`INQUIRY_DATA_STORE=dynamodb`). Dev: `peptologics-dev`, used by local machines                                        |
+| Email    | Resend (`INQUIRY_EMAIL_PROVIDER` default). **SES production access is granted** (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`). The switch to SES is Stage 3 | **Off** by default (no email variables). Turned on briefly for testing on 2026-11-27, then off again                                                  |
+
+Branches: `staging` (default) → `main` (see [Branches and promotion](#branches-and-promotion)).
+
+Related: the contact form (`/contact`, `POST /api/contact`, email only) is described in
+[api.md](./api.md). COAs are listed in `src/features/coa/constants/coaReports.ts` and explained in
+[coa-verification.md](./coa-verification.md).
 
 Domain: **peptologics.com**. DNS is hosted in **Route 53**. Mailboxes are on **Namecheap Private
 Email**, so the `MX` records and the root SPF record must never be touched when changing the web or
@@ -19,26 +33,44 @@ the control chat. Workers do not run AWS commands.
 
 ## Hosting
 
-| Item          | Today                                                                    | Planned ([ADR-033](./decisions.md))                           |
-| ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| Service       | AWS Amplify Hosting, `WEB_COMPUTE` (Next.js SSR)                         | unchanged                                                     |
-| App           | `peptologics` (id `d1zqn3kd1eopzq`)                                      | a new app with the same name                                  |
-| Region        | `eu-north-1`                                                             | `us-east-1`                                                   |
-| Branch builds | `main` only                                                              | two branch sites: `staging` and `main`. There is no dev site. |
-| Previews      | none (the Vercel previews are gone). Amplify branch deploys replace them | the `staging` site                                            |
+| Item          | Today ([ADR-033](./decisions.md))                                                            |
+| ------------- | -------------------------------------------------------------------------------------------- |
+| Service       | AWS Amplify Hosting, `WEB_COMPUTE` (Next.js SSR)                                             |
+| App           | `peptologics` (id `d10n0qgtlyryh5`), **us-east-1**, tag `project=peptologics`                |
+| Branch builds | two branch sites: `main` (production, `peptologics.com`) and `staging`. There is no dev site |
+| Previews      | the `staging` site                                                                           |
 
 Amplify builds a branch when it receives a push. Merging a PR into `main` deploys production.
 
-TODO(control-chat): the exact steps to create the `us-east-1` app, connect it to the repository, set
-per-branch variables and cut the domain over.
+| Branch    | Stage       | Compute role                          | Domain                                   |
+| --------- | ----------- | ------------------------------------- | ---------------------------------------- |
+| `main`    | PRODUCTION  | `peptologics-amplify-compute-prod`    | `peptologics.com`, `www.peptologics.com` |
+| `staging` | DEVELOPMENT | `peptologics-amplify-compute-staging` | `staging.d10n0qgtlyryh5.amplifyapp.com`  |
+
+- **Environment variables are set per branch, never at app level.** An app-level variable reaches both
+  branches, so staging would inherit production's database keys and email settings.
+- The build (service) role `AmplifySSRLoggingRole-b72c4fed-…` is shared by both branches. It has a
+  read-only DynamoDB policy on `peptologics-staging`, because builds prerender pages. `main` gets the same
+  read on `peptologics-prod` at Stage 4.
+- The domain uses an ACM certificate in `us-east-1` (DNS-validated in Route 53), attached to the domain
+  association as a custom certificate.
+- Both branches write to one log group, `/aws/amplify/d10n0qgtlyryh5` (streams prefixed `main/` and
+  `staging/`). The live email alarm `peptologics-live-email-failures` (SNS `peptologics-site-alerts`,
+  us-east-1) therefore counts only send failures, not the "not configured" events staging logs while its
+  email is off.
+
+**Stage 2 (2026-12-01).** Production moved here from the `eu-north-1` app `d1zqn3kd1eopzq`. That app has
+no domain and auto-build off, and is kept only as a rollback until it is deleted. Moving a domain between
+Amplify apps means removing it from one app before adding it to the other, so expect a few minutes of
+downtime (about 7 minutes on 2026-12-01).
 
 ## Environments
 
-| Environment | Where it runs                      | Database today           | Database planned (ADR-035)                    | `APP_ENV`    | `NEXT_PUBLIC_SITE_URL`     | Indexed |
-| ----------- | ---------------------------------- | ------------------------ | --------------------------------------------- | ------------ | -------------------------- | ------- |
-| Development | a developer's machine              | the one Supabase project | `peptologics-dev` table                       | unset        | `http://localhost:3000`    | n/a     |
-| Staging     | Amplify branch `staging` (planned) | the one Supabase project | `peptologics-staging` table, seeded from prod | `staging`    | the staging site's own URL | **no**  |
-| Production  | Amplify branch `main`              | the one Supabase project | `peptologics-prod` table                      | `production` | `https://peptologics.com`  | yes     |
+| Environment | Where it runs                   | Database today                   | Database planned (ADR-035)                    | `APP_ENV`    | `NEXT_PUBLIC_SITE_URL`     | Indexed |
+| ----------- | ------------------------------- | -------------------------------- | --------------------------------------------- | ------------ | -------------------------- | ------- |
+| Development | a developer's machine           | the one Supabase project         | `peptologics-dev` table                       | unset        | `http://localhost:3000`    | n/a     |
+| Staging     | Amplify branch `staging` (live) | `peptologics-staging` (DynamoDB) | `peptologics-staging` table, seeded from prod | `staging`    | the staging site's own URL | **no**  |
+| Production  | Amplify branch `main`           | the one Supabase project         | `peptologics-prod` table                      | `production` | `https://peptologics.com`  | yes     |
 
 > **One Supabase project serves every environment today.** A developer's laptop writes orders to the
 > database production reads. The DynamoDB move (planned, ADR-035) separates them into three tables,
@@ -58,10 +90,9 @@ npm run verify      # typecheck + lint + format + unit tests + build
 npm run test:e2e    # Playwright specs against a production build
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every PR into `staging` and `main`: `npm ci`, `npx next
-typegen`, typecheck, lint, format check and tests. It has **no build step yet**, because the build
-reads the live database. A build step is to be added after the DynamoDB workstream. The check is
-named `ci` and is required by the branch rulesets.
+There is no CI on GitHub (ADR-041): run `npm run verify` before every push. The `ci` workflow in
+`.github/workflows/ci.yml` is switched off, not deleted, so it can be turned back on with
+`gh workflow enable ci`.
 
 ---
 
@@ -70,11 +101,30 @@ named `ci` and is required by the branch rulesets.
 Only two long-lived branches exist: `main` (production) and `staging`. **`staging` is the default
 branch.** `dev` is retired (tag `archive/dev`). The reasoning is in [ADR-034](./decisions.md).
 
-| Flow      | Branch from                      | PR into   | Merge method                                                                |
-| --------- | -------------------------------- | --------- | --------------------------------------------------------------------------- |
-| Feature   | `staging` (`feature/*`, `fix/*`) | `staging` | **squash**                                                                  |
-| Promotion | `staging`                        | `main`    | **merge commit**, never squash                                              |
-| Hotfix    | `main` (`hotfix/*`)              | `main`    | **squash**, then back-merge `main` into `staging` by PR with a merge commit |
+Changes reach both branches by a direct push (ADR-041, D43). There are no pull requests.
+
+| Flow      | Work on                          | Reaches                          | How                                                               |
+| --------- | -------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
+| Feature   | `staging` (`feature/*`, `fix/*`) | `staging`                        | merge the finished work item, **one push**                        |
+| Promotion | `staging`                        | `main`                           | `git merge --no-ff staging` on `main`, **one push**               |
+| Hotfix    | `main` (or `hotfix/*`)           | `main`, then back into `staging` | push the fix to `main`, then merge `main` into `staging` and push |
+
+- **Push to `staging` only once a whole work item is done**, never after each small commit: every push
+  to `staging` or `main` starts an Amplify build (about 5 minutes). Pushing a `feature/*` or `fix/*`
+  branch builds nothing.
+- **Ask the owner before every push** to `staging` or `main`; after the owner confirms, run
+  `npm run verify` and push only if it passes. This applies to worker chats too.
+- Docs-only changes wait for the next work item, or carry `[skip-cd]` in the commit message so Amplify
+  skips the build.
+- Ruleset `no-force-push-no-delete` blocks force-pushes and deletion on `main` and `staging`. The
+  earlier rulesets `main-protection` and `staging-protection` (PR required, check `ci` required) are
+  **disabled**, not deleted.
+- Undo a bad change with `git revert <commit>` and a push, or redeploy the previous build in Amplify.
+
+--------- | -------------------------------- | --------- | --------------------------------------------------------------------------- |
+| Feature | `staging` (`feature/*`, `fix/*`) | `staging` | **squash** |
+| Promotion | `staging` | `main` | **merge commit**, never squash |
+| Hotfix | `main` (`hotfix/*`) | `main` | **squash**, then back-merge `main` into `staging` by PR with a merge commit |
 
 - Test locally before opening a PR. Local code runs against the dev data (planned: the
   `peptologics-dev` table).
@@ -85,9 +135,20 @@ branch.** `dev` is retired (tag `archive/dev`). The reasoning is in [ADR-034](./
   `main-protection` does not, so a promotion never needs a back-merge first.
 - Never commit directly to `main` or `staging`.
 
-**Known issue.** The dead Vercel GitHub App still posts a failing check on every PR. Removing it needs
-a GitHub organisation owner: Organisation settings → GitHub Apps → Vercel → Configure → uninstall, or
-restrict it to repositories that exclude `peptologics`. It does not block merges.
+---
+
+## Production release order (pending migrations)
+
+Until the change in ADR-039 (amended) reaches `main`, product pages are built only at build time
+(`dynamicParams = false`), so the renamed product slugs exist only after a build that sees the renamed
+data. Once it is released, product pages are rendered on every request and this ordering no longer
+matters for them. Release in this order:
+
+1. Apply migration `20261127120000` to the production database.
+2. Apply migration `20261127130000`.
+3. Start the `main` build straight away.
+
+Start the build straight after step 2, not after the deploy of any other change.
 
 ---
 
@@ -96,21 +157,23 @@ restrict it to repositories that exclude `peptologics`. It does not block merges
 Today these live in **Amplify environment variables**. The Amplify build spec writes them into
 `.env.production` at build time. Set them per branch.
 
-| Variable                        | Value                                                                                 |
-| ------------------------------- | ------------------------------------------------------------------------------------- |
-| `APP_ENV`                       | `production` on `main`, `staging` on `staging`, unset locally                         |
-| `SUPABASE_URL`                  | `https://<project-ref>.supabase.co` (retired by ADR-035 once merged)                  |
-| `SUPABASE_ANON_KEY`             | Supabase → Settings → API → `anon` key                                                |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Supabase → Settings → API → `service_role`. Secret                                    |
-| `NEXT_PUBLIC_SITE_URL`          | `https://peptologics.com` on production only, no trailing slash                       |
-| `INQUIRY_EMAIL_PROVIDER`        | `resend` or `ses`. Unset means `resend`. Flip + rebuild to switch/roll back (ADR-037) |
-| `INQUIRY_SES_CONFIGURATION_SET` | `peptologics-prod`. Required in production when the provider is `ses`                 |
-| `RESEND_API_KEY`                | Resend → API Keys. Secret. Needed only while the provider is `resend`                 |
-| `INQUIRY_NOTIFICATION_FROM`     | `PeptoLogics <inquiries@peptologics.com>`: note the space before `<`                  |
-| `INQUIRY_NOTIFICATION_TO`       | Where inquiries land. Comma-separated for several recipients                          |
-| `NEXT_PUBLIC_CONTACT_EMAIL`     | Public address shown in the footer and on the contact page                            |
-| `REVALIDATE_SECRET`             | 24 random bytes hex. Secret                                                           |
-| `RATE_LIMIT_SALT`               | 24 random bytes hex. Secret. Changing it resets all rate-limit windows                |
+| Variable                                                      | Value                                                                                                                   |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                                                     | `production` on `main`, `staging` on `staging`, unset locally                                                           |
+| `SUPABASE_URL`                                                | `https://<project-ref>.supabase.co` (retired by ADR-035 once merged)                                                    |
+| `SUPABASE_ANON_KEY`                                           | Supabase → Settings → API → `anon` key                                                                                  |
+| `SUPABASE_SERVICE_ROLE_KEY`                                   | Supabase → Settings → API → `service_role`. Secret                                                                      |
+| `NEXT_PUBLIC_SITE_URL`                                        | `https://peptologics.com` on production only, no trailing slash                                                         |
+| `INQUIRY_EMAIL_PROVIDER`                                      | `resend` or `ses`. Unset means `resend`. Flip + rebuild to switch/roll back (ADR-037)                                   |
+| `INQUIRY_SES_CONFIGURATION_SET`                               | `peptologics-prod`. Required in production when the provider is `ses`                                                   |
+| `RESEND_API_KEY`                                              | Resend → API Keys. Secret. Needed only while the provider is `resend`                                                   |
+| `INQUIRY_NOTIFICATION_FROM`                                   | `PeptoLogics <inquiries@peptologics.com>`: note the space before `<`                                                    |
+| `INQUIRY_NOTIFICATION_TO`                                     | Where inquiries land. Comma-separated for several recipients                                                            |
+| `NEXT_PUBLIC_CONTACT_EMAIL`                                   | Public address shown in the footer and on the contact page                                                              |
+| `NEXT_PUBLIC_COGNITO_USER_POOL_ID` / `_CLIENT_ID` / `_DOMAIN` | Admin sign-in (ADR-038, [admin.md](./admin.md)). Not secrets. Set all three or none. Staging only until Stage 4         |
+| `NEXT_PUBLIC_MEDIA_BUCKET_NAME` / `_BASE_URL`                 | Admin product images (ADR-039). Not secrets. Set both or neither. Base URL is the CloudFront address, no `/` at the end |
+| `REVALIDATE_SECRET`                                           | 24 random bytes hex. Secret                                                                                             |
+| `RATE_LIMIT_SALT`                                             | 24 random bytes hex. Secret. Changing it resets all rate-limit windows                                                  |
 
 Generate the two secrets:
 
@@ -162,8 +225,8 @@ Do these in order. The domain only enters at step 5.
 
 1. **Create the app.** Amplify Hosting, platform `WEB_COMPUTE`, connected to
    `Rumiq-Technologies-Ltd/peptologics`. Framework preset Next.js; the repo needs no build overrides.
-   TODO(control-chat): exact steps, region `us-east-1`, app tags.
-2. **Set the environment variables** from the table above, per branch.
+   Done: app `d10n0qgtlyryh5` with branches `staging` and `main` (see [Hosting](#hosting)).
+2. **Set the environment variables** from the table above, **per branch** (never at app level).
 3. **Deploy a branch and check it.** Against the branch URL:
 
    ```bash
@@ -173,9 +236,16 @@ Do these in order. The domain only enters at step 5.
    Expect `database: "reachable"` and `channels.email: "configured"`.
 
 4. **Promote.** Merge a `staging` → `main` PR. Amplify builds and releases `main`.
-5. **Add the domain and the redirects.** Recreate both redirect rules on the new app:
-   `https://www.peptologics.com/<*>` → `https://peptologics.com/<*>` (301), plus the existing second
-   rule. TODO(control-chat): domain association, certificate and the exact redirect rules.
+5. **Add the domain and the redirects.** Done for `main`. Request the ACM certificate (`us-east-1`, apex +
+   `www`, DNS validation) before touching the domain, then associate `peptologics.com` (apex and `www`)
+   with branch `main` using that certificate; Amplify updates the Route 53 apex alias and `www` record.
+   The app's rewrite rules, in order:
+
+   | Source                            | Target                        | Type    |
+   | --------------------------------- | ----------------------------- | ------- |
+   | `https://www.peptologics.com`     | `https://peptologics.com`     | 301     |
+   | `https://www.peptologics.com/<*>` | `https://peptologics.com/<*>` | 301     |
+   | `/<*>`                            | `/index.html`                 | 404-200 |
 
 ---
 
@@ -195,7 +265,10 @@ nslookup peptologics.com
 nslookup www.peptologics.com
 ```
 
-TODO(control-chat): the exact records Amplify and SES need, and who creates them.
+**Done for SES (2026-11-24, by the control chat).** Route 53 hosted zone `Z0694272NS6QYEAVUGQR` holds
+the 3 SES Easy DKIM `CNAME` records for `peptologics.com`, plus the custom MAIL FROM domain
+`mail.peptologics.com` (its `MX` and SPF records). The mailbox `MX` records (Namecheap Private Email)
+and the root SPF record were not touched.
 
 ### Sending domain for email
 
@@ -263,20 +336,32 @@ curl -sI https://peptologics.com | grep -Ei "content-security|strict-transport|x
 > truth.
 
 All twelve migrations are applied to project `pmbatptoffscqtnfmhbz`, including
-`create_inquiry_email_only` from the WhatsApp removal.
+`create_inquiry_email_only` from the removal of the second notification channel.
 
 **Planned (ADR-035).** DynamoDB replaces Supabase, so this section is rewritten by the DynamoDB
 workstream together with `docs/database.md`.
 
 ## Adding a product to the catalog
 
-Inserting a row into `products` is **not** enough to make its page reachable. `/products/[slug]` uses
-`dynamicParams = false`, so any slug not present at build time returns a real 404 (ADR-014). After
-inserting a product:
+**Staging and developer machines (admin, ADR-039).** Staff add a product at `/admin/products/new`. Nothing
+else is needed: `/products/[slug]` is rendered on every request (`force-dynamic`), so the new page works
+on its first request and an edit, archive or restore shows on the next one. There is no build webhook.
+
+- **Why dynamic:** on Amplify, CloudFront holds a page for the `s-maxage` Next sends and nothing the app
+  can call purges it, so a cached product page kept the old price, and an archived product's page kept
+  answering 200, for up to an hour. A dynamic page is sent `private, no-cache, no-store`.
+- `/`, `/products`, `/lab-testing` and the sitemap are static with `revalidate = 60`, so an edit can take
+  up to a minute to show there. The save also calls `revalidatePath` for them (origin only).
+- To check a product page on Amplify, look at the response headers: `cache-control: private, no-cache,
+no-store` and no `x-cache: Hit from cloudfront`.
+
+**Production, until Stage 4 (Supabase).** Inserting a row into `products` is **not** enough to make its
+page reachable:
 
 1. Insert the row (via a seed edit and re-run, or Supabase Studio).
-2. **Trigger a redeploy** so `generateStaticParams` picks up the new slug. TODO(control-chat): an
-   Amplify build hook that a database event could call, if automation is wanted.
+2. **Trigger a redeploy** so `generateStaticParams` picks up the new slug: in the Amplify console open
+   the app, then the branch, then **Redeploy this version**, or ask the control chat to start a
+   `RELEASE` job.
 3. `POST /api/revalidate` refreshes the catalog listing, but does **not** create the new detail page.
 
 Editing an existing product, including its price, needs no redeploy. It propagates within the hour,
@@ -286,7 +371,7 @@ or immediately with:
 curl -X POST https://peptologics.com/api/revalidate \
   -H "Authorization: Bearer $REVALIDATE_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"slug":"retatrutide-10mg"}'
+  -d '{"slug":"pl3-10mg"}'
 ```
 
 `/`, `/products` and `/lab-testing` are purged too, with or without a slug: a price appears in three
@@ -298,14 +383,24 @@ places and a certificate in a fourth, and they must not disagree. Full contract 
 > list until `.next` was deleted. If a change is invisible after a deploy, call
 > `POST /api/revalidate`: it is instant and cheaper than a cache-cleared rebuild.
 
+### Product images (admin)
+
+Uploaded from the browser straight to S3 with a presigned PUT, checked and converted on the server,
+and served through CloudFront. Needs per environment: a private bucket (`peptologics-media-dev`,
+`-staging`, `-prod`) with prefixes `uploads/` (expires after one day) and `products/` (served), CORS
+for the site origin (`PUT`), a CloudFront distribution with origin access control that serves only
+`products/*`, and the compute role allowed `s3:PutObject` and `s3:GetObject` on both prefixes and
+`s3:DeleteObject` on `uploads/*`. Then set `NEXT_PUBLIC_MEDIA_BUCKET_NAME` and
+`NEXT_PUBLIC_MEDIA_BASE_URL`. The existing `public/products/*` images keep working.
+
 ## Notification channels
 
-**Email is the only channel.** WhatsApp was removed at the client's request (ADR-023). There are no
-Meta credentials to obtain and nothing in the deploy checklist that waits on Meta.
+**Email is the only channel.** A second channel was removed at the client's request (ADR-023). There
+are no Meta credentials to obtain and nothing in the deploy checklist that waits on Meta.
 
 If it is ever wanted back, the work is an adapter plus one entry in `NotificationService.dispatch`:
 `notification_log` and its repository are already channel-generic, and the table's CHECK constraint
-still permits a `whatsapp` channel value.
+still permits that channel's value.
 
 Watch `notification_log` for the dead-letter list. Anything left `pending` or `failed` is a lead
 nobody was told about:

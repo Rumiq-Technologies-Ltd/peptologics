@@ -660,29 +660,31 @@ main (production)
 
 staging (default branch)
 
-Rules:
+Rules (ADR-041, D43):
 
-- Never commit directly.
-- Never force push.
-- Never bypass pull requests.
+- Changes reach `staging` and `main` by a direct push. There are no pull requests and no GitHub Actions CI.
+- Never force push and never delete `main` or `staging`. The ruleset `no-force-push-no-delete` enforces this.
+- **Push to `staging` only once a whole work item is done and checked**, never after each small commit. Every push to `staging` or `main` starts an Amplify build.
+- **Ask the owner before every push** to `staging` or `main`. After the owner confirms, run `npm run verify` and push only if it passes.
+- Docs-only changes wait for the next work item, or carry `[skip-cd]` in the commit message so Amplify skips the build.
 
-Rulesets enforce this: PR required, check `ci` required, 0 required approvals (the owner is the only approver). There is no `develop` or `dev` branch (retired, tag `archive/dev`; ADR-034).
+There is no `develop` or `dev` branch (retired, tag `archive/dev`; ADR-034).
 
 ## Branch Flow
 
 ```
-feature/* or fix/*  (branch from staging, test locally against the dev table)
-        │  PR, ci green, squash merge
+feature/* or fix/*  (branch from staging; commit freely, pushing this branch builds nothing)
+        │  work item done → ask the owner → npm run verify → merge into staging, one push
         ▼
-staging
-        │  PR, ci green, merge commit (never squash)
+staging  (Amplify builds the staging site; test there)
+        │  owner approves → npm run verify → git merge --no-ff staging into main, one push
         ▼
-main
+main  (Amplify builds production)
 ```
 
-Hotfix: branch `hotfix/*` from `main`, PR into `main` (squash), then back-merge `main` into `staging` with a PR using a merge commit.
+Hotfix: commit the fix on `main` (or a `hotfix/*` branch merged into `main`), run `npm run verify`, push after the owner confirms, then merge `main` back into `staging` and push.
 
-CI fails any PR into `main` whose source is not `staging` or `hotfix/*`.
+Undo a bad change with `git revert <commit>` and a push, or redeploy the previous build in Amplify.
 
 ---
 
@@ -894,21 +896,11 @@ These messages provide no value.
 
 ---
 
-# Pull Requests
+# Pushing Finished Work
 
-Every feature should be submitted through a Pull Request.
+There are no pull requests (ADR-041). Before asking the owner to push a finished work item, check:
 
-Claude should recommend creating a PR after completing a feature.
-
----
-
-## Pull Request Checklist
-
-Before opening a PR:
-
-- Build succeeds
-- TypeScript passes
-- ESLint passes
+- `npm run verify` passes (typecheck, lint, format, tests, build)
 - No console errors
 - Mobile tested
 - Desktop tested
@@ -916,11 +908,7 @@ Before opening a PR:
 - Documentation updated
 - No duplicate code introduced
 
----
-
-## Pull Request Description
-
-Each PR should contain:
+Tell the owner, in the request to push:
 
 Summary
 
@@ -962,16 +950,14 @@ Consistency
 
 Use:
 
-Squash and Merge
-
-unless project requirements change.
+- a normal merge of the work item's branch into `staging` (squash it locally first if its commits are noisy)
+- `git merge --no-ff staging` into `main`, so each release is one merge commit
 
 Benefits:
 
-- Cleaner Git history
+- Clean Git history
 - Easier rollback
-- Smaller commit history
-- Better readability
+- One release = one merge commit on `main`
 
 ---
 
@@ -6402,29 +6388,27 @@ hotfix/email-timeout
 feature/*  (from staging)
         │
         ▼
-Pull Request (squash)
+owner confirms → npm run verify → one push to staging
         │
         ▼
 staging
         │
         ▼
-Pull Request (merge commit)
+owner approves → npm run verify → git merge --no-ff staging, one push
         │
         ▼
 main  (production)
 ```
 
-Hotfixes branch from `main`, merge into `main`, then `main` is merged back into `staging`.
+Hotfixes are committed on `main`, then `main` is merged back into `staging`.
 
-Never develop directly on `main` or `staging`.
+Never develop half-finished work directly on `main` or `staging`; push to them only when a work item is done (ADR-041).
 
 ---
 
-# Pull Requests
+# Finished Work Items
 
-Every feature must be submitted through a Pull Request.
-
-A Pull Request should contain:
+Every work item reaches `staging` as one push, after the owner confirms. Describe it to the owner with:
 
 - Summary
 - Screenshots (for UI changes)
@@ -6432,13 +6416,13 @@ A Pull Request should contain:
 - Known limitations
 - Related issue (if applicable)
 
-Pull Requests should remain focused on a single logical change.
+A work item should remain focused on a single logical change.
 
 ---
 
 # Code Review
 
-Every Pull Request should be reviewed before merging.
+Every work item should be reviewed (self-review plus the owner's confirmation) before it is pushed.
 
 Review focus:
 
@@ -6456,10 +6440,10 @@ Avoid approving code that introduces technical debt without discussion.
 
 # Merge Strategy
 
-Preferred merge method:
+Preferred:
 
 ```
-Squash and Merge
+merge the work item into staging; git merge --no-ff staging into main
 ```
 
 Benefits:
@@ -6639,7 +6623,7 @@ Before creating a production release:
 
 ✓ Database migrations reviewed
 
-✓ Pull Request approved
+✓ Owner approved the push
 
 Only after these checks should production deployment proceed.
 
@@ -6665,7 +6649,7 @@ Avoid manual production edits through the Supabase dashboard unless responding t
 
 # CI/CD
 
-When Continuous Integration is introduced, the pipeline should automatically run:
+There is no GitHub Actions CI (ADR-041; the `ci` workflow is switched off, not deleted). The checks run on the developer's machine before every push:
 
 - Install dependencies
 - Lint
@@ -6673,7 +6657,7 @@ When Continuous Integration is introduced, the pipeline should automatically run
 - Unit tests
 - Build
 
-A failing pipeline should prevent merging into protected branches.
+`npm run verify` runs them all. A failing `verify` blocks the push. Amplify then builds and deploys the pushed branch; a failed Amplify build leaves the previous version live.
 
 ---
 
@@ -6713,7 +6697,7 @@ Before every production deployment, verify:
 
 ✓ Documentation updated
 
-✓ Pull Request approved
+✓ Owner approved the push
 
 ✓ Rollback plan available
 
@@ -7317,7 +7301,7 @@ Before merging:
 
 ✓ Changes committed with a meaningful commit message.
 
-✓ Pull Request prepared.
+✓ Owner confirmed the push.
 
 ✓ Code review completed (where applicable).
 

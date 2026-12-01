@@ -931,6 +931,8 @@ acquisition plan.
 
 ## ADR-034 — Changes reach production through `staging`
 
+> **Update (2026-12-01):** the pull requests, the `ci` check and the PR rulesets are replaced by direct pushes (ADR-041). The `staging` → `main` order stays.
+
 **Status** Accepted · AWS migration, implemented by the Git workstream (PRs #52 and #53).
 
 **Context.** There was one long-lived branch in practice, `main`, and a stale `dev`. With the previous host's previews gone and no dev site (D12), changes need a place to be checked on a real deployment before production.
@@ -1095,3 +1097,30 @@ acquisition plan.
 - The seed script must run on each table (the control chat runs it) before `/lab-testing` shows anything there.
 - The compute role and both media bucket policies need `coa/*`.
 - "One report per product per lab code" is checked by a read before the write, not by a guard item: a rare double submit by two Owners at once could add the same code twice. Acceptable for one Owner at low volume; a guard item is the fix if that changes.
+
+## ADR-041 — Direct pushes replace pull requests and GitHub Actions CI
+
+**Status** Accepted · 2026-12-01 (owner, D43). **Amends** ADR-034.
+
+**Context.** Since 2026-11-24 every change reached `staging` and `main` through a pull request, with the GitHub
+Actions check `ci` (typecheck, lint, format, tests) required by two rulesets and 0 approvals (D8). The owner is
+the only developer and approver and chose to drop the PR step. Every push to `staging` or `main` starts an
+Amplify build, so the owner also wants fewer, larger pushes.
+
+**Decision.**
+
+- Changes reach `staging` and `main` by direct push. No pull requests.
+- The `ci` workflow is switched off (kept in the repo; `gh workflow enable ci` turns it back on). Rulesets
+  `main-protection` and `staging-protection` are disabled (kept). A new ruleset `no-force-push-no-delete`
+  blocks force-pushes and deletion on both branches.
+- Push to `staging` only once a whole work item is done, never per small commit. Docs-only changes wait for
+  the next work item or use `[skip-cd]`.
+- Before every push to `staging` or `main`, ask the owner. After the owner confirms, run `npm run verify`
+  (typecheck, lint, format, tests, build) and push only if it passes. Worker chats follow the same rule.
+- Promotion: `git merge --no-ff staging` on `main`, one push. Hotfix: push to `main`, then merge `main` into
+  `staging`.
+
+**Consequences.** Fewer Amplify builds and no PR overhead. In exchange, nothing on GitHub enforces the tests or
+the `staging` → `main` order: they rely on `npm run verify` and the owner's confirmation. Amplify's build still
+fails on type errors, leaving the previous version live. History has no per-change PR record; commit
+messages carry it. GitHub Actions cost was $0 (public repository), so there is no saving there.

@@ -90,10 +90,9 @@ npm run verify      # typecheck + lint + format + unit tests + build
 npm run test:e2e    # Playwright specs against a production build
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every PR into `staging` and `main`: `npm ci`, `npx next
-typegen`, typecheck, lint, format check and tests. It has **no build step yet**, because the build
-reads the live database. A build step is to be added after the DynamoDB workstream. The check is
-named `ci` and is required by the branch rulesets.
+There is no CI on GitHub (ADR-041): run `npm run verify` before every push. The `ci` workflow in
+`.github/workflows/ci.yml` is switched off, not deleted, so it can be turned back on with
+`gh workflow enable ci`.
 
 ---
 
@@ -102,11 +101,30 @@ named `ci` and is required by the branch rulesets.
 Only two long-lived branches exist: `main` (production) and `staging`. **`staging` is the default
 branch.** `dev` is retired (tag `archive/dev`). The reasoning is in [ADR-034](./decisions.md).
 
-| Flow      | Branch from                      | PR into   | Merge method                                                                |
-| --------- | -------------------------------- | --------- | --------------------------------------------------------------------------- |
-| Feature   | `staging` (`feature/*`, `fix/*`) | `staging` | **squash**                                                                  |
-| Promotion | `staging`                        | `main`    | **merge commit**, never squash                                              |
-| Hotfix    | `main` (`hotfix/*`)              | `main`    | **squash**, then back-merge `main` into `staging` by PR with a merge commit |
+Changes reach both branches by a direct push (ADR-041, D43). There are no pull requests.
+
+| Flow      | Work on                          | Reaches                          | How                                                               |
+| --------- | -------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
+| Feature   | `staging` (`feature/*`, `fix/*`) | `staging`                        | merge the finished work item, **one push**                        |
+| Promotion | `staging`                        | `main`                           | `git merge --no-ff staging` on `main`, **one push**               |
+| Hotfix    | `main` (or `hotfix/*`)           | `main`, then back into `staging` | push the fix to `main`, then merge `main` into `staging` and push |
+
+- **Push to `staging` only once a whole work item is done**, never after each small commit: every push
+  to `staging` or `main` starts an Amplify build (about 5 minutes). Pushing a `feature/*` or `fix/*`
+  branch builds nothing.
+- **Ask the owner before every push** to `staging` or `main`; after the owner confirms, run
+  `npm run verify` and push only if it passes. This applies to worker chats too.
+- Docs-only changes wait for the next work item, or carry `[skip-cd]` in the commit message so Amplify
+  skips the build.
+- Ruleset `no-force-push-no-delete` blocks force-pushes and deletion on `main` and `staging`. The
+  earlier rulesets `main-protection` and `staging-protection` (PR required, check `ci` required) are
+  **disabled**, not deleted.
+- Undo a bad change with `git revert <commit>` and a push, or redeploy the previous build in Amplify.
+
+--------- | -------------------------------- | --------- | --------------------------------------------------------------------------- |
+| Feature | `staging` (`feature/*`, `fix/*`) | `staging` | **squash** |
+| Promotion | `staging` | `main` | **merge commit**, never squash |
+| Hotfix | `main` (`hotfix/*`) | `main` | **squash**, then back-merge `main` into `staging` by PR with a merge commit |
 
 - Test locally before opening a PR. Local code runs against the dev data (planned: the
   `peptologics-dev` table).

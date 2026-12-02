@@ -22,9 +22,19 @@ function toTargets(value: unknown): DiscountTarget[] {
 
   return value.flatMap((entry): DiscountTarget[] => {
     if (typeof entry !== "object" || entry === null) return [];
-    const { product_name: name, strength_mg: strength } = entry as Record<string, unknown>;
+    const {
+      product_name: name,
+      product_id: id,
+      strength_mg: strength,
+    } = entry as Record<string, unknown>;
     if (typeof name !== "string" || name.length === 0) return [];
-    return [{ productName: name, strengthMg: typeof strength === "number" ? strength : null }];
+    return [
+      {
+        productName: name,
+        productId: typeof id === "string" && id.length > 0 ? id : null,
+        strengthMg: typeof strength === "number" ? strength : null,
+      },
+    ];
   });
 }
 

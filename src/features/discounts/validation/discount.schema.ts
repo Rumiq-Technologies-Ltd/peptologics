@@ -34,7 +34,9 @@ function isDate(value: string): boolean {
 
 const targetSchema = z.object({
   productName: z.string().trim().min(1).max(120),
-  /** Null means every strength of the product. */
+  /** Set for one strength (matched by this id); null means every strength, matched by name. */
+  productId: z.uuid().nullable(),
+  /** Display only, for one strength. */
   strengthMg: z.number().positive().nullable(),
 });
 

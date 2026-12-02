@@ -4,8 +4,9 @@ import type { DiscountTarget } from "@/features/discounts/types";
 import type { CatalogChoice } from "@/features/admin/discounts/utils/discountForm";
 
 /**
- * Chooses the products a discount covers: every strength of a product (also covers a strength
- * added later) or single strengths. Checkboxes, so it works by keyboard and on a phone.
+ * Chooses the products a discount covers: every strength of a product (matched by name, so a
+ * strength added later is covered) or single strengths (matched by the product's stable id).
+ * Checkboxes, so it works by keyboard and on a phone.
  */
 interface ProductTargetsFieldProps {
   catalog: CatalogChoice[];
@@ -17,20 +18,20 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export function ProductTargetsField({ catalog, value, onChange }: ProductTargetsFieldProps) {
   const hasAll = (name: string) =>
-    value.some((target) => sameName(target.productName, name) && target.strengthMg === null);
-  const hasStrength = (name: string, strength: number) =>
-    value.some((target) => sameName(target.productName, name) && target.strengthMg === strength);
+    value.some((target) => target.productId === null && sameName(target.productName, name));
+  const hasStrength = (id: string) => value.some((target) => target.productId === id);
 
   function toggleAll(name: string, checked: boolean): void {
+    // Choosing "all" replaces any single strengths of the same product.
     const others = value.filter((target) => !sameName(target.productName, name));
-    onChange(checked ? [...others, { productName: name, strengthMg: null }] : others);
+    onChange(
+      checked ? [...others, { productName: name, productId: null, strengthMg: null }] : others,
+    );
   }
 
-  function toggleStrength(name: string, strength: number, checked: boolean): void {
-    const without = value.filter(
-      (target) => !(sameName(target.productName, name) && target.strengthMg === strength),
-    );
-    onChange(checked ? [...without, { productName: name, strengthMg: strength }] : without);
+  function toggleStrength(name: string, id: string, strengthMg: number, checked: boolean): void {
+    const without = value.filter((target) => target.productId !== id);
+    onChange(checked ? [...without, { productName: name, productId: id, strengthMg }] : without);
   }
 
   return (
@@ -51,15 +52,20 @@ export function ProductTargetsField({ catalog, value, onChange }: ProductTargets
             {!all && choice.strengths.length > 1 ? (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-6">
                 {choice.strengths.map((strength) => (
-                  <label key={strength} className="flex items-center gap-2 text-sm">
+                  <label key={strength.id} className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
-                      checked={hasStrength(choice.name, strength)}
+                      checked={hasStrength(strength.id)}
                       onChange={(event) =>
-                        toggleStrength(choice.name, strength, event.target.checked)
+                        toggleStrength(
+                          choice.name,
+                          strength.id,
+                          strength.strengthMg,
+                          event.target.checked,
+                        )
                       }
                     />
-                    {strength} {choice.unit}
+                    {strength.strengthMg} {choice.unit}
                   </label>
                 ))}
               </div>

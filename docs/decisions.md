@@ -1256,7 +1256,7 @@ Shopify-style discounts managed in the admin (D48, Chat 20).
   action. Several: the most recently started wins, then the lower id. The compliance notices are never replaced.
   CloudFront can hold a page up to a minute more (D39).
 - **Badges.** "10% off" on a product card or row only for an automatic discount of the products kind that covers the
-  product. No crossed-out prices, no price change, no change to Google product data.
+  product, with its condition when it has one ("10% off · orders over $100", "10% off · 3+ items"). No crossed-out prices, no price change, no change to Google product data.
 - **Admin.** Owner only (`requireAdmin({ role: "owner", mutating: true })`), hidden from Editors. Every change is
   one transaction with its audit item (`discount_created`, `discount_updated`, `discount_turned_off`,
   `discount_turned_on`); changing a code frees the old guard and claims the new one in that transaction. The
@@ -1269,8 +1269,10 @@ Shopify-style discounts managed in the admin (D48, Chat 20).
 
 - The seed must run on a table **before** the code that no longer has the table goes live there, or the seven codes
   stop working until it does.
-- A product's discounts match by product name, so renaming a product in the admin stops a "chosen product" rule
-  from matching it until the discount is edited.
+- A discount that targets **one strength** is stored and matched by the product's id, so renaming the product does not
+  break it; **all strengths** is matched by name (so a strength added later is covered). If a targeted name or id no
+  longer matches any active product, the Discounts list and the discount's page warn "No product named X any more —
+  edit this discount".
 - Per-discount orders cannot be listed without an index nobody needs yet; the report shows counts, the total given
   and the last use, and each order shows its discount.
 - A once-per-customer limit is soft (a second email address, a changed salt).

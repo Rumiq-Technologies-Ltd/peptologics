@@ -7,6 +7,8 @@ import {
   badgeText,
   discountStatus,
   evaluateDiscount,
+  findUnmatchedTargets,
+  targetWarnings,
   minimumMessage,
   pickAnnouncement,
   pickBestApplication,
@@ -103,7 +105,7 @@ describe("products discounts", () => {
   it("covers a single strength only when one is chosen", () => {
     const d = discount({
       kind: "products",
-      targets: [{ product_name: "BPC-157", strength_mg: 10 }],
+      targets: [{ product_name: "BPC-157", product_id: "p3", strength_mg: 10 }],
       value: 20,
     });
     const result = evaluateDiscount(d, [BPC_5, BPC_10], FIXED_NOW);
@@ -291,7 +293,7 @@ describe("sale badges", () => {
     kind: "products",
     valueType: "percent",
     value: 10,
-    targets: [{ productName: "BPC-157", strengthMg: null }],
+    targets: [{ productName: "BPC-157", productId: null, strengthMg: null }],
     minSpendCents: null,
     minItems: null,
     startsAt: "2026-12-01T00:00:00.000Z",
@@ -299,7 +301,7 @@ describe("sale badges", () => {
     label: "Sale",
     ...over,
   });
-  const product = { name: "BPC-157", strengthMg: 5, priceCents: 3000 };
+  const product = { id: "p2", name: "BPC-157", priceCents: 3000 };
 
   it("shows a badge for an automatic products discount that covers the product", () => {
     expect(productBadge(product, [pub({})], money)).toBe("10% off");
@@ -321,7 +323,114 @@ describe("sale badges", () => {
   });
 
   it("words a percentage and a fixed amount", () => {
-    expect(badgeText({ valueType: "percent", value: 15 }, money)).toBe("15% off");
+    expect(
+      badgeText({ valueType: "percent", value: 15, minSpendCents: null, minItems: null }, money),
+    ).toBe("15% off");
+  });
+});
+
+describe("single strength by product id (D48)", () => {
+  const single = discount({
+    kind: "products",
+    value: 20,
+    targets: [{ product_name: "BPC-157", product_id: "p3", strength_mg: 10 }],
+  });
+
+  it("still matches after the product is renamed, because it matches the id", () => {
+    const renamed = line("p3", "BPC-157 Renamed", 10, 5000, 1);
+    const result = evaluateDiscount(single, [renamed], FIXED_NOW);
+    expect(result.ok && result.application.lineDiscounts).toEqual({ p3: 1000 });
+  });
+
+  it("does not match another strength of the same product", () => {
+    expect(evaluateDiscount(single, [BPC_5], FIXED_NOW)).toMatchObject({ ok: false });
+  });
+
+  it("does not match a different product that now carries the old name", () => {
+    expect(
+      evaluateDiscount(single, [line("other", "BPC-157", 10, 5000, 1)], FIXED_NOW),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("all strengths still matches by name, so a strength added later is covered", () => {
+    const all = discount({ kind: "products", value: 20, targets: [{ product_name: "BPC-157" }] });
+    const added = line("brand-new", "BPC-157", 20, 8000, 1);
+    const result = evaluateDiscount(all, [added], FIXED_NOW);
+    expect(result.ok && result.application.lineDiscounts).toEqual({ "brand-new": 1600 });
+  });
+});
+
+describe("badge condition (D48)", () => {
+  const base = { valueType: "percent" as const, value: 10 };
+
+  it("adds a minimum spend or item count, and nothing when there is none", () => {
+    expect(badgeText({ ...base, minSpendCents: 10_000, minItems: null }, money)).toBe(
+      "10% off · orders over $100.00",
+    );
+    expect(badgeText({ ...base, minSpendCents: null, minItems: 3 }, money)).toBe(
+      "10% off · 3+ items",
+    );
+    expect(badgeText({ ...base, minSpendCents: null, minItems: null }, money)).toBe("10% off");
+    expect(
+      badgeText({ valueType: "fixed", value: 500, minSpendCents: 2500, minItems: null }, money),
+    ).toBe("$5.00 off · orders over $25.00");
+  });
+
+  it("is what a product card receives for a discount with a minimum", () => {
+    const pub: PublicAutomaticDiscount = {
+      id: "a",
+      kind: "products",
+      valueType: "percent",
+      value: 10,
+      targets: [{ productName: "BPC-157", productId: null, strengthMg: null }],
+      minSpendCents: null,
+      minItems: 3,
+      startsAt: "2026-12-01T00:00:00.000Z",
+      endsAt: null,
+      label: "Sale",
+    };
+    expect(productBadge({ id: "p2", name: "BPC-157", priceCents: 3000 }, [pub], money)).toBe(
+      "10% off · 3+ items",
+    );
+  });
+});
+
+describe("warnings for products that no longer match", () => {
+  const catalog = [
+    { id: "p1", name: "PL3" },
+    { id: "p3", name: "BPC-157" },
+  ];
+
+  it("names a targeted name nobody sells any more, and a targeted id that is gone", () => {
+    const warnings = targetWarnings(
+      [
+        { productName: "KPV", productId: null, strengthMg: null },
+        { productName: "BPC-157", productId: "gone", strengthMg: 5 },
+      ],
+      catalog,
+    );
+    expect(warnings).toEqual([
+      "No product named KPV any more — edit this discount",
+      "No product named BPC-157 5 mg any more — edit this discount",
+    ]);
+  });
+
+  it("is silent when everything still matches, by name without case or by id", () => {
+    expect(
+      targetWarnings(
+        [
+          { productName: "pl3", productId: null, strengthMg: null },
+          { productName: "Old name", productId: "p3", strengthMg: 10 },
+        ],
+        catalog,
+      ),
+    ).toEqual([]);
+  });
+
+  it("treats an archived product as gone, because the catalog holds active products only", () => {
+    expect(
+      findUnmatchedTargets([{ productName: "PL3", productId: "p1", strengthMg: 10 }], []),
+    ).toEqual(["PL3 10 mg"]);
   });
 });
 

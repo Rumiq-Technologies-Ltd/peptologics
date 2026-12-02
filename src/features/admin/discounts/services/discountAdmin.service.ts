@@ -78,7 +78,7 @@ interface StoredFields {
   kind: string;
   value_type: string;
   value: number;
-  targets: { product_name: string; strength_mg?: number }[];
+  targets: { product_name: string; product_id?: string; strength_mg?: number }[];
   min_spend_cents?: number;
   min_items?: number;
   max_uses?: number;
@@ -104,7 +104,13 @@ function toStoredFields(input: DiscountInput): StoredFields {
       input.kind === "products"
         ? input.targets.map((target) => ({
             product_name: target.productName,
-            ...(target.strengthMg === null ? {} : { strength_mg: target.strengthMg }),
+            // One strength is stored by its stable id; "every strength" is stored by name only.
+            ...(target.productId === null
+              ? {}
+              : {
+                  product_id: target.productId,
+                  ...(target.strengthMg === null ? {} : { strength_mg: target.strengthMg }),
+                }),
           }))
         : [],
     min_spend_cents:
@@ -174,6 +180,7 @@ function diffFields(before: Discount, after: StoredFields): Changes {
       JSON.stringify(
         after.targets.map((t) => ({
           productName: t.product_name,
+          productId: t.product_id ?? null,
           strengthMg: t.strength_mg ?? null,
         })),
       ),

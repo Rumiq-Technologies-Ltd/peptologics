@@ -69,5 +69,31 @@ export interface CatalogChoice {
   name: string;
   /** `mg` for powders, `ml` for a liquid such as bacteriostatic water. */
   unit: string;
-  strengths: number[];
+  /** Each strength is its own catalog item with its own id. */
+  strengths: { id: string; strengthMg: number }[];
+}
+
+/** Groups active catalog items by product name, for the picker. Pure, so it is testable. */
+export function buildCatalogChoices(
+  products: readonly { id: string; name: string; strengthMg: number; strengthUnit: string }[],
+): CatalogChoice[] {
+  const byName = new Map<string, CatalogChoice>();
+
+  for (const product of products) {
+    const key = product.name.toLowerCase();
+    const choice = byName.get(key) ?? {
+      name: product.name,
+      unit: product.strengthUnit,
+      strengths: [],
+    };
+    choice.strengths.push({ id: product.id, strengthMg: product.strengthMg });
+    byName.set(key, choice);
+  }
+
+  return [...byName.values()]
+    .map((choice) => ({
+      ...choice,
+      strengths: [...choice.strengths].sort((a, b) => a.strengthMg - b.strengthMg),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
 }

@@ -85,7 +85,7 @@ export function ProductRow({ product, controls, badge = null, className }: Produ
             {formatPresentation(product)}
           </p>
           {badge ? (
-            <p className="bg-success-bg text-success mt-1 w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold">
+            <p className="bg-success-bg text-success mt-1 w-fit max-w-full rounded-lg px-2.5 py-1 text-xs leading-snug font-semibold">
               {badge}
             </p>
           ) : null}

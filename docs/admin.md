@@ -432,7 +432,8 @@ code). The customer is told which one applied.
   have an announcement, the one that **started most recently** shows, then the one with the lower id. The compliance notices are
   never hidden.
 - _Product cards and rows:_ a "10% off" badge, only for an **automatic** discount of the chosen-products type that covers the
-  product. No crossed-out prices, and prices and Google product data never change.
+  product, with its condition when it has one ("10% off · orders over $100", "10% off · 3+ items"). No crossed-out prices, and
+  prices and Google product data never change.
 - _Emails and the admin order page:_ the discount's name and amount.
 
 **The screen.** `/admin/discounts` lists every discount with status, value, uses, amount given and dates; filter by status,
@@ -446,6 +447,10 @@ it. Reload." Every change is in the **Activity** log (`discount_created`, `disco
 
 **Saving goes live in about a minute.** A save or Turn off refreshes the public pages straight away in the origin, and CloudFront
 may hold a page for its own minute (D39). A scheduled start or end appears within about a minute with no save.
+
+**Chosen products.** One strength is matched by the product's stable id (a rename does not break it); "all strengths" is matched
+by name, so a strength added later is covered. If a chosen name or id no longer matches any active product, the list and the
+discount's page show "No product named X any more — edit this discount".
 
 **Customers and "one use per customer".** A customer is an email address, lower-cased with any `+tag` removed, stored only as a
 hash, never as the address. A second address is a second customer, so this is a soft limit; staff still price every inquiry by

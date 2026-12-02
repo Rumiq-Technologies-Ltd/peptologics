@@ -135,7 +135,12 @@ describe("useCartDiscount", () => {
     const { result } = renderHook(() =>
       useCartDiscount(
         summary,
-        [auto({ kind: "products", targets: [{ productName: "BPC-157", strengthMg: null }] })],
+        [
+          auto({
+            kind: "products",
+            targets: [{ productName: "BPC-157", productId: null, strengthMg: null }],
+          }),
+        ],
         NOW,
       ),
     );

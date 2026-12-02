@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 
 import { DiscountForm } from "@/features/admin/discounts/components/DiscountForm";
 import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
-import { loadCatalogChoices } from "@/features/admin/discounts/services/catalogChoices.server";
+import { targetWarnings } from "@/features/discounts/utils/evaluate";
+import { loadCatalogForDiscounts } from "@/features/admin/discounts/services/catalogChoices.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
 
 export const metadata: Metadata = { title: "Edit discount" };
@@ -13,7 +14,10 @@ export default async function EditDiscountPage(props: PageProps<"/admin/discount
 
   const { id } = await props.params;
   const { saved } = await props.searchParams;
-  const [discount, catalog] = await Promise.all([getDiscountAdmin().get(id), loadCatalogChoices()]);
+  const [discount, catalog] = await Promise.all([
+    getDiscountAdmin().get(id),
+    loadCatalogForDiscounts(),
+  ]);
 
   if (!discount) notFound();
 
@@ -24,7 +28,14 @@ export default async function EditDiscountPage(props: PageProps<"/admin/discount
           Discount created.
         </p>
       ) : null}
-      <DiscountForm discount={discount} catalog={catalog} nowIso={new Date().toISOString()} />
+      <DiscountForm
+        discount={discount}
+        catalog={catalog.choices}
+        warnings={
+          discount.kind === "products" ? targetWarnings(discount.targets, catalog.refs) : []
+        }
+        nowIso={new Date().toISOString()}
+      />
     </div>
   );
 }

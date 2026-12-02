@@ -341,7 +341,9 @@ export function buildOrderLineItem(line: OrderLineSource): Item {
 
 export interface DiscountTargetSource {
   product_name: string;
-  /** Absent means every strength. */
+  /** Set for one strength: the catalog item's id. Absent means every strength, matched by name. */
+  product_id?: string | null;
+  /** Display only; absent for "every strength". */
   strength_mg?: number | null;
 }
 

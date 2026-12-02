@@ -112,6 +112,36 @@ describe("create", () => {
     expect(lastSteps(repo)).toHaveLength(2);
   });
 
+  it("stores one strength by its product id and every strength by name only", async () => {
+    const { service, repo } = setup();
+
+    await service.create(
+      valid({
+        method: "automatic",
+        kind: "products",
+        targets: [
+          {
+            productName: "BPC-157",
+            productId: "11111111-aaaa-4aaa-8aaa-111111111111",
+            strengthMg: 10,
+          },
+          { productName: "PL3", productId: null, strengthMg: null },
+        ],
+      }),
+      actor,
+    );
+
+    const [discount] = lastSteps(repo).flatMap((step) => ("item" in step ? [step.item] : []));
+    expect(discount?.targets).toEqual([
+      {
+        product_name: "BPC-157",
+        product_id: "11111111-aaaa-4aaa-8aaa-111111111111",
+        strength_mg: 10,
+      },
+      { product_name: "PL3" },
+    ]);
+  });
+
   it("keeps no display spelling when the typed code is already canonical", async () => {
     const { service, repo } = setup();
     await service.create(valid({ code: "LAB10" }), actor);

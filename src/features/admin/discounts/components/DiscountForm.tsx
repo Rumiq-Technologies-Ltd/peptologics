@@ -41,6 +41,8 @@ interface DiscountFormProps {
   /** Absent when creating a discount. */
   discount?: AdminDiscount;
   catalog: CatalogChoice[];
+  /** Chosen products that no active product matches any more (D48). */
+  warnings?: string[];
   /** The time a new discount starts by default: the server's now, so the first paint matches. */
   nowIso: string;
 }
@@ -101,7 +103,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * someone else saved first. Start and end are typed in the staff member's own time and sent as
  * exact instants.
  */
-export function DiscountForm({ discount, catalog, nowIso }: DiscountFormProps) {
+export function DiscountForm({ discount, catalog, warnings = [], nowIso }: DiscountFormProps) {
   const router = useRouter();
   const [current, setCurrent] = useState<AdminDiscount | undefined>(discount);
   const [result, setResult] = useState<DiscountActionResult | null>(null);
@@ -224,6 +226,17 @@ export function DiscountForm({ discount, catalog, nowIso }: DiscountFormProps) {
           </div>
         ) : null}
       </div>
+
+      {warnings.length > 0 ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          {warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </div>
+      ) : null}
 
       {current ? (
         <Section title="Report">

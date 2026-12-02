@@ -70,6 +70,20 @@ describe("DiscountsTable", () => {
     );
   });
 
+  it("warns beside a discount whose chosen product no longer matches, and nowhere else", () => {
+    render(
+      <DiscountsTable
+        discounts={LIST}
+        warnings={{ a: ["No product named KPV any more — edit this discount"] }}
+      />,
+    );
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No product named KPV any more — edit this discount",
+    );
+  });
+
   it("filters by status, method and search", async () => {
     const user = userEvent.setup();
     render(<DiscountsTable discounts={LIST} />);

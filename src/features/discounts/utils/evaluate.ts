@@ -37,17 +37,20 @@ export function discountStatus(discount: Discount, now: Date): DiscountStatus {
   return "active";
 }
 
-/** True when a line is one of the chosen products. Names compare without case. */
+/**
+ * True when a line is one of the chosen products: by id for a single strength, by name (without
+ * case) for "every strength", so a strength added later is covered.
+ */
 export function lineMatchesTargets(
-  line: Pick<DiscountLine, "productName" | "strengthMg">,
+  line: Pick<DiscountLine, "productId" | "productName">,
   targets: readonly DiscountTarget[],
 ): boolean {
   const name = line.productName.trim().toLowerCase();
 
-  return targets.some(
-    (target) =>
-      target.productName.trim().toLowerCase() === name &&
-      (target.strengthMg === null || target.strengthMg === line.strengthMg),
+  return targets.some((target) =>
+    target.productId !== null
+      ? target.productId === line.productId
+      : target.productName.trim().toLowerCase() === name,
   );
 }
 
@@ -192,14 +195,25 @@ export function pickAnnouncement(discounts: readonly Discount[], now: Date): str
   return live[0]?.announcement ?? null;
 }
 
-/** The short badge text for an automatic product discount, e.g. "10% off" or "$5 off". */
+/**
+ * The short badge text for an automatic product discount, with its condition when it has one:
+ * "10% off", "10% off · orders over $100", "10% off · 3+ items". Kept short for a phone.
+ */
 export function badgeText(
-  discount: Pick<Discount, "valueType" | "value">,
+  discount: Pick<Discount, "valueType" | "value" | "minSpendCents" | "minItems">,
   formatCents: (cents: number) => string,
 ): string {
-  return discount.valueType === "percent"
-    ? `${discount.value}% off`
-    : `${formatCents(discount.value)} off`;
+  const value =
+    discount.valueType === "percent"
+      ? `${discount.value}% off`
+      : `${formatCents(discount.value)} off`;
+
+  if (discount.minSpendCents !== null) {
+    return `${value} · orders over ${formatCents(discount.minSpendCents)}`;
+  }
+  if (discount.minItems !== null) return `${value} · ${discount.minItems}+ items`;
+
+  return value;
 }
 
 /** A public automatic discount as an evaluable one, so the cart preview uses the same rules. */
@@ -237,7 +251,7 @@ export function publicToDiscount(pub: PublicAutomaticDiscount): Discount {
  * price and no price change anywhere: the badge is text only.
  */
 export function productBadge(
-  product: { name: string; strengthMg: number; priceCents: number },
+  product: { id: string; name: string; priceCents: number },
   automatic: readonly PublicAutomaticDiscount[],
   formatCents: (cents: number) => string,
 ): string | null {
@@ -245,10 +259,7 @@ export function productBadge(
     .filter(
       (discount) =>
         discount.kind === "products" &&
-        lineMatchesTargets(
-          { productName: product.name, strengthMg: product.strengthMg },
-          discount.targets,
-        ),
+        lineMatchesTargets({ productId: product.id, productName: product.name }, discount.targets),
     )
     .map((discount) => ({
       discount,
@@ -262,4 +273,46 @@ export function productBadge(
 
   const best = candidates[0]?.discount;
   return best ? badgeText(best, formatCents) : null;
+}
+
+/** A catalog item as far as target matching needs it. */
+export interface CatalogItemRef {
+  id: string;
+  name: string;
+}
+
+/**
+ * The chosen products that match no active product any more (D48): a name nobody sells, or an id
+ * that is gone or archived. Each is returned as the words staff should see.
+ */
+export function findUnmatchedTargets(
+  targets: readonly DiscountTarget[],
+  catalog: readonly CatalogItemRef[],
+): string[] {
+  return targets.flatMap((target) => {
+    if (target.productId !== null) {
+      return catalog.some((item) => item.id === target.productId)
+        ? []
+        : [
+            target.strengthMg === null
+              ? target.productName
+              : `${target.productName} ${target.strengthMg} mg`,
+          ];
+    }
+
+    const name = target.productName.trim().toLowerCase();
+    return catalog.some((item) => item.name.trim().toLowerCase() === name)
+      ? []
+      : [target.productName];
+  });
+}
+
+/** "No product named X any more — edit this discount" for each unmatched target. */
+export function targetWarnings(
+  targets: readonly DiscountTarget[],
+  catalog: readonly CatalogItemRef[],
+): string[] {
+  return findUnmatchedTargets(targets, catalog).map(
+    (label) => `No product named ${label} any more — edit this discount`,
+  );
 }

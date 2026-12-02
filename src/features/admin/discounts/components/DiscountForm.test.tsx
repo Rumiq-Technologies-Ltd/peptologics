@@ -16,8 +16,19 @@ import { DiscountForm } from "@/features/admin/discounts/components/DiscountForm
 import type { AdminDiscount } from "@/features/admin/discounts/types";
 
 const CATALOG = [
-  { name: "BPC-157", unit: "mg", strengths: [5, 10] },
-  { name: "PL3", unit: "mg", strengths: [10] },
+  {
+    name: "BPC-157",
+    unit: "mg",
+    strengths: [
+      { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", strengthMg: 5 },
+      { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", strengthMg: 10 },
+    ],
+  },
+  {
+    name: "PL3",
+    unit: "mg",
+    strengths: [{ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", strengthMg: 10 }],
+  },
 ];
 
 const EXISTING: AdminDiscount = {
@@ -134,6 +145,47 @@ describe("DiscountForm (create)", () => {
     await user.click(screen.getByRole("button", { name: "Create discount" }));
 
     expect(await screen.findByText("Another discount already uses that code.")).toBeInTheDocument();
+  });
+});
+
+describe("DiscountForm (products)", () => {
+  it("sends one strength by its product id and every strength by name only", async () => {
+    const user = userEvent.setup();
+    actions.createDiscountAction.mockResolvedValue({ success: false, code: "ERROR", message: "x" });
+    render(<DiscountForm catalog={CATALOG} nowIso="2026-12-10T12:00:00.000Z" />);
+
+    await user.click(screen.getByRole("radio", { name: "Automatic discount" }));
+    await user.type(screen.getByLabelText("Name customers see"), "Sale");
+    await user.type(screen.getByLabelText("Percent off"), "10");
+    await user.click(screen.getByRole("radio", { name: "Amount off chosen products" }));
+    await user.click(screen.getByRole("checkbox", { name: "10 mg" }));
+    await user.click(screen.getByRole("checkbox", { name: /PL3/ }));
+    await user.click(screen.getByRole("button", { name: "Create discount" }));
+
+    await waitFor(() => expect(actions.createDiscountAction).toHaveBeenCalledTimes(1));
+    expect(actions.createDiscountAction.mock.calls[0]?.[0].targets).toEqual([
+      { productName: "BPC-157", productId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", strengthMg: 10 },
+      { productName: "PL3", productId: null, strengthMg: null },
+    ]);
+  });
+
+  it("shows the warning on the discount's page when a chosen product is gone", () => {
+    render(
+      <DiscountForm
+        discount={{
+          ...EXISTING,
+          kind: "products",
+          targets: [{ productName: "KPV", productId: null, strengthMg: null }],
+        }}
+        catalog={CATALOG}
+        warnings={["No product named KPV any more — edit this discount"]}
+        nowIso="2026-12-10T12:00:00.000Z"
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "No product named KPV any more — edit this discount",
+    );
   });
 });
 

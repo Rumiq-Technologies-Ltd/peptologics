@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { PlusIcon } from "lucide-react";
+import { AlertTriangleIcon, PlusIcon } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +32,14 @@ const SELECT_CLASS =
  * discounts), so it is instant. Turn off and Turn back on go through a server action; the page is
  * then refreshed so the list always shows what is saved.
  */
-export function DiscountsTable({ discounts }: { discounts: AdminDiscount[] }) {
+export function DiscountsTable({
+  discounts,
+  warnings = {},
+}: {
+  discounts: AdminDiscount[];
+  /** By discount id: chosen products that no active product matches any more. */
+  warnings?: Record<string, string[]>;
+}) {
   const router = useRouter();
   const [filters, setFilters] = useState<DiscountListFilters>(DEFAULT_DISCOUNT_FILTERS);
   const [pending, startTransition] = useTransition();
@@ -172,6 +179,16 @@ export function DiscountsTable({ discounts }: { discounts: AdminDiscount[] }) {
                       {discount.method === "code" ? `Code · ${discount.label}` : "Automatic"} ·{" "}
                       {describeAppliesTo(discount)}
                     </p>
+                    {(warnings[discount.id] ?? []).map((warning) => (
+                      <p
+                        key={warning}
+                        role="alert"
+                        className="mt-1 text-xs font-medium text-amber-900"
+                      >
+                        <AlertTriangleIcon aria-hidden="true" className="mr-1 inline size-3.5" />
+                        {warning}
+                      </p>
+                    ))}
                   </td>
                   <td className="px-3 py-3">
                     <span

@@ -10,12 +10,16 @@ export type DiscountKind = "order" | "products";
 export type DiscountValueType = "percent" | "fixed";
 
 /**
- * One chosen product. `strengthMg` null means every strength of the product, which also covers a
- * strength added later; a number means that one strength only. Products are matched by name
- * because each strength is its own catalog item.
+ * One chosen product. Each strength is its own catalog item, so there are two kinds:
+ *
+ * - `productId` null: every strength of the product, matched by name. This also covers a strength
+ *   added later. `strengthMg` is null.
+ * - `productId` set: that one catalog item, matched by its stable id, so renaming the product
+ *   does not break the rule. `productName` and `strengthMg` are kept only to show it.
  */
 export interface DiscountTarget {
   productName: string;
+  productId: string | null;
   strengthMg: number | null;
 }
 

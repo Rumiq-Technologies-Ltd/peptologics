@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COA_ENTRIES } from "@/features/coa/constants/coaReports";
+import { TEST_COA_ENTRIES } from "@/test/fixtures/coaEntries";
 import {
   claimsAccreditation,
   hasPdfSignature,
@@ -15,12 +15,12 @@ const MEDIA = "https://media.example.test";
 const UUID = "0b3e6b3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 
 describe("lab code patterns", () => {
-  const reports = Object.values(COA_ENTRIES).flatMap((entry) => [
+  const reports = Object.values(TEST_COA_ENTRIES).flatMap((entry) => [
     ...entry.current,
     ...(entry.previous ? [entry.previous] : []),
   ]);
 
-  it("accept every code in coaReports.ts for its own lab", () => {
+  it("accept every sample code for its own lab", () => {
     const verified = reports.flatMap((report) =>
       report.verification ? [report.verification] : [],
     );
@@ -32,29 +32,29 @@ describe("lab code patterns", () => {
   });
 
   it("refuse one lab's code on the other lab", () => {
-    expect(isValidLabCode("axiom", "COA9409")).toBe(false);
-    expect(isValidLabCode("bioviridian", "AX-2026-1759-FVQU")).toBe(false);
+    expect(isValidLabCode("axiom", "COA0009")).toBe(false);
+    expect(isValidLabCode("bioviridian", "AX-2026-0001-AAAA")).toBe(false);
   });
 
   it("refuse near misses", () => {
     for (const code of [
       "ax-2026-1759-fvqu",
       "AX-2026-1759-FVQ",
-      "AX-2026-1759-FVQU ",
+      "AX-2026-0001-AAAA ",
       "AX202617 59",
       "",
     ]) {
       expect(isValidLabCode("axiom", code), code).toBe(false);
     }
-    for (const code of ["COA940", "COA94090", "coa9409", "COA 9409", "COA9409x"]) {
+    for (const code of ["COA940", "COA00090", "coa9409", "COA 9409", "COA0009x"]) {
       expect(isValidLabCode("bioviridian", code), code).toBe(false);
     }
   });
 });
 
 describe("purity", () => {
-  it("accepts every purity in coaReports.ts, as the lab states it", () => {
-    const purities = Object.values(COA_ENTRIES)
+  it("accepts every sample purity, as the lab states it", () => {
+    const purities = Object.values(TEST_COA_ENTRIES)
       .flatMap((entry) => [...entry.current, ...(entry.previous ? [entry.previous] : [])])
       .flatMap((report) => (report.purity ? [report.purity] : []));
 
@@ -110,8 +110,8 @@ describe("link-only products", () => {
 });
 
 describe("file references", () => {
-  it("accepts every file in coaReports.ts as a site path", () => {
-    const files = Object.values(COA_ENTRIES)
+  it("accepts every sample file as a site path", () => {
+    const files = Object.values(TEST_COA_ENTRIES)
       .flatMap((entry) => [...entry.current, ...(entry.previous ? [entry.previous] : [])])
       .flatMap((report) => (report.file ? [report.file] : []));
 

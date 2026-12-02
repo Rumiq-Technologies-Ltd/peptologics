@@ -27,10 +27,10 @@ function report(id: string, over: Partial<AdminCoaReport> = {}): AdminCoaReport 
     id,
     productId: PRODUCT_ID,
     labId: "axiom",
-    reportCode: "AX-2026-3736-HDRU",
+    reportCode: "AX-2026-0002-BBBB",
     lot: "IPA10-260201-010",
     purity: "99.88%",
-    file: "/coa/AX-2026-3736-HDRU.pdf",
+    file: "/coa/AX-2026-0002-BBBB.pdf",
     role: "current",
     previousLabel: null,
     version: 2,
@@ -43,8 +43,8 @@ function report(id: string, over: Partial<AdminCoaReport> = {}): AdminCoaReport 
 
 const OLD = report("old", {
   labId: "bioviridian",
-  reportCode: "COA9409",
-  lot: "IPA10-260101-060",
+  reportCode: "COA0009",
+  lot: "TEST-LOT-03",
   purity: "99.72%",
   file: "/coa/ipamorelin-10mg.webp",
   role: "archived",
@@ -82,9 +82,9 @@ describe("ProductReportsManager", () => {
     renderManager();
 
     expect(screen.getByRole("heading", { name: /Current reports/ })).toBeInTheDocument();
-    expect(screen.getByText("AX-2026-3736-HDRU")).toBeInTheDocument();
+    expect(screen.getByText("AX-2026-0002-BBBB")).toBeInTheDocument();
     expect(screen.getByText("99.88%")).toBeInTheDocument();
-    expect(screen.getByText("COA9409")).toBeInTheDocument();
+    expect(screen.getByText("COA0009")).toBeInTheDocument();
     expect(screen.getByText("No previous certificate")).toBeInTheDocument();
   });
 
@@ -112,9 +112,9 @@ describe("ProductReportsManager", () => {
       renderManager();
 
       await userEvent.click(
-        screen.getByRole("button", { name: /Archive Axiom AX-2026-3736-HDRU/ }),
+        screen.getByRole("button", { name: /Archive Axiom AX-2026-0002-BBBB/ }),
       );
-      const dialog = screen.getByRole("dialog", { name: "Archive Axiom AX-2026-3736-HDRU?" });
+      const dialog = screen.getByRole("dialog", { name: "Archive Axiom AX-2026-0002-BBBB?" });
       expect(dialog).toHaveTextContent("Nothing is deleted");
       expect(dialog).toHaveTextContent("so the product will have no COA");
 
@@ -138,7 +138,7 @@ describe("ProductReportsManager", () => {
 
     it("does not warn about 'no COA' when another current report remains", async () => {
       renderManager(
-        detail({ current: [report("cur"), report("two", { reportCode: "AX-2026-1759-FVQU" })] }),
+        detail({ current: [report("cur"), report("two", { reportCode: "AX-2026-0001-AAAA" })] }),
       );
 
       await userEvent.click(screen.getAllByRole("button", { name: /Archive Axiom/ })[0]!);
@@ -179,9 +179,9 @@ describe("ProductReportsManager", () => {
       actions.restoreReportAction.mockResolvedValue({ success: true, message: "Restored." });
       renderManager();
 
-      await userEvent.click(screen.getByRole("button", { name: /Restore Bioviridian COA9409/ }));
+      await userEvent.click(screen.getByRole("button", { name: /Restore Bioviridian COA0009/ }));
       expect(
-        screen.getByRole("dialog", { name: "Restore Bioviridian COA9409?" }),
+        screen.getByRole("dialog", { name: "Restore Bioviridian COA0009?" }),
       ).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Restore report" }));
 
@@ -193,7 +193,7 @@ describe("ProductReportsManager", () => {
     it("offers 'Set as previous' only for eligible archived reports", () => {
       const { unmount } = renderManager();
       expect(
-        screen.getByRole("button", { name: /Set as previous Bioviridian COA9409/ }),
+        screen.getByRole("button", { name: /Set as previous Bioviridian COA0009/ }),
       ).toBeInTheDocument();
       unmount();
 
@@ -210,17 +210,17 @@ describe("ProductReportsManager", () => {
         detail({
           previous: report("prev", {
             role: "previous",
-            reportCode: "COA9403",
+            reportCode: "COA0003",
             labId: "bioviridian",
           }),
         }),
       );
 
       await userEvent.click(
-        screen.getByRole("button", { name: /Set as previous Bioviridian COA9409/ }),
+        screen.getByRole("button", { name: /Set as previous Bioviridian COA0009/ }),
       );
       const dialog = screen.getByRole("dialog");
-      expect(dialog).toHaveTextContent("Bioviridian COA9403 goes back to the Archived list.");
+      expect(dialog).toHaveTextContent("Bioviridian COA0003 goes back to the Archived list.");
 
       await userEvent.type(
         within(dialog).getByLabelText(/Button label/),

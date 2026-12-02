@@ -19,7 +19,7 @@ import {
   isPdf,
   type CoaEntry,
   type CoaReport,
-} from "@/features/coa/constants/coaReports";
+} from "@/features/coa/constants/coaEntry";
 import type { Product } from "@/features/products/types/product";
 import { formatStrength } from "@/utils/formatStrength";
 import { cn } from "@/utils/cn";
@@ -32,7 +32,7 @@ import { cn } from "@/utils/cn";
  * were reading.
  *
  * The list is the catalog filtered to products with an entry in `entries` (keyed by slug; read
- * from DynamoDB, or from `coaReports.ts` in Supabase mode), so a product without one simply does not
+ * from DynamoDB), so a product without one simply does not
  * appear rather than offering a dead button. A hosted image scan shows in the dialog; a
  * hosted PDF opens in a new tab from the dialog; a link-only product shows the lab
  * reports and sends the customer to the lab.
@@ -43,7 +43,7 @@ import { cn } from "@/utils/cn";
 export interface CoaLibraryProps {
   /** The active catalog. Products without a certificate are filtered out here. */
   products: readonly Product[];
-  /** The published COAs, keyed by product slug: from DynamoDB or `coaReports.ts` (D42). */
+  /** The published COAs, keyed by product slug: from DynamoDB (D42). */
   entries: Readonly<Record<string, CoaEntry>>;
 }
 

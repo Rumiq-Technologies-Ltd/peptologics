@@ -5,7 +5,7 @@
 > Language: TypeScript
 > UI Library: React
 > Styling: Tailwind CSS + shadcn/ui
-> Database: Supabase PostgreSQL on production today; DynamoDB cutover pending (ADR-035)
+> Database: Amazon DynamoDB (ADR-035)
 > Deployment: AWS Amplify Hosting (ADR-033)
 > AI Assistant: Claude Code
 > Version: 1.0
@@ -65,8 +65,8 @@ Company representatives will:
 
 Content rules:
 
-- Certificates of analysis (COAs): the source of truth follows `INQUIRY_DATA_STORE` (D42). In DynamoDB mode (staging, dev, and production after Stage 4) it is the lab-report items the Owner edits at `/admin/lab-reports`. In Supabase mode (production until the cutover) it is `src/features/coa/constants/coaReports.ts`, which is also the seed for DynamoDB and is removed in the work item after the fallback window. `products.coa_url` is unused. See `docs/coa-verification.md`.
-- Naming rule (D23, D25): the generic compound names behind PL3 and PL2, and their short forms, must not appear in the site, code, docs or file names. The only exceptions are the redirect lines in `next.config.ts`, two migrations and `public/assets/`.
+- Certificates of analysis (COAs): the source of truth is the lab-report items in DynamoDB, which the Owner edits at `/admin/lab-reports`. No report data is kept in code (`src/features/coa/constants/coaEntry.ts` holds only types and display rules). `products.coa_url` is unused. See `docs/coa-verification.md`.
+- Naming rule (D23, D25): the generic compound names behind PL3 and PL2, and their short forms, must not appear in the site, code, docs or file names. The only exceptions are the redirect lines in `next.config.ts` and `public/assets/`.
 
 The website should maximize trust, simplicity, speed, and conversion.
 
@@ -466,17 +466,13 @@ Claude must not replace technologies without approval.
 
 ## Database
 
-Production runs on Supabase PostgreSQL (the `INQUIRY_DATA_STORE` default).
-
-Staging runs on DynamoDB (`peptologics-staging`, `INQUIRY_DATA_STORE=dynamodb`). Local machines use the `peptologics-dev` table (ADR-035).
-
-Planned (ADR-035, Stage 4): production moves to the `peptologics-prod` table. The cutover date is set by the control chat. The Supabase code stays for a fallback window and is then removed, and this section is rewritten for DynamoDB.
+Production, staging and local machines all run on Amazon DynamoDB (ADR-035), one table per environment: `peptologics-prod`, `peptologics-staging` and `peptologics-dev`. `DYNAMODB_TABLE_NAME` is required. Supabase was removed on 2026-12-02 (Stage 4).
 
 ---
 
 ## Backend Services
 
-- Supabase (production until the Stage 4 cutover; staging already runs on DynamoDB, ADR-035)
+- Amazon DynamoDB (ADR-035), reached through the Amplify app's IAM role
 - Next.js Route Handlers
 
 ---
@@ -1911,7 +1907,7 @@ Server Components
 
 ↓
 
-Supabase
+DynamoDB
 
 ↓
 
@@ -2782,7 +2778,7 @@ Examples:
 
 ```
 
-supabase/
+dynamodb/
 
 ses/
 
@@ -3342,654 +3338,120 @@ Avoid introducing architectural debt.
 
 Every new feature should make the project cleaner—not more complex.
 
-# Database & Supabase Standards
+# Database Standards (DynamoDB)
 
-This project uses **Supabase PostgreSQL** as its primary database.
+This project uses **Amazon DynamoDB**, one single table per environment, as its only data store
+(ADR-035). The full design (keys, indexes, entities, access patterns, invariants) is in
+`docs/database.md`; read it before changing a repository or an item shape.
 
 The database is the source of truth for all persistent business data.
-
-Claude should design database interactions to be:
-
-- Secure
-- Normalized
-- Scalable
-- Performant
-- Easy to maintain
 
 ---
 
 # Database Principles
 
-The database should store business data.
-
-The frontend should display business data.
-
-Business logic should exist inside the application layer—not inside React components.
-
-Never tightly couple UI components to database queries.
+- The database stores business data; the frontend displays it; business logic lives in the service layer.
+- Never tightly couple UI components to database queries.
+- Data exists in one place only. Avoid keeping two copies of the same business information.
+- Flow: Database → Repository → Service → UI. Never Database → UI.
 
 ---
 
-# Single Source of Truth
+# Tables and Environments
 
-Data should exist in one location only.
-
-Avoid duplicated data.
-
-Avoid keeping multiple copies of the same business information.
-
-Whenever possible:
-
-Database
-
-↓
-
-Service Layer
-
-↓
-
-UI
-
-Never:
-
-Database
-
-↓
-
-UI
+- Three tables with identical layout: `peptologics-dev` (developer machines only, products only, never
+  customer data), `peptologics-staging` and `peptologics-prod`.
+- `DYNAMODB_TABLE_NAME` selects the table and is required; the build and the server refuse to start
+  without it.
+- Never point a local machine at `peptologics-prod`.
+- Credentials are never set in env files: locally `AWS_PROFILE`, on Amplify the app's IAM role, which is
+  limited to the one table and its indexes.
 
 ---
 
-# Database Design Principles
-
-Design tables using normalization.
-
-Avoid storing duplicated information.
-
-Prefer relationships over duplicated columns.
-
-Use foreign keys whenever possible.
-
----
-
-# Primary Keys
-
-Every table should have:
-
-id
-
-Use UUIDs as primary keys unless another format is explicitly required.
-
----
-
-# Audit Columns
-
-Every table should contain:
-
-created_at
-
-updated_at
-
-When appropriate:
-
-created_by
-
-updated_by
-
-deleted_at (soft delete)
-
----
-
-# Timestamp Standards
-
-Always use UTC timestamps.
-
-Never rely on client-side timestamps.
-
-The database should generate timestamps automatically.
-
----
-
-# Soft Deletes
-
-Avoid permanently deleting important business data.
-
-Prefer:
-
-deleted_at
-
-instead of removing rows.
-
-This allows future recovery and auditing.
-
----
-
-# Naming Conventions
-
-Tables
-
-Use:
-
-snake_case
-
-Examples:
-
-products
-
-orders
-
-order_items
-
-customers
-
-notifications
-
----
-
-Columns
-
-Use:
-
-snake_case
-
-Example:
-
-customer_name
-
-created_at
-
-updated_at
-
-product_id
-
-Never use camelCase in database tables.
-
----
-
-# Products
-
-Products should be stored in the database.
-
-Do not hardcode products inside the application.
-
-A typical Products table may include:
-
-- id
-- name
-- slug
-- description
-- category
-- strength
-- price
-- featured
-- image_url
-- coa_url
-- status
-- created_at
-- updated_at
-
----
-
-# Orders
-
-The Orders table stores inquiry information.
-
-Suggested columns:
-
-- id
-- customer_name
-- email
-- phone
-- address
-- apartment
-- city
-- state
-- zip_code
-- notes
-- subtotal
-- status
-- created_at
-- updated_at
-
----
-
-# Order Items
-
-Products requested by the customer should be stored separately.
-
-Suggested columns:
-
-- id
-- order_id
-- product_id
-- product_name
-- strength
-- quantity
-- unit_price
-- subtotal
-
-Never store order items as a large JSON blob unless there is a specific business requirement.
-
----
-
-# Status Columns
-
-Use controlled values.
-
-Example:
-
-new
-
-contacted
-
-confirmed
-
-cancelled
-
-completed
-
-Avoid free-text status values.
-
----
-
-# Lookup Tables
-
-If categories become large:
-
-Create separate lookup tables.
-
-Example:
-
-categories
-
-brands
-
-tags
-
-Avoid repeating strings throughout the database.
-
----
-
-# Relationships
-
-Always define proper relationships.
-
-Example:
-
-orders
-
-↓
-
-order_items
-
-↓
-
-products
-
-Use foreign keys.
-
-Avoid orphaned records.
-
----
-
-# Indexing
-
-Add indexes to columns frequently used for:
-
-Searching
-
-Filtering
-
-Sorting
-
-Joining
-
-Examples:
-
-email
-
-slug
-
-status
-
-created_at
-
-category
-
-Avoid unnecessary indexes.
-
----
-
-# Constraints
-
-Use database constraints whenever possible.
-
-Examples:
-
-NOT NULL
-
-UNIQUE
-
-CHECK
-
-FOREIGN KEY
-
-Never rely solely on frontend validation.
-
----
-
-# Validation
-
-Validation should happen in multiple layers.
-
-Client
-
-↓
-
-Server
-
-↓
-
-Database
-
-Every layer should protect the next.
-
----
-
-# Transactions
-
-If multiple writes must succeed together:
-
-Use database transactions.
-
-Example:
-
-Create Order
-
-↓
-
-Create Order Items
-
-↓
-
-Create Notifications
-
-If one fails:
-
-Rollback everything.
-
----
-
-# Query Design
-
-Prefer smaller focused queries.
-
-Avoid SELECT *
-
-Only fetch required columns.
-
----
-
-# Pagination
-
-Large tables should always support pagination.
-
-Avoid loading hundreds of records at once.
-
----
-
-# Searching
-
-Searching should occur inside the database whenever practical.
-
-Avoid downloading large datasets and filtering in React.
-
----
-
-# Sorting
-
-Sorting should be performed by SQL whenever possible.
-
-Avoid sorting thousands of records in the browser.
-
----
-
-# Filtering
-
-Filtering should happen in database queries.
-
-Avoid unnecessary client-side filtering.
-
----
-
-# Database Functions
-
-Avoid putting business logic into PostgreSQL functions unless there is a strong performance or security reason.
-
-Business logic belongs inside the application service layer.
-
----
-
-# Migrations
-
-All schema changes must use migrations.
-
-Never manually edit production databases.
-
-Every migration should be:
-
-- reversible where practical
-- documented
-- reviewed
-
----
-
-# Seed Data
-
-Development seed data should live separately from production data.
-
-Example:
-
-supabase/
-
-├── migrations/
-
-├── seed.sql
-
-Avoid mixing test data with production data.
-
----
-
-# Row Level Security (RLS)
-
-If authentication is added in the future:
-
-Enable Row Level Security.
-
-Create explicit policies.
-
-Never rely on frontend restrictions for security.
-
----
-
-# Secrets
-
-Never store:
-
-API Keys
-
-Tokens
-
-Passwords
-
-Secrets
-
-inside database tables.
-
----
-
-# Images
-
-Store image URLs.
-
-Do not store image binaries inside PostgreSQL.
-
-Use Supabase Storage or another object storage service.
-
----
-
-# File Storage
-
-Use Supabase Storage for:
-
-Images
-
-Certificates
-
-Documents
-
-Future uploads
-
-Avoid storing files inside database rows.
+# Item and Key Design
+
+- Item builders and key formats live in `src/lib/dynamodb/entities.ts`, so repositories and one-off
+  scripts cannot disagree about a key.
+- Attribute names are snake_case.
+- Money is integer cents, in attributes suffixed `_cents`. Display figures such as `cost_per_mg` never
+  enter money arithmetic.
+- Timestamps are UTC ISO strings, generated by the server, never by the client.
+- Status values are controlled (for example `active`, `archived`; order statuses in the order types), never
+  free text.
+- Products are retired with `status='archived'` and orders are hidden with `deleted_at`; nothing in the
+  application deletes business data.
+- Order lines keep a snapshot of the product (name, slug, strength) and its id. Do not store order lines as
+  a blob on the order.
+- Prefer one `TransactWriteItems` when several items must succeed together (an order with its lines and
+  notification items; an admin product change with its slug guards and audit item).
+- Index only what an access pattern needs. The app never scans; it reads by key or Query.
+- Rate-limit items expire with TTL on `expires_at`.
 
 ---
 
 # Repository Pattern
 
-Database queries should be centralized.
+Database access is centralized in repositories:
 
-Recommended flow:
+UI → Service → Repository → DynamoDB
 
-UI
-
-↓
-
-Service
-
-↓
-
-Repository
-
-↓
-
-Supabase
-
-↓
-
-Database
-
-This keeps database logic isolated.
+- Repositories fetch, insert and update. They make no business decisions.
+- Pagination, filtering and sorting are done by the query where the pattern allows it, not by downloading
+  large sets into the browser.
+- Database errors are logged and returned as friendly messages. Never expose internal table names, keys or
+  AWS error text to a user.
 
 ---
 
-# Error Handling
+# Validation
 
-Database errors should:
-
-- be logged
-- return friendly user messages
-- never expose SQL errors
-- never expose internal table names
+Validation happens at every layer: client, server (Zod), and the item builders and conditional writes
+that protect the table. Never rely on frontend validation alone.
 
 ---
 
-# Performance
+# Secrets and Files
 
-Avoid:
-
-N+1 queries
-
-Repeated queries
-
-Duplicate requests
-
-Unused joins
-
-Prefer efficient SQL.
+- Never store API keys, tokens or passwords in items.
+- Do not store image or document binaries in the table. Store the URL or path: product images and uploaded
+  certificates live in the S3 media bucket behind CloudFront (ADR-039, D42); older images are files in
+  `public/`.
 
 ---
 
-# Data Integrity
+# Changes to Data Layout
 
-Claude should prioritize:
-
-Consistency
-
-Correctness
-
-Normalization
-
-Referential Integrity
-
-Scalability
-
-Never sacrifice data integrity for convenience.
-
----
-
-# Database Documentation
-
-Every new table should include documentation for:
-
-Purpose
-
-Relationships
-
-Constraints
-
-Indexes
-
-Business rules
-
----
-
-# Future Compatibility
-
-The schema should support future additions without major redesign.
-
-Potential future modules include:
-
-- Authentication
-- User Accounts
-- Admin Dashboard
-- Inventory
-- Order Tracking
-- CRM
-- Product Reviews
-- Coupons
-- Blog
-- Affiliate System
-- Multi-language Support
-
-Design today's schema so tomorrow's features fit naturally.
+- There is no schema to migrate. A change to the key layout or to existing items is a reviewed, one-off
+  script run with a backup first (point-in-time recovery is on for every table); do not edit production
+  items by hand except in an emergency.
+- Keep seed data for development separate from production data.
+- Every new entity or access pattern is documented in `docs/database.md`: purpose, keys, indexes and
+  business rules.
 
 ---
 
 # Database Quality Checklist
 
-Before creating or modifying a table, verify:
+Before creating or modifying an item shape or repository, verify:
 
-✓ Proper primary key
+✓ Key and index choice serves a known access pattern
 
-✓ Proper foreign keys
+✓ Item builder in `entities.ts` validates input
 
-✓ Proper indexes
+✓ UTC timestamps, generated on the server
 
-✓ Proper constraints
-
-✓ UTC timestamps
-
-✓ Audit columns
-
-✓ Normalized design
+✓ Controlled status values
 
 ✓ No duplicated data
 
-✓ Scalable relationships
+✓ Transaction used where items must succeed together
 
-✓ Migration created
+✓ Repository holds no business logic
 
-✓ Documentation updated
+✓ Friendly errors, nothing internal exposed
+
+✓ `docs/database.md` updated
 
 ✓ Business rules preserved
 
@@ -4024,10 +3486,7 @@ Service Layer
 Repository Layer
     │
     ▼
-Supabase
-    │
-    ▼
-PostgreSQL
+DynamoDB
 ```
 
 The UI should never communicate directly with the database.
@@ -4281,7 +3740,7 @@ Every API route should:
 Never expose:
 
 - Stack traces
-- SQL queries
+- Database queries
 - Internal paths
 - Secrets
 
@@ -5078,7 +4537,7 @@ Assume that every request may contain:
 - Invalid data
 - Malicious input
 - Automated spam
-- SQL injection attempts
+- Query injection attempts
 - XSS payloads
 - Invalid files
 - Unexpected values
@@ -5157,21 +4616,21 @@ Use a trusted sanitization library.
 
 ---
 
-# SQL Injection
+# Query Injection
 
 Always use parameterized queries.
 
-Never build SQL using string concatenation.
+Never build database expressions using string concatenation.
 
 Bad:
 
 ```ts
-`SELECT * FROM orders WHERE email='${email}'`
+`email = '${email}'`
 ```
 
 Good:
 
-Use the Supabase client or parameterized queries.
+Use the DynamoDB SDK with expression attribute values; never build expressions by string concatenation.
 
 ---
 
@@ -5357,8 +4816,8 @@ Developers should receive detailed logs.
 Bad:
 
 ```
-Supabase Error:
-relation "orders" does not exist
+DynamoDB Error:
+ResourceNotFoundException: Requested resource not found
 ```
 
 Good:
@@ -6477,16 +5936,12 @@ Example:
 ```
 NEXT_PUBLIC_SITE_URL=
 
-NEXT_PUBLIC_SUPABASE_URL=
-
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-
-SUPABASE_SERVICE_ROLE_KEY=
+DYNAMODB_TABLE_NAME=
 
 INQUIRY_SES_CONFIGURATION_SET=
 ```
 
-Amplify rules: environment variables are set per branch in Amplify and written into `.env.production` at build time. Amplify does **not** allow variable names starting with `AWS_`. The build spec passes only variables prefixed `SUPABASE_`, `INQUIRY_`, `CUSTOMER_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV` to the server runtime (the Amplify app settings still list `RESEND_`; the control chat removes it at the cutover), so a new variable with another prefix silently never reaches the live site. See `docs/deployment.md`.
+Amplify rules: environment variables are set per branch in Amplify and written into `.env.production` at build time. Amplify does **not** allow variable names starting with `AWS_`. The build spec passes only variables prefixed `INQUIRY_`, `CUSTOMER_`, `DYNAMODB_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV` to the server runtime, so a new variable with another prefix silently never reaches the live site. See `docs/deployment.md`.
 
 Do not commit `.env.local`.
 
@@ -6525,17 +5980,17 @@ Avoid unnecessary dependency upgrades immediately before releases.
 
 ---
 
-# Database Migrations
+# Database Changes
 
-Database schema changes must be version-controlled.
+Changes to the data layout must be version-controlled as scripts or documented in `docs/database.md`.
 
-Every migration should:
+Every data-changing script should:
 
 - Have a clear purpose
 - Be reviewed
 - Be reversible where practical
 
-Do not manually modify production schema.
+Do not manually modify production items.
 
 ---
 
@@ -6619,7 +6074,7 @@ Before creating a production release:
 
 ✓ Environment variables configured
 
-✓ Database migrations reviewed
+✓ Data changes reviewed
 
 ✓ Owner approved the push
 
@@ -6637,11 +6092,11 @@ Claude should avoid changing deployment settings unless explicitly requested.
 
 ---
 
-# Supabase Deployment
+# DynamoDB Deployment
 
-Schema changes should always be applied through migrations.
+There is no schema to migrate. A change to the key layout or to existing items is a reviewed one-off script run with a backup first.
 
-Avoid manual production edits through the Supabase dashboard unless responding to an emergency.
+Avoid manual production edits in the AWS console unless responding to an emergency.
 
 ---
 
@@ -6666,7 +6121,7 @@ For significant releases, prepare concise release notes including:
 - New features
 - Bug fixes
 - Breaking changes
-- Database migrations
+- Data changes
 - Upgrade instructions (if applicable)
 
 Release notes help future maintenance and communication.
@@ -6687,7 +6142,7 @@ Before every production deployment, verify:
 
 ✓ Environment variables configured
 
-✓ Database migrations applied
+✓ Data changes applied
 
 ✓ No debug code left behind
 
@@ -7215,9 +6670,9 @@ For public pages:
 
 If database changes are included:
 
-✓ Schema updated.
+✓ Item shapes or keys updated.
 
-✓ Migration created.
+✓ Data-change script created, if needed.
 
 ✓ Relationships verified.
 
@@ -7313,7 +6768,7 @@ If deployment is required:
 
 ✓ Environment variables configured.
 
-✓ Database migrations applied.
+✓ Data changes applied.
 
 ✓ Build successful.
 

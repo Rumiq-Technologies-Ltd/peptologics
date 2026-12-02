@@ -1,6 +1,6 @@
 # Architecture — PeptoLogics
 
-Next.js 16.3.0 App Router · React 19.2 · TypeScript strict · Tailwind CSS v4 · Supabase PostgreSQL ·
+Next.js 16.3.0 App Router · React 19.2 · TypeScript strict · Tailwind CSS v4 · Amazon DynamoDB ·
 deployed on AWS Amplify Hosting (ADR-033).
 
 ---
@@ -23,9 +23,9 @@ deployed on AWS Amplify Hosting (ADR-033).
 │ repositories    Database access only. Fetch, insert, update. │
 │ (in features/*/services/*.repository.ts)                     │
 ├─────────────────────────────────────────────────────────────┤
-│ lib/supabase/   Clients. server-only.                        │
+│ lib/dynamodb/   Client and item builders. server-only.       │
 ├─────────────────────────────────────────────────────────────┤
-│ PostgreSQL                                                   │
+│ DynamoDB                                                     │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -35,14 +35,14 @@ Dependency direction is strictly downward. A component never reaches past the se
 
 Not by discipline — by tooling, so a violation is a failed build rather than a missed review comment.
 
-1. **`import "server-only"`** at the top of `lib/env.ts`, `lib/security/request.ts`, the Supabase
-   clients, every repository, and `services/container.ts`. Importing any of them from a Client
-   Component is a build error, not a leaked service-role key.
+1. **`import "server-only"`** at the top of `lib/env.ts`, `lib/security/request.ts`, the DynamoDB
+   client, every repository, and `services/container.ts`. Importing any of them from a Client
+   Component is a build error, not a leak.
 2. **ESLint `no-restricted-imports`** zones in `eslint.config.mjs`: `components/**` and
-   `features/*/components/**` cannot import `lib/supabase/*`, `*.repository`, `lib/env`, or
+   `features/*/components/**` cannot import `lib/dynamodb/*`, `*.repository`, `lib/env`, or
    `services/container`. `utils/**` and `lib/validations/**` cannot import React or Next at all.
-3. **`SUPABASE_ANON_KEY` is deliberately not prefixed `NEXT_PUBLIC_`.** The browser never talks to
-   Supabase, so there is no reason for the key to exist in a client bundle.
+3. **There is no database credential to leak.** DynamoDB is reached through the Amplify app's IAM role,
+   and the browser never talks to it; `DYNAMODB_TABLE_NAME` is only a table name.
 
 ### Error contract across layers
 
@@ -76,7 +76,7 @@ Route Handlers are uncached, `revalidate` defaults to `false`.
 | `/api/*`                                          | Dynamic                   | Uncached by default in v16                                                      |
 | `sitemap.ts`                                      | Static + ISR              | `revalidate = 3600`                                                             |
 
-A price change in Supabase propagates within an hour automatically, or immediately via
+A price change in the catalog propagates within an hour automatically, or immediately via
 `POST /api/revalidate` with the bearer secret. `revalidatePath` is unchanged under Cache Components,
 so that endpoint survives a future Phase 10 migration untouched.
 
@@ -108,7 +108,7 @@ React-free so the server and the client form can both import it; it then ships o
    → container.products.listActive()          services/container.ts
    → ProductService.listActive()              business rules, ordering
    → ProductRepository.findActive()           explicit column list, never SELECT *
-   → supabase (anon key, RLS enforced)
+   → DynamoDB
    → toProduct()                              mappers — the single row→domain boundary
    → rendered HTML, cached for 3600s
 ```
@@ -229,13 +229,12 @@ Consequences worth remembering before adding a surface:
 | `src/components/shared/` | Reused across features: empty/error states, skeletons, skip link.                                                                 |
 | `src/features/<name>/`   | Self-contained feature: components, services, types, mappers, utils.                                                              |
 | `src/services/`          | Cross-feature services and `container.ts`, the one composition root.                                                              |
-| `src/lib/`               | Integrations and cross-cutting concerns: supabase, email, ses, aws, logger, errors, http, resilience, security, validations, env. |
+| `src/lib/`               | Integrations and cross-cutting concerns: dynamodb, email, ses, aws, logger, errors, http, resilience, security, validations, env. |
 | `src/store/`             | Zustand stores.                                                                                                                   |
 | `src/hooks/`             | Reusable client hooks.                                                                                                            |
-| `src/types/`             | Cross-cutting types: `api.ts`, `result.ts`, generated `database.types.ts`.                                                        |
+| `src/types/`             | Cross-cutting types: `api.ts`, `result.ts`.                                                                                       |
 | `src/utils/`             | Pure functions. No React, no Next, no side effects.                                                                               |
 | `src/constants/`         | `site.ts`, `routes.ts`, `business.ts`, `messages.ts`. No magic strings elsewhere.                                                 |
-| `supabase/`              | `config.toml`, `migrations/`, `seed.sql`.                                                                                         |
 
 There is no `proxy.ts`. Nothing needs to run before render, and adding one would cost an invocation
 per request for no benefit.

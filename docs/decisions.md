@@ -956,7 +956,7 @@ acquisition plan.
 
 ## ADR-035 — DynamoDB replaces Supabase, with a single-table design
 
-**Status** Accepted (D3, 2026-11-23) · AWS migration, DynamoDB workstream (Chat 07). Supabase remains the live store until the control chat flips the switch; deleting the Supabase code, `supabase/` and the Supabase variables is a separate, later PR after the two-week fallback (D7).
+**Status** Done 2026-12-02 (Stage 4). Accepted (D3, 2026-11-23) · AWS migration, DynamoDB workstream (Chat 07). Live moved to DynamoDB `peptologics-prod` on 2026-12-02; the Supabase code, `supabase/`, `coaReports.ts` data, one-time scripts and packages were removed the same day (Chat 17, D45). The text below is the original decision and is kept as written, including the switch and fallback it describes.
 
 **Context.** The site moves to AWS (ADR-033). The data is small (about 20 products, tens of inquiries) and every access pattern is known: the catalog, a product by slug, create an order, update a notification, count a rate-limit hit. One AWS account, three environments (D1, D2, D12).
 

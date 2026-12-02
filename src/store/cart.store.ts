@@ -36,7 +36,7 @@ function parsePersistedCouponCode(value: unknown): string | null {
  *    store starts empty — identical to the server — and `CartHydrator` calls
  *    `rehydrate()` in an effect, after hydration has completed.
  * 2. `partialize` stores `items` only. Never a name, never a price. A price change
- *    in Supabase therefore cannot be shadowed by a stale record, and an archived
+ *    in the catalog therefore cannot be shadowed by a stale record, and an archived
  *    product has nothing to be rendered from (ADR-010, ADR-005).
  * 3. `merge` re-parses whatever came out of storage. `localStorage` is writable by
  *    anyone at the keyboard, so the persisted payload is treated exactly like a

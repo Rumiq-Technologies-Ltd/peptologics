@@ -142,7 +142,7 @@ renamed twice still lands on its current page in one hop. A retired slug can nev
 product; the product itself may take it back. The older redirects in `next.config.ts` stay there for now
 and are served first. **Do not reuse the address of a product that was renamed earlier:** a
 `next.config.ts` redirect beats the page, so a live product on that address would be unreachable. Moving
-those redirects into this store is a follow-up after Stage 4 (the production data is still on Supabase).
+those redirects into this store is a follow-up after Stage 4.
 
 **Going live.** The product page is rendered on every request, so an edit, archive, restore, new product
 or slug change shows on the next request, with no build (ADR-039). An archived or unknown product is a real
@@ -254,7 +254,7 @@ lab, code, lot, purity and file.
 **Rules the form and the server both enforce** (`utils/coaRules.ts`, `validation/coaReport.schema.ts`):
 
 - **Code format by lab.** Axiom `^AX-\d{4}-\d{4}-[A-Z0-9]{4}$` (for example `AX-2026-1759-FVQU`); Bioviridian
-  `^COA\d{4}$` (for example `COA9409`). Both were tested against every code in `coaReports.ts` and needed no
+  `^COA\d{4}$` (for example `COA9409`). Both were tested against every code in the published reports and needed no
   widening. The code is stored **exactly as typed**, apart from trimming spaces: it is never re-cased.
 - **Purity as the lab states it:** 0 to 100 with up to two decimals and `%`, optionally followed by one
   bracketed note, at most 80 characters ("99.78% (mean of the two components)").

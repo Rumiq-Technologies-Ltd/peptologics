@@ -226,7 +226,7 @@ describe("lab reports (D42)", () => {
     id: "r1",
     product_id: "p1",
     lab_id: "axiom",
-    report_code: "AX-2026-1759-FVQU",
+    report_code: "AX-2026-0001-AAAA",
     lot: "L1",
     purity: "99.51%",
     file: "/coa/a.pdf",
@@ -243,7 +243,7 @@ describe("lab reports (D42)", () => {
       GSI1PK: "COAS",
       GSI1SK: "p1#r1",
       entity: "coa_report",
-      report_code: "AX-2026-1759-FVQU",
+      report_code: "AX-2026-0001-AAAA",
       version: 1,
       updated_at: "2026-11-29T00:00:00.000Z",
     });

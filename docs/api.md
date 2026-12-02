@@ -47,15 +47,16 @@ SQL, table names and internal paths never appear in a response.
 
 ## Endpoints
 
-| Method | Path               | Purpose                                                                                                                                                   | Auth                                       |
-| ------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `GET`  | `/api/health`      | Liveness plus a database reachability check. No sensitive detail.                                                                                         | none                                       |
-| `GET`  | `/api/products`    | Active catalog.                                                                                                                                           | none                                       |
-| `POST` | `/api/inquiries`   | Create an inquiry.                                                                                                                                        | none, but same-origin + rate limited       |
-| `POST` | `/api/contact`     | Send a message from the contact form (email only, nothing saved).                                                                                         | none, but same-origin + rate limited       |
-| `POST` | `/api/revalidate`  | Purge the catalog cache after a price change.                                                                                                             | `Authorization: Bearer $REVALIDATE_SECRET` |
-| `GET`  | `/api/auth/<slug>` | Admin sign-in and sign-out (`sign-in`, `sign-in-callback`, `sign-out`, `sign-out-callback`). 404 when the admin is off (ADR-038, [admin.md](./admin.md)). | Cognito                                    |
-| `POST` | `/api/vitals`      | Record one real-user speed measurement (ADR-031).                                                                                                         | none, but same-origin                      |
+| Method | Path                   | Purpose                                                                                                                                                   | Auth                                       |
+| ------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `GET`  | `/api/health`          | Liveness plus a database reachability check. No sensitive detail.                                                                                         | none                                       |
+| `GET`  | `/api/products`        | Active catalog.                                                                                                                                           | none                                       |
+| `POST` | `/api/inquiries`       | Create an inquiry.                                                                                                                                        | none, but same-origin + rate limited       |
+| `POST` | `/api/discounts/check` | What a typed discount code is worth on this cart. Generic "not valid" for any invalid code (D48).                                                         | none, but same-origin                      |
+| `POST` | `/api/contact`         | Send a message from the contact form (email only, nothing saved).                                                                                         | none, but same-origin + rate limited       |
+| `POST` | `/api/revalidate`      | Purge the catalog cache after a price change.                                                                                                             | `Authorization: Bearer $REVALIDATE_SECRET` |
+| `GET`  | `/api/auth/<slug>`     | Admin sign-in and sign-out (`sign-in`, `sign-in-callback`, `sign-out`, `sign-out-callback`). 404 when the admin is off (ADR-038, [admin.md](./admin.md)). | Cognito                                    |
+| `POST` | `/api/vitals`          | Record one real-user speed measurement (ADR-031).                                                                                                         | none, but same-origin                      |
 
 Detail — request shape, validation rules, every error response — is documented per endpoint below.
 
@@ -253,6 +254,38 @@ their inquiry failed when it did not.
 A replayed `Idempotency-Key` notifies nobody a second time. The order already exists and was already
 dispatched, so a replay would put a duplicate lead in the inbox and a duplicate confirmation in the
 customer's.
+
+## `POST /api/discounts/check`
+
+What a discount code the visitor typed is worth on their cart (D48, ADR-044). Codes are private, so the cart asks here
+instead of holding them. A courtesy preview: `POST /api/inquiries` judges the discount again from its own catalog read.
+
+**Request** (`application/json`, same origin only): `{ "code": "lab10", "items": [{ "productId": "<uuid>", "quantity": 2 }] }`.
+Items are checked like an inquiry's (1 to 25 lines, quantity limits). There are no prices; the server prices the lines from
+the catalog and leaves out a product it no longer has.
+
+**Responses**
+
+| Status | Body                                                                                                     | When                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `200`  | `data: { valid: true, label, displayCode, discountCents }`                                               | The code is worth something on this cart. `displayCode` is the promoted spelling (`MO.BIOHACK`)    |
+| `200`  | `data: { valid: false, message: "That code is not valid." }`                                             | Unknown, expired, scheduled, turned off or used up. All the same answer, so codes cannot be probed |
+| `200`  | `data: { valid: false, message: "This code needs a minimum order of $X." }` or `"... at least N items."` | The code is real but the cart is below its minimum (the only reason that is explained)             |
+| `400`  | `VALIDATION_FAILED`                                                                                      | Body is not JSON                                                                                   |
+| `403`  | `FORBIDDEN`                                                                                              | `Origin` is not this site                                                                          |
+| `422`  | `VALIDATION_FAILED`                                                                                      | The body does not match the shape above                                                            |
+| `429`  | `RATE_LIMITED`                                                                                           | The 21st try in 15 minutes from one hashed IP (own bucket); sends `Retry-After`                    |
+| `500`  | `UNEXPECTED`                                                                                             | Anything else. Detail goes to the logs, never to the response                                      |
+
+Not checked here: a once-per-customer limit (the email is not known yet). The submit enforces it, and if a discount is no
+longer valid the inquiry still goes through without it.
+
+### Discount fields on `POST /api/inquiries`
+
+The request still carries only the typed code (`couponCode`). The success `data` adds `discount` (`{ label, amountCents }` or
+`null`) and `discountNotice` (`null`, or one of `dropped`, `code_invalid`, `code_used`, `code_outbid`, `unchecked`), which the
+form turns into a fixed sentence on the confirmation page. The server applies the best automatic discount or the typed code,
+whichever is worth more (one per inquiry; a tie goes to the code).
 
 ## `POST /api/contact`
 

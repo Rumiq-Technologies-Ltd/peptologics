@@ -1207,3 +1207,72 @@ Owner asked for a Staff screen, an activity log screen, a home summary and a cle
   pool to send through SES, a separate AWS change.
 - A role change or turn-off is effective within 30 minutes, not instantly.
 - Settings (build settings) and Google text are not part of this phase.
+
+---
+
+## ADR-044 — Discounts in DynamoDB, judged by the server, Owner only (D48)
+
+**Context.** Seven discount codes were written in `src/features/cart/utils/coupon.ts`, which ships to every
+browser: anyone could read every code, and a change needed a developer and a push. The owner asked for
+Shopify-style discounts managed in the admin (D48, Chat 20).
+
+**Decision.**
+
+- **Storage.** One `DISCOUNT#<id>` / `META` item per discount (`GSI1PK=DISCOUNTS`, sparse, so the admin and the
+  public pages read them in one Query), a `DISCOUNTCODE#<CODE>` / `GUARD` item per code (written in the same
+  transaction as the discount, so two discounts can never share a code), and a `DISCOUNT#<id>` / `USE#<hash>` item
+  per customer for once-per-customer limits. No new index. Status (Active, Scheduled, Expired, Used up, Turned off)
+  is computed from the dates, the limit and the Turn off flag when read, so nothing has to run when a date passes.
+- **Methods and types.** Code or automatic; amount off the order or off chosen products (all strengths of a product
+  by name, or one strength); percentage or fixed amount. Minimum spend or item count; total-use limit; one use per
+  customer; start and optional end. No buy X get Y, no free shipping, no customer segments. Turn off, never delete.
+- **One discount per inquiry.** The most valuable applicable one wins: every active automatic discount, plus the
+  typed code. A tie goes to the code. The visitor is told when a valid code lost to a better automatic discount.
+- **Rules in one pure module** (`src/features/discounts/utils/evaluate.ts`): the browser preview, the code check
+  and the submit run the same code. Percent off the order is `round(subtotal x percent / 100)` (the old rule, so the
+  seven codes give the same amounts); products percent rounds per line; a fixed amount off products is per vial,
+  capped at the line; an order-wide amount is split over the lines in proportion to their subtotals, rounded down,
+  with leftover cents to the largest remainders (ties to the earlier line), so the line amounts add up to the
+  order's `discount_cents` exactly. `order.invariants.ts` refuses a write where they do not.
+- **Codes are private.** They leave the bundle. The cart asks `POST /api/discounts/check` (same-origin, 20 tries per
+  15 minutes per hashed IP in its own bucket). An unknown, expired, turned-off, scheduled or used-up code all answer
+  "That code is not valid."; only a missing minimum is explained. Automatic discounts are public by nature and reach
+  the cart and the product cards as rules, never as codes.
+- **Limits inside the order's transaction.** The discount's counter update (conditions: not turned off, within its
+  dates, still the same code, `use_count < max_uses`) and, for once-per-customer, a `Put` of the use item with
+  `attribute_not_exists`, are items of the order's own `TransactWriteItems` (at most 29 + 2 of 100). Two inquiries at
+  once cannot both pass a limit of 1. If a discount step cancels the transaction, the repository retries once
+  without the discount, under the same order id and number (nothing was written, so the number is unused and there
+  is no gap), and the visitor is told plainly.
+- **Customer = normalised email**: lower-case, trimmed, any `+tag` removed from the local part, then an HMAC-SHA256
+  keyed with `RATE_LIMIT_SALT`. No plain email is stored with a discount. Rotating `RATE_LIMIT_SALT` resets every
+  once-per-customer limit. A second address is a second customer: a soft limit, because staff price every inquiry
+  by hand.
+- **Order snapshot.** `discount_id`, `discount_label`, `discount_method`, `discount_kind`, `discount_value_type`,
+  `discount_value` on the order and `discount_cents` on each line. `coupon_code` and `discount_cents` keep their
+  meaning, so older orders read as before. Both emails and the admin order page show the discount.
+- **Top strip.** A discount may carry an announcement. While it is active it replaces the shipping line; when it
+  ends, is turned off or used up the next render (`revalidate = 60`) shows the shipping line again, with no staff
+  action. Several: the most recently started wins, then the lower id. The compliance notices are never replaced.
+  CloudFront can hold a page up to a minute more (D39).
+- **Badges.** "10% off" on a product card or row only for an automatic discount of the products kind that covers the
+  product. No crossed-out prices, no price change, no change to Google product data.
+- **Admin.** Owner only (`requireAdmin({ role: "owner", mutating: true })`), hidden from Editors. Every change is
+  one transaction with its audit item (`discount_created`, `discount_updated`, `discount_turned_off`,
+  `discount_turned_on`); changing a code frees the old guard and claims the new one in that transaction. The
+  usage counters are never written by an edit.
+- **The seven codes** are copied by `scripts/seed-discounts.ts` (repeatable, `--dry-run` by default) with fixed ids,
+  the same percent, whole order, no end date, no limit and the same display spelling. The table in `coupon.ts` is
+  gone.
+
+**Consequences.**
+
+- The seed must run on a table **before** the code that no longer has the table goes live there, or the seven codes
+  stop working until it does.
+- A product's discounts match by product name, so renaming a product in the admin stops a "chosen product" rule
+  from matching it until the discount is edited.
+- Per-discount orders cannot be listed without an index nobody needs yet; the report shows counts, the total given
+  and the last use, and each order shows its discount.
+- A once-per-customer limit is soft (a second email address, a changed salt).
+- A scheduled start or end shows within about a minute with no save, because every public page already refreshes
+  at that pace; it is not instant.

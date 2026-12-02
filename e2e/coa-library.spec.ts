@@ -5,7 +5,7 @@ import { preAcceptGate } from "./helpers";
 /**
  * The published Certificate of Analysis library on the lab-testing page.
  *
- * The list is the catalog filtered by `COA_ENTRIES`, so the first group of assertions
+ * The list is the catalog filtered by the lab reports in DynamoDB, so the first group of assertions
  * is about behaviour rather than a fixed set.
  */
 

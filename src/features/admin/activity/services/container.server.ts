@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
+import { discountTitle } from "@/features/admin/discounts/utils/discountDisplay";
 import { getProductAdmin } from "@/features/admin/products/services/container.server";
 
 import { createDynamoActivityRepository } from "./activity.repository.dynamodb";
@@ -14,6 +16,10 @@ export function getActivityService(): ActivityService {
     productNames: async () => {
       const products = await getProductAdmin().products.list();
       return new Map(products.map((product) => [product.id, product.name]));
+    },
+    discountNames: async () => {
+      const discounts = await getDiscountAdmin().list();
+      return new Map(discounts.map((discount) => [discount.id, discountTitle(discount)]));
     },
   });
   return service;

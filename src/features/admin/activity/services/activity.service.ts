@@ -31,6 +31,8 @@ export interface ActivityDeps {
   repository: ActivityRepository;
   /** Product id → name, for readable lines. Failure leaves the id in place. */
   productNames?: () => Promise<ReadonlyMap<string, string>>;
+  /** Discount id → its code (or its name when automatic). Read only when a page shows a discount. */
+  discountNames?: () => Promise<ReadonlyMap<string, string>>;
 }
 
 export interface ActivityService {
@@ -67,10 +69,15 @@ function roleChange(changes: unknown): string | null {
   return `${label(from)} → ${label(to)}`;
 }
 
-export function toEntry(item: Item, productNames: ReadonlyMap<string, string>): ActivityEntry {
+export function toEntry(
+  item: Item,
+  productNames: ReadonlyMap<string, string>,
+  discountNames: ReadonlyMap<string, string> = new Map(),
+): ActivityEntry {
   const action = text(item.action) ?? "unknown";
   const target = text(item.target);
   const isProduct = action.startsWith("product_");
+  const isDiscount = action.startsWith("discount_");
 
   return {
     id: text(item.id) ?? `${item.PK}|${item.SK}`,
@@ -80,18 +87,41 @@ export function toEntry(item: Item, productNames: ReadonlyMap<string, string>): 
     action,
     areaLabel: areaOfAction(action)?.label ?? "Other",
     actionLabel: actionLabel(action),
-    subject: isProduct && target ? (productNames.get(target) ?? target) : target,
+    // The id stays in `href` only; people read the code, or the name of an automatic discount.
+    subject:
+      isProduct && target
+        ? (productNames.get(target) ?? target)
+        : isDiscount && target
+          ? (discountNames.get(target) ?? target)
+          : target,
     detail: action.startsWith("staff_") ? roleChange(item.changes) : null,
     href: activityHref(action, target),
   };
 }
 
-export function createActivityService({ repository, productNames }: ActivityDeps): ActivityService {
+export function createActivityService({
+  repository,
+  productNames,
+  discountNames,
+}: ActivityDeps): ActivityService {
   async function names(): Promise<ReadonlyMap<string, string>> {
     try {
       return (await productNames?.()) ?? new Map();
     } catch (error) {
       logger.warn("admin_activity_product_names_failed", { error });
+      return new Map();
+    }
+  }
+
+  /** Reads the discount names only when one of these entries is about a discount. */
+  async function discountMap(items: readonly Item[]): Promise<ReadonlyMap<string, string>> {
+    if (!discountNames || !items.some((item) => text(item.action)?.startsWith("discount_"))) {
+      return new Map();
+    }
+    try {
+      return await discountNames();
+    } catch (error) {
+      logger.warn("admin_activity_discount_names_failed", { error });
       return new Map();
     }
   }
@@ -142,9 +172,9 @@ export function createActivityService({ repository, productNames }: ActivityDeps
           nextKey = { PK: last.PK, SK: last.SK };
         }
 
-        const productMap = await names();
+        const [productMap, discountMap_] = await Promise.all([names(), discountMap(shown)]);
         return ok({
-          entries: shown.map((item) => toEntry(item, productMap)),
+          entries: shown.map((item) => toEntry(item, productMap, discountMap_)),
           nextCursor: nextKey ? encodeCursor(nextKey) : null,
         });
       } catch (error) {
@@ -162,8 +192,9 @@ export function createActivityService({ repository, productNames }: ActivityDeps
         const result = await repository.queryMonth({ month, limit: count - items.length });
         items.push(...result.items);
       }
-      const productMap = await names();
-      return items.slice(0, count).map((item) => toEntry(item, productMap));
+      const latest = items.slice(0, count);
+      const [productMap, discountMap_] = await Promise.all([names(), discountMap(latest)]);
+      return latest.map((item) => toEntry(item, productMap, discountMap_));
     },
   };
 }

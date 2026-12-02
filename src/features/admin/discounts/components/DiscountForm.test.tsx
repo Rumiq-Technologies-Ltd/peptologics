@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -233,7 +233,7 @@ describe("DiscountForm (edit)", () => {
     expect(await screen.findByRole("button", { name: "Reload" })).toBeInTheDocument();
   });
 
-  it("turns the discount off from the form", async () => {
+  it("asks before turning the discount off, then turns it off", async () => {
     const user = userEvent.setup();
     actions.setDiscountTurnedOffAction.mockResolvedValue({
       success: true,
@@ -246,7 +246,47 @@ describe("DiscountForm (edit)", () => {
 
     await user.click(screen.getByRole("button", { name: "Turn off" }));
 
+    expect(actions.setDiscountTurnedOffAction).not.toHaveBeenCalled();
+    expect(await screen.findByText("Turn off LAB15?")).toBeInTheDocument();
+    expect(screen.getByText(/Customers can no longer use it/)).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off" }));
+
     expect(actions.setDiscountTurnedOffAction).toHaveBeenCalledWith(EXISTING.id, 3, true);
     expect(await screen.findByRole("button", { name: "Turn back on" })).toBeInTheDocument();
+  });
+
+  it("leaves the discount on when the confirm is cancelled", async () => {
+    const user = userEvent.setup();
+    render(
+      <DiscountForm discount={EXISTING} catalog={CATALOG} nowIso="2026-12-10T12:00:00.000Z" />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+
+    expect(actions.setDiscountTurnedOffAction).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("turns back on in one click, with no confirm", async () => {
+    const user = userEvent.setup();
+    actions.setDiscountTurnedOffAction.mockResolvedValue({
+      success: true,
+      message: "Turned back on.",
+      discount: { ...EXISTING, version: 5 },
+    });
+    render(
+      <DiscountForm
+        discount={{ ...EXISTING, turnedOff: true, status: "turned_off" }}
+        catalog={CATALOG}
+        nowIso="2026-12-10T12:00:00.000Z"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Turn back on" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(actions.setDiscountTurnedOffAction).toHaveBeenCalledWith(EXISTING.id, 3, false);
   });
 });

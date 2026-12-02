@@ -46,6 +46,7 @@ beforeEach(() => {
       { status: "archived" },
     ]),
     activity: { latest },
+    countActiveDiscounts: vi.fn(async () => 3),
   };
 });
 
@@ -59,7 +60,12 @@ describe("loadHomeSummary", () => {
   it("gives an Owner every figure and the last 5 changes", async () => {
     const summary = await loadHomeSummary(deps, "owner", NOW);
 
-    expect(summary).toMatchObject({ inquiriesLast7Days: 2, inquiriesNew: 4, activeProducts: 2 });
+    expect(summary).toMatchObject({
+      inquiriesLast7Days: 2,
+      inquiriesNew: 4,
+      activeProducts: 2,
+      activeDiscounts: 3,
+    });
     expect(summary.recentChanges).toHaveLength(1);
     expect(latest).toHaveBeenCalledWith(NOW, 5);
   });
@@ -70,11 +76,15 @@ describe("loadHomeSummary", () => {
     expect(summary.inquiriesNew).toBe(4);
     expect(summary.recentChanges).toBeNull();
     expect(latest).not.toHaveBeenCalled();
+    // Discounts are Owner only: an Editor's summary never reads them.
+    expect(summary.activeDiscounts).toBeNull();
+    expect(deps.countActiveDiscounts).not.toHaveBeenCalled();
   });
 
   it("shows null for a figure whose read failed and keeps the others", async () => {
     vi.mocked(deps.countNewInquiries).mockRejectedValue(new Error("down"));
     vi.mocked(deps.listProductStatuses).mockRejectedValue(new Error("down"));
+    vi.mocked(deps.countActiveDiscounts).mockRejectedValue(new Error("down"));
     latest.mockRejectedValue(new Error("down"));
 
     const summary = await loadHomeSummary(deps, "owner", NOW);
@@ -83,6 +93,7 @@ describe("loadHomeSummary", () => {
       inquiriesLast7Days: 2,
       inquiriesNew: null,
       activeProducts: null,
+      activeDiscounts: null,
       recentChanges: null,
     });
   });
@@ -91,12 +102,14 @@ describe("loadHomeSummary", () => {
     vi.mocked(deps.listRecentOrders).mockRejectedValue(new Error("down"));
     vi.mocked(deps.countNewInquiries).mockRejectedValue(new Error("down"));
     vi.mocked(deps.listProductStatuses).mockRejectedValue(new Error("down"));
+    vi.mocked(deps.countActiveDiscounts).mockRejectedValue(new Error("down"));
     latest.mockRejectedValue(new Error("down"));
 
     await expect(loadHomeSummary(deps, "owner", NOW)).resolves.toEqual({
       inquiriesLast7Days: null,
       inquiriesNew: null,
       activeProducts: null,
+      activeDiscounts: null,
       recentChanges: null,
     });
   });

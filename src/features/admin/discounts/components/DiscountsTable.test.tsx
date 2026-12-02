@@ -111,7 +111,7 @@ describe("DiscountsTable", () => {
     expect(screen.getByText("No discount matches those filters.")).toBeInTheDocument();
   });
 
-  it("turns a discount off with its version, shows the result and refreshes the list", async () => {
+  it("asks before turning a discount off, by its code, and then turns it off with its version", async () => {
     const user = userEvent.setup();
     setTurnedOff.mockResolvedValue({ success: true, message: "Turned off." });
     render(<DiscountsTable discounts={LIST} />);
@@ -122,19 +122,42 @@ describe("DiscountsTable", () => {
       }),
     );
 
+    expect(setTurnedOff).not.toHaveBeenCalled();
+    expect(await screen.findByText("Turn off LAB10?")).toBeInTheDocument();
+    expect(screen.getByText(/Customers can no longer use it/)).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off" }));
+
     expect(setTurnedOff).toHaveBeenCalledWith("a", 2, true);
     expect(await screen.findByText("Turned off.")).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("offers Turn back on for a turned-off discount", async () => {
+  it("names an automatic discount by its label in the confirm", async () => {
     const user = userEvent.setup();
-    setTurnedOff.mockResolvedValue({ success: true, message: "Turned back on." });
     render(<DiscountsTable discounts={LIST} />);
 
-    await user.click(screen.getByRole("button", { name: "Turn back on" }));
+    await user.click(
+      within(screen.getAllByRole("row")[2] as HTMLElement).getByRole("button", {
+        name: "Turn off",
+      }),
+    );
 
-    expect(setTurnedOff).toHaveBeenCalledWith("c", 2, false);
+    expect(await screen.findByText("Turn off Launch sale?")).toBeInTheDocument();
+  });
+
+  it("does nothing when the confirm is cancelled", async () => {
+    const user = userEvent.setup();
+    render(<DiscountsTable discounts={LIST} />);
+
+    await user.click(
+      within(screen.getAllByRole("row")[1] as HTMLElement).getByRole("button", {
+        name: "Turn off",
+      }),
+    );
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+
+    expect(setTurnedOff).not.toHaveBeenCalled();
   });
 
   it("refreshes on a version conflict so the list shows what is saved", async () => {
@@ -151,6 +174,7 @@ describe("DiscountsTable", () => {
         name: "Turn off",
       }),
     );
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off" }));
 
     expect(await screen.findByText(/changed since you opened it/)).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();

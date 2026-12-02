@@ -445,6 +445,11 @@ save; a code another discount already has is refused. A save while someone else 
 it. Reload." Every change is in the **Activity** log (`discount_created`, `discount_updated`, `discount_turned_off`,
 `discount_turned_on`; the log holds the staff email and the discount's id and name, no customer data).
 
+**Turn off asks first** ("Turn off RESEARCH2026? Customers can no longer use it."), as on the Staff screen; **Turn back on** is one click.
+**Activity and the home page's Last changes** show a discount by its code (or its name when it is automatic), for example "Turned off
+RESEARCH2026"; the id is only the link. The turn-off entry records `turned_off` false → true. The **admin home** has a Discounts card for the
+Owner ("N active discounts", link to the list).
+
 **Saving goes live in about a minute.** A save or Turn off refreshes the public pages straight away in the origin, and CloudFront
 may hold a page for its own minute (D39). A scheduled start or end appears within about a minute with no save.
 

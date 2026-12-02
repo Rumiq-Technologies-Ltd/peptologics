@@ -36,10 +36,10 @@ const ACTION_LABELS: Record<string, string> = {
   staff_role_changed: "Changed the role of",
   staff_disabled: "Turned off",
   staff_enabled: "Turned back on",
-  discount_created: "Created the discount",
-  discount_updated: "Changed the discount",
-  discount_turned_off: "Turned off the discount",
-  discount_turned_on: "Turned back on the discount",
+  discount_created: "Created",
+  discount_updated: "Changed",
+  discount_turned_off: "Turned off",
+  discount_turned_on: "Turned back on",
 };
 
 /** A readable action: the known ones by name, any other one as its own words. */

@@ -19,6 +19,8 @@ export interface HomeSummary {
   inquiriesLast7Days: number | null;
   inquiriesNew: number | null;
   activeProducts: number | null;
+  /** Owner only. Null when it could not be read, and always null for an Editor, who never sees it. */
+  activeDiscounts: number | null;
   /** Null when it could not be read; always null for an Editor, who never sees it. */
   recentChanges: ActivityEntry[] | null;
 }
@@ -29,6 +31,8 @@ export interface HomeSummaryDeps {
   countNewInquiries: () => Promise<number>;
   listProductStatuses: () => Promise<{ status: string }[]>;
   activity: Pick<ActivityService, "latest">;
+  /** The number of discounts that are active right now (D48). Owner only. */
+  countActiveDiscounts: () => Promise<number>;
 }
 
 async function attempt<T>(name: string, read: () => Promise<T>): Promise<T | null> {
@@ -51,7 +55,7 @@ export async function loadHomeSummary(
   role: AdminRole,
   now: Date = new Date(),
 ): Promise<HomeSummary> {
-  const [recent, inquiriesNew, products, changes] = await Promise.all([
+  const [recent, inquiriesNew, products, changes, activeDiscounts] = await Promise.all([
     // Seven days never reach back further than the previous month.
     attempt("orders_recent", () => deps.listRecentOrders(2)),
     attempt("orders_new", deps.countNewInquiries),
@@ -60,12 +64,15 @@ export async function loadHomeSummary(
     role === "owner"
       ? attempt("changes", () => deps.activity.latest(now, RECENT_CHANGES))
       : Promise.resolve(null),
+    // Discounts are Owner only (D48): an Editor's summary never reads them.
+    role === "owner" ? attempt("discounts", deps.countActiveDiscounts) : Promise.resolve(null),
   ]);
 
   return {
     inquiriesLast7Days: recent ? countRecent(recent, now) : null,
     inquiriesNew,
     activeProducts: products ? products.filter((p) => p.status === "active").length : null,
+    activeDiscounts,
     recentChanges: changes,
   };
 }

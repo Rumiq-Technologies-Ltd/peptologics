@@ -20,6 +20,7 @@ import {
   filterDiscounts,
   type DiscountListFilters,
 } from "@/features/admin/discounts/utils/discountDisplay";
+import { TurnOffDiscountDialog } from "./TurnOffDiscountDialog";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 import { cn } from "@/utils/cn";
@@ -47,6 +48,14 @@ export function DiscountsTable({
 
   const visible = useMemo(() => filterDiscounts(discounts, filters), [discounts, filters]);
 
+  const [confirming, setConfirming] = useState<AdminDiscount | null>(null);
+
+  /** Turning off asks first; turning back on is one click. */
+  function request(discount: AdminDiscount): void {
+    if (discount.turnedOff) toggle(discount);
+    else setConfirming(discount);
+  }
+
   function toggle(discount: AdminDiscount): void {
     setStatus(null);
     startTransition(async () => {
@@ -56,6 +65,7 @@ export function DiscountsTable({
         !discount.turnedOff,
       );
       setStatus({ ok: result.success, text: result.message });
+      setConfirming(null);
       if (result.success || result.code === "VERSION_CONFLICT") router.refresh();
     });
   }
@@ -228,7 +238,7 @@ export function DiscountsTable({
                       size="sm"
                       variant="outline"
                       disabled={pending}
-                      onClick={() => toggle(discount)}
+                      onClick={() => request(discount)}
                     >
                       {discount.turnedOff ? "Turn back on" : "Turn off"}
                     </Button>
@@ -239,6 +249,13 @@ export function DiscountsTable({
           </table>
         </div>
       )}
+
+      <TurnOffDiscountDialog
+        discount={confirming}
+        busy={pending}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => confirming && toggle(confirming)}
+      />
     </div>
   );
 }

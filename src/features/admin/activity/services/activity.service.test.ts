@@ -172,3 +172,78 @@ describe("toEntry", () => {
     expect(href("sign_in", null)).toBeNull();
   });
 });
+
+describe("discounts in the log (D48)", () => {
+  const discountEntry = (over: Record<string, unknown> = {}) =>
+    audit(1, {
+      action: "discount_turned_off",
+      target: "11111111-1111-4111-8111-111111111111",
+      changes: { turned_off: { from: false, to: true } },
+      ...over,
+    });
+
+  it("shows the code, not the id, and keeps the id only as the link", () => {
+    const entry = toEntry(
+      discountEntry(),
+      new Map(),
+      new Map([["11111111-1111-4111-8111-111111111111", "RESEARCH2026"]]),
+    );
+
+    expect(entry).toMatchObject({
+      actionLabel: "Turned off",
+      subject: "RESEARCH2026",
+      href: "/admin/discounts/11111111-1111-4111-8111-111111111111",
+    });
+  });
+
+  it("falls back to the id when the discount is not known", () => {
+    expect(toEntry(discountEntry(), new Map()).subject).toBe(
+      "11111111-1111-4111-8111-111111111111",
+    );
+  });
+
+  it("reads the discount names for a page that shows a discount, and only then", async () => {
+    const discountNames = vi.fn(
+      async () => new Map([["11111111-1111-4111-8111-111111111111", "Launch sale"]]),
+    );
+    const withNames = (items: Item[]) => {
+      pages = [{ items, lastKey: undefined }];
+      return createActivityService({
+        repository,
+        productNames: async () => new Map(),
+        discountNames,
+      });
+    };
+
+    const shown = await withNames([discountEntry()]).list({ month: "2026-12" });
+    expect(shown.success && shown.data.entries[0]?.subject).toBe("Launch sale");
+    expect(discountNames).toHaveBeenCalledTimes(1);
+
+    await withNames([audit(2)]).list({ month: "2026-12" });
+    expect(discountNames).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the id when the discount names cannot be read, instead of failing the page", async () => {
+    pages = [{ items: [discountEntry()], lastKey: undefined }];
+    const result = await createActivityService({
+      repository,
+      discountNames: async () => {
+        throw new Error("down");
+      },
+    }).list({ month: "2026-12" });
+
+    expect(result.success && result.data.entries[0]?.subject).toBe(
+      "11111111-1111-4111-8111-111111111111",
+    );
+  });
+
+  it("names discounts in the home summary's last changes too", async () => {
+    pages = [{ items: [discountEntry()], lastKey: undefined }];
+    const entries = await createActivityService({
+      repository,
+      discountNames: async () => new Map([["11111111-1111-4111-8111-111111111111", "MO.BIOHACK"]]),
+    }).latest(new Date("2026-12-02T12:00:00.000Z"), 5);
+
+    expect(entries[0]).toMatchObject({ actionLabel: "Turned off", subject: "MO.BIOHACK" });
+  });
+});

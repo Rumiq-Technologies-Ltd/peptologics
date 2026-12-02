@@ -44,14 +44,13 @@ customer is quoted has a test that fails when it changes.
 
 ## Deliberate exclusions
 
-**Repositories are not unit-tested.** Each one is a shaped Supabase call containing no
-decisions, so a test would assert that a mocked query builder was called the way the
-mock was written. Their real behaviour — RLS, grants, the atomic RPC, the idempotency
-constraint — can only be verified against a real database, and was, during Phases 1, 2
-and 5.
+**Repository interfaces are not unit-tested.** They hold no decisions; the DynamoDB
+implementations carry their own tests against a mocked client
+(`*.repository.dynamodb.test.ts`), and their real behaviour — transactions, conditional
+writes, the idempotency guard — is verified against a real table on staging.
 
 **The E2E suite intercepts `POST /api/inquiries`** (ADR-024). Letting it through would
-write rows to the client's Supabase and send a real email on every run. What the
+write rows to the client's database and send a real email on every run. What the
 interception cannot fake is the part only a browser proves: that the form assembles the
 right request — correct items and quantities, an `Idempotency-Key` header, and no price
 field anywhere in the body.

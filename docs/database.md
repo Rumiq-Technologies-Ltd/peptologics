@@ -1,9 +1,11 @@
 # Database — PeptoLogics
 
-**DynamoDB**, one table per environment, in `us-east-1` (ADR-035). Supabase PostgreSQL is still the
-live store until the cutover; the repositories for both sit behind the same interfaces and
-`INQUIRY_DATA_STORE` (`supabase` | `dynamodb`, unset means `supabase`) chooses. The Supabase schema is
-in [database-supabase-legacy.md](./database-supabase-legacy.md).
+**DynamoDB**, one table per environment, in `us-east-1` (ADR-035): `peptologics-prod` (live),
+`peptologics-staging` and `peptologics-dev` (developer machines only). It is the only data store;
+the Supabase code was removed at Stage 4 (2026-12-02) and the owner then deletes the Supabase project. The old Postgres schema is in git
+history (`docs/database-supabase-legacy.md` and `supabase/`, before the commit that removed them).
+`DYNAMODB_TABLE_NAME` is required: the build and the server refuse to start without it.
+`INQUIRY_DATA_STORE` is optional and accepts only `dynamodb`.
 
 Design rationale: ADR-035 (single-table design) and ADR-036 (catalog filtering in the repository) in
 [decisions.md](./decisions.md). Older ADRs 001–004 and 011 describe the Postgres versions of the
@@ -43,7 +45,7 @@ script.
 | Order                | `ORDER#<id>`                     | `META`                 | `GSI1PK=ORDERS#<yyyy-mm UTC>`, `GSI1SK=<created_at ISO>`: newest-first per month, for the admin. `GSI2PK=ORDERNO#<order_number>` opens an order by its number. `version` (optimistic lock, bumped by admin writes; absent = 0). `deleted_at` = hidden as test or spam                                                                                               |
 | Order item           | `ORDER#<id>`                     | `ITEM#<product_id>`    | The sort key makes one line per product automatic                                                                                                                                                                                                                                                                                                                   |
 | Notification         | `ORDER#<id>`                     | `NOTIF#<channel>`      | `channel` is `email` or `customer_email`. `GSI3PK=NOTIF_OPEN`, `GSI3SK=<created_at>#<order_id>#<channel>` only while open                                                                                                                                                                                                                                           |
-| Order staff note     | `ORDER#<id>`                     | `NOTE#<ISO>#<id>`      | `entity=order_note`, `body`, `author_email`, `author_role`, `created_at`. Append-only, staff-only (D41). Supabase has no notes table, so copied orders start with none                                                                                                                                                                                              |
+| Order staff note     | `ORDER#<id>`                     | `NOTE#<ISO>#<id>`      | `entity=order_note`, `body`, `author_email`, `author_role`, `created_at`. Append-only, staff-only (D41). Orders copied at the migration start with none                                                                                                                                                                                                             |
 | Idempotency guard    | `IDEMP#<idempotency_key>`        | `GUARD`                | Holds `order_id` and `order_number`, so a replay is answered with one read                                                                                                                                                                                                                                                                                          |
 | Order-number counter | `COUNTER#order_number`           | `META`                 | `seq`. Advanced with `SET seq = if_not_exists(seq, 999) + 1`, so a fresh table's first order is `PL-001000`                                                                                                                                                                                                                                                         |
 | Admin audit entry    | `AUDIT#<yyyy-mm>`                | `<ISO timestamp>#<id>` | `actor_email`, `actor_role`, `action`, `target`, `request_id`. Append-only; one month is one Query (ADR-038, [admin.md](./admin.md))                                                                                                                                                                                                                                |
@@ -119,31 +121,8 @@ harmless.
 product change is one `TransactWriteItems` holding the product, its slug guards and its audit item; the
 admin adds no new table permission.
 
-## Migrating data from Supabase
+## How the data got here
 
-`scripts/migrate-supabase-to-dynamodb.ts`. It runs on plain Node (which runs TypeScript natively):
-
-```bash
-node --env-file=.env.local scripts/migrate-supabase-to-dynamodb.ts --table <name> [options]
-```
-
-| Option                | Meaning                                                                           |
-| --------------------- | --------------------------------------------------------------------------------- |
-| `--dry-run`           | The default. Reads Supabase, reports, writes nothing, needs no AWS credentials    |
-| `--apply`             | Writes. Repeatable: items are keyed on the original ids                           |
-| `--products-only`     | The catalog only. Use this for `peptologics-dev`, which never holds customer data |
-| `--since <ISO>`       | Delta pass: rows created or updated after that time                               |
-| `--counter-floor <n>` | Raise the order-number counter to at least `n`. Never lowers it                   |
-| `--allow-prod`        | Required for a table named `*prod*`. Only the control chat passes it              |
-
-It copies everything, including soft-deleted rows (D9), keeps `id`, `order_number`, `created_at` and
-`updated_at`, and prints a verification report: counts, the sum of `subtotal_cents`, a field-by-field
-check of 5 random orders, and `cost_per_mg` for every product. It prints no customer values.
-
-Zero-downtime cutover (D6), run by the control chat:
-
-1. Full copy to `peptologics-prod`, ahead of time. Verify.
-2. Set the counter well above the highest Supabase number: `--counter-floor <max + 100>`.
-3. Deploy with `INQUIRY_DATA_STORE=dynamodb`. Amplify switches traffic atomically.
-4. Delta copy: `--since <time of step 1>`.
-5. Supabase goes read-only and stays as the fallback for 2 weeks (D7).
+The one-time copy from Supabase to `peptologics-prod` ran on 2026-12-02 (cutover at 04:40 UTC, every row
+checked, none missing). The copy script was removed with the Supabase code; `git log` keeps it. There is
+no second store to fall back to: DynamoDB has point-in-time recovery and deletion protection on.

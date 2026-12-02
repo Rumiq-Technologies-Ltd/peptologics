@@ -1,9 +1,9 @@
 # Deployment — PeptoLogics
 
-**Today:** AWS Amplify Hosting (Next.js SSR, `WEB_COMPUTE`). Production runs on Supabase (PostgreSQL) and
-Amazon SES (email, since 2026-12-01); staging runs on DynamoDB.
+**Today:** AWS Amplify Hosting (Next.js SSR, `WEB_COMPUTE`). Production and staging both run on DynamoDB
+(ADR-035; production since 2026-12-02) and production sends email through Amazon SES (since 2026-12-01).
 Production and staging are branches of one Amplify app in `us-east-1` ([ADR-033](./decisions.md), since
-2026-12-01). **Planned:** DynamoDB replaces Supabase (ADR-035, Stage 4; the control chat sets the cutover date). Resend is removed from the code (ADR-037).
+2026-12-01). Supabase and Resend are removed from the code (ADR-035, ADR-037).
 
 > **The previous host is no longer used.** Earlier versions of this document described its setup.
 > Nothing here depends on it. ADR-033 records the move.
@@ -13,13 +13,13 @@ Production and staging are branches of one Amplify app in `us-east-1` ([ADR-033]
 | Area     | Production (live)                                                                                                                           | Staging                                                                                                                                               |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Hosting  | Amplify app `peptologics` (`d10n0qgtlyryh5`), **us-east-1**, branch `main`, <https://peptologics.com> (since 2026-12-01, Stage 2)           | Amplify app `d10n0qgtlyryh5`, **us-east-1**, branch `staging`, <https://staging.d10n0qgtlyryh5.amplifyapp.com> (live, `APP_ENV=staging`, not indexed) |
-| Database | Supabase (`INQUIRY_DATA_STORE` default). DynamoDB `peptologics-prod` arrives in Stage 4                                                     | DynamoDB `peptologics-staging` (`INQUIRY_DATA_STORE=dynamodb`). Dev: `peptologics-dev`, used by local machines                                        |
+| Database | DynamoDB `peptologics-prod` (since 2026-12-02)                                                                                              | DynamoDB `peptologics-staging`. Dev: `peptologics-dev`, used by local machines                                                                        |
 | Email    | **Amazon SES** (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`), since 2026-12-01 (Stage 3). Resend is removed | **Off** by default (no email variables). Turned on briefly for testing on 2026-11-27, then off again                                                  |
 
 Branches: `staging` (default) → `main` (see [Branches and promotion](#branches-and-promotion)).
 
 Related: the contact form (`/contact`, `POST /api/contact`, email only) is described in
-[api.md](./api.md). COAs are listed in `src/features/coa/constants/coaReports.ts` and explained in
+[api.md](./api.md). COAs live in DynamoDB (edited at `/admin/lab-reports`) and are explained in
 [coa-verification.md](./coa-verification.md).
 
 Domain: **peptologics.com**. DNS is hosted in **Route 53**. Mailboxes are on **Namecheap Private
@@ -66,15 +66,13 @@ downtime (about 7 minutes on 2026-12-01).
 
 ## Environments
 
-| Environment | Where it runs                   | Database today                   | Database planned (ADR-035)                    | `APP_ENV`    | `NEXT_PUBLIC_SITE_URL`     | Indexed |
-| ----------- | ------------------------------- | -------------------------------- | --------------------------------------------- | ------------ | -------------------------- | ------- |
-| Development | a developer's machine           | the one Supabase project         | `peptologics-dev` table                       | unset        | `http://localhost:3000`    | n/a     |
-| Staging     | Amplify branch `staging` (live) | `peptologics-staging` (DynamoDB) | `peptologics-staging` table, seeded from prod | `staging`    | the staging site's own URL | **no**  |
-| Production  | Amplify branch `main`           | the one Supabase project         | `peptologics-prod` table                      | `production` | `https://peptologics.com`  | yes     |
+| Environment | Where it runs                   | Database                    | `APP_ENV`    | `NEXT_PUBLIC_SITE_URL`     | Indexed |
+| ----------- | ------------------------------- | --------------------------- | ------------ | -------------------------- | ------- |
+| Development | a developer's machine           | `peptologics-dev` table     | unset        | `http://localhost:3000`    | n/a     |
+| Staging     | Amplify branch `staging` (live) | `peptologics-staging` table | `staging`    | the staging site's own URL | **no**  |
+| Production  | Amplify branch `main`           | `peptologics-prod` table    | `production` | `https://peptologics.com`  | yes     |
 
-> **One Supabase project serves every environment today.** A developer's laptop writes orders to the
-> database production reads. The DynamoDB move (planned, ADR-035) separates them into three tables,
-> and the dev table is used only from developers' own machines.
+Each environment has its own table, and the dev table is used only from developers' own machines.
 
 `APP_ENV` is the environment flag (ADR-032). Only `production` opens `robots.txt` and enables the
 launch-critical build checks below. `NODE_ENV` cannot be used for this, because a staging build also
@@ -160,9 +158,8 @@ Today these live in **Amplify environment variables**. The Amplify build spec wr
 | Variable                                                      | Value                                                                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `APP_ENV`                                                     | `production` on `main`, `staging` on `staging`, unset locally                                                            |
-| `SUPABASE_URL`                                                | `https://<project-ref>.supabase.co` (retired by ADR-035 once merged)                                                     |
-| `SUPABASE_ANON_KEY`                                           | Supabase → Settings → API → `anon` key                                                                                   |
-| `SUPABASE_SERVICE_ROLE_KEY`                                   | Supabase → Settings → API → `service_role`. Secret                                                                       |
+| `DYNAMODB_TABLE_NAME`                                         | `peptologics-prod` on `main`, `peptologics-staging` on `staging`, `peptologics-dev` locally. Required                    |
+| `INQUIRY_DATA_STORE`                                          | Optional; only `dynamodb` is accepted and it is the default. A leftover `dynamodb` value is harmless (ADR-035)           |
 | `NEXT_PUBLIC_SITE_URL`                                        | `https://peptologics.com` on production only, no trailing slash                                                          |
 | `INQUIRY_EMAIL_PROVIDER`                                      | Only `ses` is accepted; unset means `ses`. A leftover `ses` value is harmless (ADR-037)                                  |
 | `INQUIRY_SES_CONFIGURATION_SET`                               | `peptologics-prod`. Required in production                                                                               |
@@ -183,10 +180,10 @@ node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
 Two Amplify rules that fail **silently**:
 
 1. **The server runtime only receives variables with an allowed prefix.** The Amplify build spec
-   passes a variable to the runtime only if its name starts with `SUPABASE_`, `INQUIRY_`,
-   `CUSTOMER_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV`. A new variable with any
+   passes a variable to the runtime only if its name starts with `INQUIRY_`,
+   `CUSTOMER_`, `DYNAMODB_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV`. A new variable with any
    other prefix is set in the console, builds fine, and never reaches the live site. The control chat
-   adds the prefix to the build spec, which lives in the Amplify app settings, not in the repo. It still lists `RESEND_`; the control chat removes it at the cutover. Raise this in the PR that introduces the variable.
+   adds the prefix to the build spec, which lives in the Amplify app settings, not in the repo. Raise this in the work item that introduces the variable.
 2. **Amplify does not allow variable names that start with `AWS_`.** Use another name.
 
 Build-time guardrails in `src/lib/env.ts` fail the build rather than deploy something
@@ -200,7 +197,7 @@ visible from inside the application (ADR-025, amended by ADR-032):
   plus `INQUIRY_SES_CONFIGURATION_SET`. Email is the only notification channel, so
   without them an inquiry saves, returns `201`, shows the customer a reference number, and nobody is
   told about the lead.
-- `SUPABASE_SERVICE_ROLE_KEY` is required when `NODE_ENV=production`.
+- `DYNAMODB_TABLE_NAME` is required in every environment. Leftover `SUPABASE_*` variables are ignored.
 - `RATE_LIMIT_SALT` must not be the development default.
 - `CUSTOMER_CONFIRMATION_FROM` is optional and falls back to `INQUIRY_NOTIFICATION_FROM`. The customer
   confirmation (ADR-027) goes to an address a stranger typed, so the sending domain must be verified
@@ -309,35 +306,13 @@ curl -sI https://peptologics.com | grep -Ei "content-security|strict-transport|x
 
 ## Database migrations
 
-**Today (Supabase).** Applied through migrations only. Never edit production schema by hand.
-
-> **Read this before running `supabase db push`.** The remote migration history was written by the
-> Supabase MCP tooling, so its versions (`20260806073131_helpers`, …) do **not** match the local
-> filenames (`20260806100000_helpers.sql`, …). A plain `db push` would treat every local file as new
-> and try to re-create tables that already exist. The schema is identical; only the ledger disagrees.
->
-> Reconcile once, before the next schema change, by telling Supabase the local versions are already
-> applied:
->
-> ```bash
-> npx supabase link --project-ref pmbatptoffscqtnfmhbz
-> npx supabase migration list            # shows local vs remote side by side
-> npx supabase migration repair --status applied <local-version>   # once per existing file
-> ```
->
-> After that, `db push` behaves normally for new migrations. Until then, apply schema changes the way
-> the existing ones were applied and commit the matching `.sql` file so the repo stays the record of
-> truth.
-
-All twelve migrations are applied to project `pmbatptoffscqtnfmhbz`, including
-`create_inquiry_email_only` from the removal of the second notification channel.
-
-**Planned (ADR-035).** DynamoDB replaces Supabase, so this section is rewritten by the DynamoDB
-workstream together with `docs/database.md`.
+DynamoDB has no schema to migrate: items carry their own attributes, and the key layout is in
+[database.md](./database.md). A change to the key layout or to existing items is a one-off script run by the
+control chat, with a backup first (point-in-time recovery is on for every table).
 
 ## Adding a product to the catalog
 
-**Staging and developer machines (admin, ADR-039).** Staff add a product at `/admin/products/new`. Nothing
+**Admin (ADR-039).** Staff add a product at `/admin/products/new`. Nothing
 else is needed: `/products/[slug]` is rendered on every request (`force-dynamic`), so the new page works
 on its first request and an edit, archive or restore shows on the next one. There is no build webhook.
 
@@ -348,15 +323,6 @@ on its first request and an edit, archive or restore shows on the next one. Ther
   up to a minute to show there. The save also calls `revalidatePath` for them (origin only).
 - To check a product page on Amplify, look at the response headers: `cache-control: private, no-cache,
 no-store` and no `x-cache: Hit from cloudfront`.
-
-**Production, until Stage 4 (Supabase).** Inserting a row into `products` is **not** enough to make its
-page reachable:
-
-1. Insert the row (via a seed edit and re-run, or Supabase Studio).
-2. **Trigger a redeploy** so `generateStaticParams` picks up the new slug: in the Amplify console open
-   the app, then the branch, then **Redeploy this version**, or ask the control chat to start a
-   `RELEASE` job.
-3. `POST /api/revalidate` refreshes the catalog listing, but does **not** create the new detail page.
 
 Editing an existing product, including its price, needs no redeploy. It propagates within the hour,
 or immediately with:
@@ -430,7 +396,7 @@ it is redeployed. If a bad value is set, correct it and redeploy.
 and a migration that drops a column cannot be reversed by a deploy at all. Before applying any
 destructive migration:
 
-1. Confirm the Supabase backup schedule is active and note the latest backup time.
+1. Confirm point-in-time recovery is on for the table and note the time you start.
 2. Prefer additive changes: add a column, migrate reads, drop it in a later release.
 3. If a rollback is unavoidable, restore from backup and accept the data written since it.
 

@@ -109,9 +109,14 @@ describe("requireAdmin", () => {
     await expect(requireAdmin({ role: "editor" })).rejects.toThrow("REDIRECT:/api/auth/sign-in");
   });
 
-  it("sends a person without the right role to No access", async () => {
+  it("sends an Editor on an Owner-only page to the Owner-only message", async () => {
     state.session = { sub: "s", email: "e@example.com", role: "editor" };
-    await expect(requireAdmin({ role: "owner" })).rejects.toThrow("REDIRECT:/admin/no-access");
+    await expect(requireAdmin({ role: "owner" })).rejects.toThrow("REDIRECT:/admin/owner-only");
+  });
+
+  it("sends a person in no group to No access", async () => {
+    state.session = { sub: "s", email: "n@example.com", role: null };
+    await expect(requireAdmin({ role: "editor" })).rejects.toThrow("REDIRECT:/admin/no-access");
   });
 
   it("returns the session when allowed", async () => {

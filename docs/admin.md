@@ -54,21 +54,70 @@ Strict cookie when Cognito sends the visitor back (ADR-038). Access and ID token
 
 A role is a Cognito **group**, read from the `cognito:groups` claim.
 
-| Group    | Role   | Can                                                                                                                    |
-| -------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `owner`  | Owner  | Everything, including Settings and staff                                                                               |
-| `editor` | Editor | Products, orders and the marketing content. No Settings, no staff, no lab reports, no legal text or compliance notices |
-| neither  | none   | Signs in, then sees **No access**                                                                                      |
+| Group    | Role   | Can                                                                                                                        |
+| -------- | ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `owner`  | Owner  | Everything, including staff, the activity log, lab reports, legal text and compliance notices                              |
+| `editor` | Editor | Products, orders and the marketing content. No staff, no activity log, no lab reports, no legal text or compliance notices |
+| neither  | none   | Signs in, then sees **No access**                                                                                          |
+
+An Editor who opens an Owner-only page (by link or by typing the address) sees **Only the Owner can open this page**, with a link back to the admin home (`/admin/owner-only`, D47). Someone in neither group sees **No access**.
 
 A person in both groups is an Owner. The sidebar hides what a role cannot use, but **the server
 enforces it**: every page, server action and route calls `requireAdmin({ role })`.
 
 ## How staff are added
 
-For now, by the control chat, in Cognito: create the user (admin-only creation), add them to `owner`
-or `editor`, and they set their password and authenticator app at first sign-in. There is no staff
-screen yet. To remove someone, disable the user in Cognito; their session ends when their access
-token next needs refreshing (within 30 minutes).
+By an Owner, on the **Staff** screen (`/admin/staff`, Phase 6, D47, ADR-043). The control chat no longer needs to
+do it in Cognito, though that still works.
+
+1. **Invite someone:** an email and a role (Owner or Editor). Amazon Cognito creates the user and emails the
+   invitation with its own temporary password. The site never sees or sets a password or an authenticator code.
+   They sign in, set a password and their authenticator app at first sign-in.
+2. The invitation comes from **Amazon Cognito's default sender (`no-reply@verificationemail.com`, 50 a day), not from
+   SES**, so ask the person to check their spam folder. Site emails (inquiries, the contact form) stay on Amazon SES.
+3. The temporary password lasts **3 days** (pool setting). If it has expired, the row shows **Invited**: use
+   **Send invitation again** (Cognito's own `RESEND` option; audited as `staff_invite_sent_again`).
+
+**The list** shows only email, role (Owner / Editor / none), status (Invited / Active / Turned off) and created
+date. Nothing else is read from Cognito into the page or the logs.
+
+**Change role** (Owner ↔ Editor) and **Turn off** ask first. Both also **sign the person out everywhere**, but a
+change takes effect **within 30 minutes**: the access token they already hold stays valid until it expires (the
+confirm step says so). **Turn back on** lets them sign in again. There is no delete in the admin.
+
+**Guards, on the server** (the buttons are a courtesy): an Owner cannot change or turn off **themself**; the **last
+enabled Owner** can never be demoted or turned off (a person in both groups counts as an Owner); the email is
+validated and lower-cased; every call checks Owner and our own origin. Cognito has no transaction, so two Owners
+acting in the same second could both pass the last-Owner check; the list is re-read right before each write.
+
+**Audit** (Owner-readable on the Activity screen): `staff_invited`, `staff_invite_sent_again`, `staff_role_changed`
+(old → new), `staff_disabled`, `staff_enabled`. The target is written as `<email> (<cognito sub>)`: the email keeps the
+line readable after a person is renamed or removed, and staff emails are already the only personal data in the log.
+Passwords and codes never reach the site, so they cannot be logged.
+
+The site calls Cognito through its IAM role (no keys); the exact permissions are in
+[deployment.md](./deployment.md#staff-management-cognito-permission).
+
+## Activity (Phase 6)
+
+`/admin/activity`, **Owner only**. Reads the audit log (below), read only: **when**, **who** (staff email),
+**area** (Products, Orders, Lab reports, Content, Staff, Sign-in) and **what** (the action and the item's name or
+number, linked to its page where one exists; products show their name, staff changes show old → new role).
+
+- **Month picker** (current month first, last 12), **person** filter (email contains) and **area** filter.
+- **Paging:** 25 entries a page, "Older entries" continues where the page ended. The link carries an opaque
+  cursor (the DynamoDB key, no personal data); the server refuses a cursor from another month.
+- Every read is **one Query** on `AUDIT#<yyyy-mm>`, newest first. The filters are applied inside that partition and
+  never cause a Scan. On a busy month a narrow filter may read several batches to fill a page (up to 5 queries,
+  then it shows what it found with an "Older entries" link).
+
+## Home summary (Phase 6)
+
+The admin home shows, for Owner and Editor: **new inquiries in the last 7 days**, **inquiries still marked new**
+(last 12 months), **active products**. The Owner also sees **the last 5 changes** (Editors never read the log).
+Each figure is read on its own: if one read fails, that card says "unavailable" and the page still loads.
+Reads: the order list for this and last month (existing `GSI1` Query), the existing new-order count, the
+catalog Query. No new index and no scan.
 
 ## For developers: protecting a page, action or route
 
@@ -107,7 +156,7 @@ One DynamoDB item per admin action, in the same table as everything else:
 
 Attributes: `actor_email`, `actor_role` (absent if the person has no role), `action`, `target`,
 `request_id`, `timestamp`. **The staff email is the only personal data.** One month is one Query,
-oldest first. Phase 1 records `sign_in`, `sign_out` and `access_denied`; Phase 2 adds the product
+oldest first. Phase 6 reads it back on the Activity screen and adds the `staff_*` actions (target `<email> (<sub>)`, `changes.role` old → new). Phase 1 records `sign_in`, `sign_out` and `access_denied`; Phase 2 adds the product
 actions above, with a `changes` attribute (field to before and after) on each change. The app only ever adds items, never edits or deletes them. A failed audit write is logged
 and does not block a sign-in. For a product change the audit item is part of the transaction, so a change
 cannot happen without its record.
@@ -359,6 +408,6 @@ audit item are one `TransactWriteItems`, built by the shared commit helper.
 ## Limits worth knowing
 
 - Sign-out is a plain GET link, so another site could sign someone out. A nuisance, not a breach.
-- Removing a user in Cognito ends their session at the next token refresh, not instantly.
+- Removing or turning off a user, or changing their role, takes effect at the next token refresh, within 30 minutes: the Staff screen also signs them out everywhere, but a token already issued stays valid until it expires.
 - If Cognito's refresh-token rotation has a grace period, the proxy forwards the refreshed cookies
   into the same request so the refresh token is spent once per request, not twice.

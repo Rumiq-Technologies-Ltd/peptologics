@@ -5,6 +5,8 @@
 export const ADMIN_PATHS = {
   home: "/admin",
   noAccess: "/admin/no-access",
+  /** An Editor who opened an Owner-only page (D47). */
+  ownerOnly: "/admin/owner-only",
   signIn: "/api/auth/sign-in",
   signOut: "/api/auth/sign-out",
   signInCallback: "/api/auth/sign-in-callback",

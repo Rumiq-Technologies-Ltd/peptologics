@@ -3,7 +3,7 @@ import { ShieldCheckIcon } from "lucide-react";
 
 import { Section } from "@/components/layout/Section";
 import { ROUTES } from "@/constants/routes";
-import { COMPLIANCE_NOTICE_LONG } from "@/constants/site";
+import { getContent } from "@/features/content/services/content.server";
 import { InquiryForm } from "@/features/inquiry/components/InquiryForm";
 import { InquirySummary } from "@/features/inquiry/components/InquirySummary";
 import { getContainer } from "@/services/container";
@@ -39,7 +39,10 @@ export const metadata: Metadata = {
 };
 
 export default async function InquiryPage() {
-  const result = await getContainer().products.listActive();
+  const [result, notices] = await Promise.all([
+    getContainer().products.listActive(),
+    getContent("compliance/notices"),
+  ]);
 
   // Thrown rather than rendered, for the reason given on the catalog page: a rendered failure
   // would be cached for the hour and replace the last good form.
@@ -70,7 +73,7 @@ export default async function InquiryPage() {
           <div className="border-brand-200 bg-brand-50 rounded-xl border p-5">
             <ShieldCheckIcon className="text-brand-800 size-5" aria-hidden="true" />
             <p className="text-ink-950 mt-2 text-sm font-semibold">Research use only</p>
-            <p className="text-ink-700 mt-2 text-sm">{COMPLIANCE_NOTICE_LONG}</p>
+            <p className="text-ink-700 mt-2 text-sm">{notices.long}</p>
           </div>
         </div>
       </div>

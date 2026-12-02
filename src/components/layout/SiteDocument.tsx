@@ -10,6 +10,7 @@ import { SkipLink } from "@/components/shared/SkipLink";
 import { WebVitalsReporter } from "@/components/shared/WebVitalsReporter";
 import { Toaster } from "@/components/ui/sonner";
 import { CartHydrator } from "@/features/cart/components/CartHydrator";
+import { getContent } from "@/features/content/services/content.server";
 import { DisclaimerGate } from "@/features/disclaimer/components/DisclaimerGate";
 import { MotionPrePaintScript } from "@/components/motion/motionPrePaintScript";
 import { ScrollReveal } from "@/components/motion/ScrollReveal";
@@ -24,7 +25,7 @@ import { buildOrganizationSchema, buildWebSiteSchema } from "@/lib/seo/structure
  * Next renders an unmatched URL through `global-not-found`, and the visitor must still see
  * the site's own 404 inside the site's own chrome.
  */
-export function SiteDocument({
+export async function SiteDocument({
   children,
   appEnv,
 }: {
@@ -32,6 +33,14 @@ export function SiteDocument({
   /** `APP_ENV`, passed in because components may not import server env. Drives the staging banner. */
   appEnv: string | undefined;
 }) {
+  // One Query for the `site` page and one for the notices, each shared with the page below
+  // through React's request cache. Any failure falls back to the shipped text (D46).
+  const [promotion, footer, compliance] = await Promise.all([
+    getContent("site/shipping-promotion"),
+    getContent("site/footer"),
+    getContent("compliance/notices"),
+  ]);
+
   return (
     <html
       lang="en"
@@ -81,7 +90,7 @@ export function SiteDocument({
           `@id`s, so page-level graphs reference them rather than redefining the
           publisher on every route.
         */}
-        <JsonLd schema={[buildOrganizationSchema(), buildWebSiteSchema()]} />
+        <JsonLd schema={[buildOrganizationSchema(compliance.long), buildWebSiteSchema()]} />
 
         {/*
           #site-root is what the disclaimer gate marks `inert`. One attribute
@@ -92,7 +101,7 @@ export function SiteDocument({
         <div id="site-root" className="flex min-h-full flex-col">
           <SkipLink />
           <StagingBanner appEnv={appEnv} />
-          <ComplianceStrip />
+          <ComplianceStrip promotion={promotion.text} />
           <SiteHeader />
 
           {/* The skip link's target. tabIndex -1 makes it programmatically focusable. */}
@@ -100,7 +109,7 @@ export function SiteDocument({
             {children}
           </main>
 
-          <SiteFooter />
+          <SiteFooter text={footer} complianceNotice={compliance.long} />
         </div>
 
         {/*

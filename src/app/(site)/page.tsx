@@ -13,6 +13,7 @@ import { TrustMarquee } from "@/features/home/components/TrustMarquee";
 import { ProductCard } from "@/features/products/components/ProductCard";
 import { ROUTES } from "@/constants/routes";
 import { SITE_NAME, SITE_TAGLINE } from "@/constants/site";
+import { getContent } from "@/features/content/services/content.server";
 import { buildFaqSchema } from "@/lib/seo/structuredData";
 import { getContainer } from "@/services/container";
 
@@ -30,76 +31,17 @@ export const metadata: Metadata = {
   alternates: { canonical: ROUTES.home },
 };
 
-const PROCESS_STEPS = [
-  {
-    title: "Build your list",
-    icon: ListChecksIcon,
-    detail:
-      "Select compounds and vial sizes. Pricing shown is indicative list pricing, with cost per milligram so you can compare across sizes.",
-  },
-  {
-    title: "Submit an inquiry",
-    icon: SendIcon,
-    detail:
-      "Send us your list with your contact and shipping details. No payment is taken on this website.",
-  },
-  {
-    title: "Receive a quotation",
-    icon: FileCheck2Icon,
-    detail: "A representative confirms availability, lot documentation and final pricing by email.",
-  },
-  {
-    title: "Dispatch",
-    icon: PackageCheckIcon,
-    detail: "Once you approve the quotation, your order is packed and dispatched with tracking.",
-  },
-] as const;
-
-const FAQS = [
-  {
-    question: "Are these products for human use?",
-    answer:
-      "No. They are supplied for in-vitro laboratory research only, are not approved by the FDA or any comparable authority for therapeutic use, and must not be administered to humans or animals.",
-  },
-  {
-    question: "Do you provide dosing or administration guidance?",
-    answer:
-      "No. We are not a pharmacy and do not provide dosing information, protocols, or medical advice. We do not supply syringes or other administration materials.",
-  },
-  {
-    question: "How do I order if the website does not take payment?",
-    answer:
-      "Build an inquiry list and submit it. A representative confirms availability and final pricing, then arranges payment and dispatch with you directly.",
-  },
-  {
-    question: "Can I see a Certificate of Analysis before ordering?",
-    answer:
-      "Published laboratory reports are on the Lab Testing page. Ask a representative about documentation for a specific lot. A COA applies only to the lot it identifies.",
-  },
-  {
-    question: "What is cost per milligram, and why do you show it?",
-    answer:
-      "It is the vial price divided by the milligrams it contains. It lets you compare value across vial sizes, since larger vials are often lower per milligram. We do not show it for multi-peptide blends, where the figure is not comparable.",
-  },
-  {
-    question: "How are products supplied and stored?",
-    answer:
-      "As lyophilized powder in sealed vials. Storage conditions are stated on the Certificate of Analysis. Shipments use temperature-controlled packaging.",
-  },
-  {
-    question: "Who are you able to supply?",
-    answer:
-      "Purchasers must be at least 21 and either a qualified researcher or acting for a licensed institution or business. You are responsible for licensing and compliance in your jurisdiction.",
-  },
-  {
-    question: "How is my information used?",
-    answer:
-      "Only to respond to your inquiry and fulfil an order. We do not sell your data. See our Privacy Policy.",
-  },
-] as const;
+/** One icon per step position; the layout has exactly four steps. */
+const STEP_ICONS = [ListChecksIcon, SendIcon, FileCheck2Icon, PackageCheckIcon] as const;
 
 export default async function HomePage() {
-  const featured = await getContainer().products.listFeatured();
+  const [featured, hero, steps, standards, faq] = await Promise.all([
+    getContainer().products.listFeatured(),
+    getContent("home/hero"),
+    getContent("home/steps"),
+    getContent("home/standards"),
+    getContent("home/faq"),
+  ]);
 
   // Thrown rather than replaced with an empty list. An empty featured strip would be cached
   // for the hour, and the last good home page would be lost (Next's ISR guide).
@@ -116,9 +58,9 @@ export default async function HomePage() {
         cannot describe an answer the page does not show — the mismatch Google's
         structured-data policy treats as spam.
       */}
-      <JsonLd schema={buildFaqSchema(FAQS)} />
+      <JsonLd schema={buildFaqSchema(faq.items)} />
 
-      <HeroSection />
+      <HeroSection content={hero} />
 
       {/* ---------------------------------------------------------- Trust bar */}
       {/*
@@ -202,7 +144,7 @@ export default async function HomePage() {
       <Section surface="muted" reveal aria-labelledby="process-heading">
         <p className="text-eyebrow text-brand-800 uppercase">Process</p>
         <h2 id="process-heading" className="text-h2 text-ink-950 mt-3 font-bold">
-          From inquiry to dispatch in four steps
+          {steps.heading}
         </h2>
 
         <div className="relative mt-10">
@@ -220,17 +162,24 @@ export default async function HomePage() {
           />
 
           <ol className="relative grid gap-8 md:grid-cols-2 lg:grid-cols-4">
-            {PROCESS_STEPS.map((step, index) => (
-              <li key={step.title} data-reveal style={{ "--reveal-index": index } as CSSProperties}>
-                {/* Filled with the band's own colour, so the connector passes behind the node. */}
-                <HexFrame className="bg-ink-50">
-                  <step.icon className="size-5" aria-hidden="true" />
-                </HexFrame>
-                <p className="text-eyebrow text-brand-800 mt-4 uppercase">Step {index + 1}</p>
-                <h3 className="text-ink-950 mt-2 font-semibold">{step.title}</h3>
-                <p className="text-ink-600 mt-2 text-sm">{step.detail}</p>
-              </li>
-            ))}
+            {steps.steps.map((step, index) => {
+              const StepIcon = STEP_ICONS[index] ?? ListChecksIcon;
+              return (
+                <li
+                  key={step.title}
+                  data-reveal
+                  style={{ "--reveal-index": index } as CSSProperties}
+                >
+                  {/* Filled with the band's own colour, so the connector passes behind the node. */}
+                  <HexFrame className="bg-ink-50">
+                    <StepIcon className="size-5" aria-hidden="true" />
+                  </HexFrame>
+                  <p className="text-eyebrow text-brand-800 mt-4 uppercase">Step {index + 1}</p>
+                  <h3 className="text-ink-950 mt-2 font-semibold">{step.title}</h3>
+                  <p className="text-ink-600 mt-2 text-sm">{step.detail}</p>
+                </li>
+              );
+            })}
           </ol>
         </div>
       </Section>
@@ -241,13 +190,10 @@ export default async function HomePage() {
           <div>
             <p className="text-eyebrow text-brand-300 uppercase">Analytical standards</p>
             <h2 id="standards-heading" className="text-h2 mt-3 max-w-3xl font-bold text-white">
-              Lot documentation, available on request
+              {standards.heading}
             </h2>
 
-            <p className="text-ink-300 mt-5 max-w-2xl">
-              Published reports describe HPLC purity and mass-spectrometry identity results for the
-              lots they identify.
-            </p>
+            <p className="text-ink-300 mt-5 max-w-2xl">{standards.lead}</p>
 
             {/*
           Non-numeric deliberately: these state what is done, not what result is
@@ -255,11 +201,7 @@ export default async function HomePage() {
           laboratory states it.
         */}
             <dl className="mt-10 grid gap-6 sm:grid-cols-3">
-              {[
-                { figure: "HPLC + MS", label: "Standard analytical panel" },
-                { figure: "Published", label: "Laboratory reports" },
-                { figure: "Lyophilized", label: "Supplied as sealed powder" },
-              ].map((stat) => (
+              {standards.stats.map((stat) => (
                 <div
                   key={stat.label}
                   className="rounded-lg border border-white/15 bg-white/[0.06] p-5"
@@ -271,7 +213,7 @@ export default async function HomePage() {
             </dl>
 
             <Button asChild variant="secondary" className="mt-8">
-              <Link href={ROUTES.labTesting}>About our testing</Link>
+              <Link href={ROUTES.labTesting}>{standards.buttonLabel}</Link>
             </Button>
           </div>
 
@@ -282,16 +224,14 @@ export default async function HomePage() {
         */}
           <figure className="mx-auto w-full max-w-xs lg:max-w-none">
             <Image
-              src="/coa/bpc-157-10mg.webp"
-              alt="Certificate of Analysis for BPC-157 10 mg"
-              width={1275}
-              height={1650}
+              src={standards.imageUrl}
+              alt={standards.imageAlt}
+              width={standards.imageWidth}
+              height={standards.imageHeight}
               sizes="(min-width: 1024px) 20rem, 18rem"
               className="shadow-overlay -rotate-2 rounded-md ring-1 ring-white/15 hover:rotate-0 motion-safe:transition-transform motion-safe:duration-500"
             />
-            <figcaption className="text-ink-300 mt-3 text-xs">
-              A published Certificate of Analysis, from the lab-testing library.
-            </figcaption>
+            <figcaption className="text-ink-300 mt-3 text-xs">{standards.imageCaption}</figcaption>
           </figure>
         </div>
       </Section>
@@ -309,10 +249,10 @@ export default async function HomePage() {
           Server Component — an Accordion component would not.
         */}
         <div className="divide-ink-200 border-ink-200 mt-8 max-w-3xl divide-y border-y">
-          {FAQS.map((faq) => (
-            <details key={faq.question} name="faq" className="group py-4">
+          {faq.items.map((item) => (
+            <details key={item.question} name="faq" className="group py-4">
               <summary className="text-ink-950 flex cursor-pointer items-center justify-between gap-4 font-medium marker:content-none">
-                <h3 className="text-base">{faq.question}</h3>
+                <h3 className="text-base">{item.question}</h3>
                 <span
                   className="text-brand-800 shrink-0 font-mono text-lg transition-transform group-open:rotate-45"
                   aria-hidden="true"
@@ -320,7 +260,7 @@ export default async function HomePage() {
                   +
                 </span>
               </summary>
-              <p className="text-ink-600 mt-3 max-w-prose text-sm">{faq.answer}</p>
+              <p className="text-ink-600 mt-3 max-w-prose text-sm">{item.answer}</p>
             </details>
           ))}
         </div>

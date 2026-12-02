@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Section } from "@/components/layout/Section";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
-import { SITE_NAME, SITE_TAGLINE } from "@/constants/site";
+import { SITE_TAGLINE } from "@/constants/site";
+import type { HomeHero } from "@/features/content/validation/sections.schema";
 import { HeroVisual } from "@/features/home/components/HeroVisual";
 
 /**
@@ -20,7 +21,7 @@ import { HeroVisual } from "@/features/home/components/HeroVisual";
  * client boundary. The canvas is lazy, `ssr: false`, and reserves its own space, so it
  * cannot take that role or shift the layout when it arrives.
  */
-export function HeroSection() {
+export function HeroSection({ content }: { content: HomeHero }) {
   return (
     <Section lattice>
       {/*
@@ -34,28 +35,20 @@ export function HeroSection() {
           <p className="text-eyebrow text-brand-800 uppercase">{SITE_TAGLINE}</p>
           <div className="brand-rule mt-3 h-0.5 w-24" aria-hidden="true" />
 
-          <h1 className="text-display text-ink-950 mt-6 font-bold">
-            Research-grade peptides, documented lot by lot.
-          </h1>
+          <h1 className="text-display text-ink-950 mt-6 font-bold">{content.title}</h1>
 
-          <p className="text-lead text-ink-600 mt-6 max-w-2xl">
-            {SITE_NAME} supplies lyophilized research peptides with lot documentation available on
-            request. Compare list pricing and cost per milligram, build an inquiry list, and a
-            representative will confirm availability and provide a formal quotation.
-          </p>
+          <p className="text-lead text-ink-600 mt-6 max-w-2xl">{content.lead}</p>
 
           <div className="mt-8 flex flex-wrap gap-3">
             <Button asChild size="lg">
-              <Link href={ROUTES.products}>Browse products</Link>
+              <Link href={ROUTES.products}>{content.primaryLabel}</Link>
             </Button>
             <Button asChild size="lg" variant="outline">
-              <Link href={ROUTES.labTesting}>Lab testing &amp; COAs</Link>
+              <Link href={ROUTES.labTesting}>{content.secondaryLabel}</Link>
             </Button>
           </div>
 
-          <p className="text-ink-600 mt-6 text-sm">
-            No online payment. Every inquiry is reviewed and answered by a representative.
-          </p>
+          <p className="text-ink-600 mt-6 text-sm">{content.note}</p>
         </div>
 
         {/*

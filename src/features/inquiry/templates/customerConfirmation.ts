@@ -38,6 +38,8 @@ export interface CustomerConfirmationOptions {
    * address is then omitted rather than rendering an empty one.
    */
   replyToAddress?: string;
+  /** The research-use-only notice (editable by the Owner, D46). Defaults to the shipped text. */
+  complianceNotice?: string;
 }
 
 export function buildCustomerConfirmationEmail(
@@ -45,6 +47,7 @@ export function buildCustomerConfirmationEmail(
   options: CustomerConfirmationOptions = {},
 ): EmailContent {
   const { customer, items, subtotalCents, discountCents, totalCents, orderNumber } = notification;
+  const complianceNotice = options.complianceNotice ?? COMPLIANCE_NOTICE_LONG;
 
   // Same rule as the internal template: a "-$0.00" line on every message is noise, and
   // noise is what teaches a reader to skip the line that one day matters.
@@ -94,7 +97,7 @@ export function buildCustomerConfirmationEmail(
         ]
       : ["", "If you need to add anything, simply reply to this email."]),
     "",
-    COMPLIANCE_NOTICE_LONG,
+    complianceNotice,
     "",
     SITE_NAME,
   ].join("\n");
@@ -169,7 +172,7 @@ export function buildCustomerConfirmationEmail(
       </p>
 
       <p style="margin:0;padding-top:16px;border-top:1px solid #e2e2e4;font-size:12px;line-height:1.6;color:#58585d;">
-        ${escapeHtml(COMPLIANCE_NOTICE_LONG)}<br /><br />
+        ${escapeHtml(complianceNotice)}<br /><br />
         ${escapeHtml(SITE_NAME)}
       </p>
     </div>

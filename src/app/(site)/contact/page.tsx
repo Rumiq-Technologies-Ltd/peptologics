@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { HexFrame } from "@/components/ui/HexFrame";
 import { ROUTES } from "@/constants/routes";
 import { SITE_NAME } from "@/constants/site";
+import { getContent } from "@/features/content/services/content.server";
 import { ContactForm } from "@/features/contact/components/ContactForm";
 import { contactEmail } from "@/lib/env.client";
 
@@ -29,14 +30,12 @@ export const metadata: Metadata = {
   alternates: { canonical: ROUTES.contact },
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const intro = await getContent("contact/intro");
+
   return (
     <>
-      <PageHero
-        eyebrow="Get in touch"
-        title="Contact us"
-        lead="Questions about availability, vial sizes, or lot documentation are welcome before you order. Send us a message below and a representative will answer it personally."
-      />
+      <PageHero eyebrow={intro.eyebrow} title={intro.title} lead={intro.lead} />
 
       <Section aria-labelledby="message-heading">
         <div className="max-w-2xl">

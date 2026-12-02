@@ -12,7 +12,8 @@ import {
   hasComparableCostPerMg,
   productForm,
 } from "@/features/products/utils/product.display";
-import { COMPLIANCE_NOTICE_LONG, SITE_NAME } from "@/constants/site";
+import { SITE_NAME } from "@/constants/site";
+import { getContent } from "@/features/content/services/content.server";
 import { ROUTES } from "@/constants/routes";
 import { buildBreadcrumbSchema, buildProductSchema } from "@/lib/seo/structuredData";
 import { getContainer } from "@/services/container";
@@ -87,7 +88,10 @@ export async function generateMetadata(props: PageProps<"/products/[slug]">): Pr
 
 export default async function ProductPage(props: PageProps<"/products/[slug]">) {
   const { slug } = await props.params;
-  const result = await getContainer().products.getBySlug(slug);
+  const [result, notices] = await Promise.all([
+    getContainer().products.getBySlug(slug),
+    getContent("compliance/notices"),
+  ]);
 
   // NOT_FOUND is an expected outcome for an unknown slug, so it renders
   // not-found.tsx. Any other failure is thrown to the error boundary.
@@ -268,7 +272,7 @@ export default async function ProductPage(props: PageProps<"/products/[slug]">) 
           <div className="border-brand-200 bg-brand-50 mt-6 rounded-xl border p-5">
             <ShieldCheckIcon className="text-brand-800 size-5" aria-hidden="true" />
             <p className="text-ink-950 mt-2 text-sm font-semibold">Research use only</p>
-            <p className="text-ink-700 mt-2 text-sm">{COMPLIANCE_NOTICE_LONG}</p>
+            <p className="text-ink-700 mt-2 text-sm">{notices.long}</p>
             <p className="text-ink-700 mt-2 text-sm">
               {SITE_NAME} is not a pharmacy. We do not provide dosing information, administration
               guidance, or medical advice, and we do not supply administration materials.

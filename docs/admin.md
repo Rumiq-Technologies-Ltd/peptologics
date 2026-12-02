@@ -2,7 +2,8 @@
 
 The admin is a Shopify-style back office for staff (D35, ADR-038). **Phase 1 is the foundation:**
 sign-in, the layout, roles and the audit log. **Phase 2 is Products** (below, ADR-039). **Phase 3 is Orders**
-(below, D41). Lab reports and content arrive in later phases (4 to 6), each as its own change.
+(below, D41). **Phase 4 is Lab reports** (D42) and **Phase 5 is Content** (D46, ADR-042). The extras arrive in
+phase 6.
 
 It runs on **staging and on developer machines**. The production gate was removed in Stage 4 (ADR-038), so on production it turns on as soon as the control chat sets the three Cognito settings and `INQUIRY_DATA_STORE=dynamodb` on `main` at the cutover (date set by the control chat). Until then live answers `/admin` with a 404.
 
@@ -53,11 +54,11 @@ Strict cookie when Cognito sends the visitor back (ADR-038). Access and ID token
 
 A role is a Cognito **group**, read from the `cognito:groups` claim.
 
-| Group    | Role   | Can                                                                 |
-| -------- | ------ | ------------------------------------------------------------------- |
-| `owner`  | Owner  | Everything, including Settings and staff                            |
-| `editor` | Editor | Products, content and orders. No Settings, no staff, no lab reports |
-| neither  | none   | Signs in, then sees **No access**                                   |
+| Group    | Role   | Can                                                                                                                    |
+| -------- | ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `owner`  | Owner  | Everything, including Settings and staff                                                                               |
+| `editor` | Editor | Products, orders and the marketing content. No Settings, no staff, no lab reports, no legal text or compliance notices |
+| neither  | none   | Signs in, then sees **No access**                                                                                      |
 
 A person in both groups is an Owner. The sidebar hides what a role cannot use, but **the server
 enforces it**: every page, server action and route calls `requireAdmin({ role })`.
@@ -242,7 +243,7 @@ to it). Archived products are listed too: they can hold reports but do not appea
 lab, code, lot, purity and file.
 
 - **Add report:** laboratory (Axiom, Bioviridian, or another company's report), code, lot, purity and
-  optionally a file. No file means link-only, as PL3 and PL2 are today.
+  optionally a file. No file means link-only, as PL3, PL2 and Elora are.
 - **Edit:** lot, purity and file only. The lab and code never change: add a new report instead.
 - **Archive** (a soft delete, no hard delete, D37 spirit) and **Restore**, each behind a confirm dialog. A
   restored report is a current report again.
@@ -260,7 +261,7 @@ lab, code, lot, purity and file.
   bracketed note, at most 80 characters ("99.78% (mean of the two components)").
 - **No accreditation claims.** The word "accredited" (any form) and ISO/IEC 17025 are refused in the lot,
   purity and previous label. Neither laboratory is accredited.
-- **PL3 and PL2 are link-only.** A file on any `pl3-*` or `pl2-*` product is refused (D22, D25).
+- **PL3, PL2 and Elora are link-only.** A file on any `pl3-*`, `pl2-*` or `elora-*` product is refused (D22, D25, D46).
 - **One report per product per lab code**, archived ones included (restore it instead of adding it again).
 - A verified report needs a code, lot and purity; a report with no lab code must have a file.
 - Reports attach to an existing product by id.
@@ -287,6 +288,73 @@ refreshes the origin's copy straight away). No rebuild webhook (D39).
 
 **Not here (yet).** Changing what COAs are shown today (D27), the purity claim copy, a lab editor, bulk
 upload, reading PDFs, and COAs on product pages.
+
+## Content (Phase 5)
+
+`/admin/content` lists the editable pages and their sections; `/admin/content/<page>/<section>` is one
+section's form (D46, ADR-042). **Nothing else on the site is editable**: no layout, colours, menus, new
+pages or Google text (titles, descriptions and share-card text stay in code).
+
+**Who can edit what.** The server checks the role for each section, on its page and on every action:
+
+| Sections                                                                                                                                       | Role           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Home (top of page, how it works, analytical standards, FAQ), About, Contact intro, Lab testing intro, the shipping offer line, the footer text | Owner + Editor |
+| The four legal pages (Privacy, Terms, Shipping & Payment, Research-Use-Only) and the compliance notices                                        | **Owner only** |
+
+An Editor does not see the Owner-only sections in the list or on the home card, and an Editor who opens one
+by its address is sent to **No access**.
+
+**Saving.** A save is live at once. Public pages refresh within about a minute (they are cached for up to
+`revalidate = 60`, as products are, D39). There are no drafts and no preview.
+
+**Restore previous.** Each section keeps its last five versions. **Restore previous** (with a confirm step)
+makes the version before the current one live as a new version; the text it replaces is kept, so pressing it
+again swings back. The first save of a section keeps the original text from the code as version 0, so Restore
+previous can always return to it. A version that no longer passes today's rules is refused, not restored.
+
+**Plain text only.** Every field is trimmed and cleaned, has a length limit, and refuses `<` and `>`. Nothing is
+rendered as HTML or Markdown. Lists have limits: the home FAQ keeps 1 to 20 questions; the four "how it works"
+steps and the three standards figures are edit-only (the layout is built for those counts); about groups and
+paragraphs, and legal blocks and items, have limits in `validation/sections.schema.ts`. Staff text is free: there
+is deliberately no word blocklist (D25), so the naming rule (D23, D25) applies to staff by hand.
+
+**Legal pages** are a title and a list of blocks: heading, paragraph (with an optional bold lead-in) and list
+(bulleted or numbered). A few exact phrases link to the page they name when they appear in a paragraph or list
+item: "Terms of Use", "Privacy Policy", "Research-Use-Only Policy", "Shipping & Payment" and "contact page".
+Editing the phrase removes the link; no one can type a URL.
+
+**The picture.** The home analytical-standards block has one picture. Staff pick a JPEG, PNG or WebP of up to
+5 MB, 400 to 4000 pixels a side, not more than twice as wide as tall (or the reverse); the browser sends it to
+S3 by presigned PUT, and the server checks it by content and re-encodes it as a WebP of at most 1600 pixels. It is
+stored as `products/content-<uuid>.webp` (told apart from product photos by the name; CloudFront and the compute
+role already cover `products/*`, so no AWS change). The picture that ships today stays at `/coa/bpc-157-10mg.webp`.
+The home hero stays the 3D scene.
+
+**Two people editing.** Every section has a `version`. A save carries the version it was opened with; if someone
+else saved first it is refused with "This section changed since you opened it. Reload." and a button to reload.
+
+**Size.** A section item holds its text and five earlier versions. A save whose serialized item would pass
+300 KB is refused with a clear message (DynamoDB stops at 400 KB). Normal edits are far below it.
+
+**If the data is missing or unreadable.** The page shows the text that ships in the code
+(`src/features/content/constants/defaults.*.ts`) and a warning is logged. A missing item, an item that no longer
+passes its schema, an unreachable table or a build that cannot read the table never blanks a page or fails a
+build. The admin shows such a section as "saved text unreadable"; saving replaces it.
+
+**Compliance notices** (Owner only) are one source for the footer, the product and inquiry pages, both
+generated share images, the site-wide page tag (`compliance-notice`), the organization data and both
+confirmation emails. The disclaimer gate's own text and the no-JavaScript notice are separate text and stay in
+code.
+
+**The FAQ** also feeds Google's FAQ data on the home page; both come from the same list, so they cannot differ.
+
+**Audit actions.** `content_saved`, `content_restored` and `content_image_uploaded`. `target` is `<page>/<section>`
+(or the stored picture key). A save or restore carries `changes` of version numbers only
+(`version: {from, to}`, and `restored_from_version` for a restore): **no staff text goes into the log**. Each change and its
+audit item are one `TransactWriteItems`, built by the shared commit helper.
+
+**Settings.** None. Same table, same media variables, same prefixes.
 
 ## Limits worth knowing
 

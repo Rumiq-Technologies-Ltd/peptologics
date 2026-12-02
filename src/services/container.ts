@@ -22,6 +22,7 @@ import { NOTIFICATION_RETRY_ATTEMPTS } from "@/constants/business";
 import { parseRecipients, sendEmail } from "@/lib/email";
 import { customerConfirmationFrom, env, isEmailConfigured } from "@/lib/env";
 import { withRetry } from "@/lib/resilience";
+import { getContent } from "@/features/content/services/content.server";
 import { createEmailService } from "@/services/email.service";
 import { createDynamoNotificationRepository } from "@/services/notification.repository.dynamodb";
 import { createNotificationService } from "@/services/notification.service";
@@ -66,6 +67,11 @@ function createRepositories() {
   };
 }
 
+/** The Owner-editable research-use-only notice, for emails (D46). Never throws: the default stands in. */
+async function getComplianceNotice(): Promise<string> {
+  return (await getContent("compliance/notices")).long;
+}
+
 function buildContainer(): Container {
   const repositories = createRepositories();
   const productRepository = repositories.products;
@@ -73,7 +79,7 @@ function buildContainer(): Container {
   const rateLimit = createRateLimitService({ repository: repositories.rateLimit });
 
   const notifications = createNotificationService({
-    email: createEmailService(),
+    email: createEmailService({ getComplianceNotice }),
     repository: repositories.notifications,
   });
 
@@ -99,6 +105,7 @@ function buildContainer(): Container {
           attempts: NOTIFICATION_RETRY_ATTEMPTS,
           operationName: "email.sendContact",
         }),
+      getComplianceNotice,
       config: {
         configured: isEmailConfigured,
         companyFrom: env.INQUIRY_NOTIFICATION_FROM ?? "",

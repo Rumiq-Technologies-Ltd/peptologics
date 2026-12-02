@@ -31,7 +31,9 @@ function absolute(path: string): string {
  * `@id` is stable and reused by every other node that references the publisher, so the
  * graph describes one organisation rather than a new one per page.
  */
-export function buildOrganizationSchema(): JsonLdNode {
+export function buildOrganizationSchema(
+  complianceNotice: string = COMPLIANCE_NOTICE_LONG,
+): JsonLdNode {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -42,7 +44,7 @@ export function buildOrganizationSchema(): JsonLdNode {
     description: SITE_DESCRIPTION,
     // Research-use-only is a material fact about what this company supplies, so it
     // belongs in the machine-readable description too.
-    disambiguatingDescription: COMPLIANCE_NOTICE_LONG,
+    disambiguatingDescription: complianceNotice,
   };
 }
 

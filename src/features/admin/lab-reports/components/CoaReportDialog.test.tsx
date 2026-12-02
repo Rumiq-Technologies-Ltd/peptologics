@@ -146,7 +146,7 @@ describe("add", () => {
     expect(screen.getByText("Check the highlighted fields and try again.")).toBeInTheDocument();
   });
 
-  it("offers no file for a link-only (PL3 / PL2) product", () => {
+  it("offers no file for a link-only (PL3 / PL2 / Elora) product", () => {
     renderAdd({ linkOnly: true });
 
     expect(screen.getByText(/link-only: customers are sent to the lab/)).toBeInTheDocument();

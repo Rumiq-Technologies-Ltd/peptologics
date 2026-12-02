@@ -39,7 +39,12 @@ function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function createEmailService(): EmailService {
+export interface EmailServiceDeps {
+  /** The research-use-only notice for customer emails (Owner-editable, D46). */
+  getComplianceNotice?: () => Promise<string | undefined>;
+}
+
+export function createEmailService({ getComplianceNotice }: EmailServiceDeps = {}): EmailService {
   return {
     async sendInquiryNotification(notification): Promise<NotificationOutcome> {
       if (!isEmailConfigured) {
@@ -143,6 +148,7 @@ export function createEmailService(): EmailService {
       const internalRecipients = parseRecipients(env.INQUIRY_NOTIFICATION_TO ?? "");
 
       const content = buildCustomerConfirmationEmail(notification, {
+        complianceNotice: await getComplianceNotice?.(),
         // The first internal recipient, named in the body as a second route back to a
         // human. Absent rather than empty when nothing is configured; the template drops
         // the sentence instead of rendering a blank address.

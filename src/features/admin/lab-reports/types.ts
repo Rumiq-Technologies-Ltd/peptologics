@@ -50,7 +50,7 @@ export interface CoaProductDetail {
   previousShows: boolean;
   /** The archived reports that could be set as the "Previous certificate" under today's rule. */
   eligiblePreviousIds: string[];
-  /** PL3 and PL2 reports are link-only (D22, D25). */
+  /** PL3, PL2 and Elora reports are link-only (D22, D25). */
   linkOnly: boolean;
 }
 

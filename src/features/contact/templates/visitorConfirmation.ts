@@ -21,6 +21,8 @@ export interface VisitorConfirmationOptions {
    * shortened rather than naming an empty address.
    */
   replyToAddress?: string;
+  /** The research-use-only notice (editable by the Owner, D46). Defaults to the shipped text. */
+  complianceNotice?: string;
 }
 
 export const VISITOR_CONFIRMATION_SUBJECT = `We've received your message — ${SITE_NAME}`;
@@ -28,15 +30,14 @@ export const VISITOR_CONFIRMATION_SUBJECT = `We've received your message — ${S
 export function buildVisitorConfirmationEmail(
   options: VisitorConfirmationOptions = {},
 ): EmailContent {
+  const complianceNotice = options.complianceNotice ?? COMPLIANCE_NOTICE_LONG;
   const intro = `Thanks for contacting ${SITE_NAME}. We've received your message and a representative will reply to this address within ${INQUIRY_RESPONSE_HOURS} hours.`;
 
   const followUp = options.replyToAddress
     ? `If you need to add anything, reply to this email or write to ${options.replyToAddress}.`
     : "If you need to add anything, simply reply to this email.";
 
-  const text = ["Hello,", "", intro, "", followUp, "", COMPLIANCE_NOTICE_LONG, "", SITE_NAME].join(
-    "\n",
-  );
+  const text = ["Hello,", "", intro, "", followUp, "", complianceNotice, "", SITE_NAME].join("\n");
 
   const html = `<!doctype html>
 <html lang="en">
@@ -56,7 +57,7 @@ export function buildVisitorConfirmationEmail(
       </p>
 
       <p style="margin:0;padding-top:16px;border-top:1px solid #e2e2e4;font-size:12px;line-height:1.6;color:#58585d;">
-        ${escapeHtml(COMPLIANCE_NOTICE_LONG)}<br /><br />
+        ${escapeHtml(complianceNotice)}<br /><br />
         ${escapeHtml(SITE_NAME)}
       </p>
     </div>

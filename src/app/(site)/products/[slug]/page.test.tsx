@@ -29,6 +29,10 @@ vi.mock("@/services/container", () => ({
   }),
 }));
 
+vi.mock("@/features/content/services/content.server", () => ({
+  getContent: async () => ({ short: "Research use only", long: "Research use only." }),
+}));
+
 import * as page from "@/app/(site)/products/[slug]/page";
 
 const props = (slug: string) => ({ params: Promise.resolve({ slug }) }) as never;

@@ -54,7 +54,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     label: "Content",
     href: "/admin/content",
     icon: FileTextIcon,
-    available: false,
+    available: true,
     minRole: "editor",
   },
   {

@@ -234,7 +234,7 @@ describe("update", () => {
     expect(result).toMatchObject({ success: false, code: "VERSION_CONFLICT" });
   });
 
-  it("treats a product copied from Supabase (no version) as version 0", async () => {
+  it("treats a product from the migration (no version) as version 0", async () => {
     repo.seed(source("2", { version: undefined }));
     const stored = repo.items.get("PRODUCT#2|META");
     delete stored?.version;

@@ -7,7 +7,7 @@ import type { CoaLabId } from "@/features/coa/constants/labs";
 
 /**
  * The format each laboratory's own report codes follow. Written from every code in
- * `coaReports.ts` (Axiom `AX-2026-1759-FVQU`, Bioviridian `COA9409`) and tested against all of them.
+ * the labs' published reports (Axiom `AX-2026-0001-AAAA`, Bioviridian `COA0009` show the shape) and tested against samples.
  */
 export const LAB_CODE_PATTERNS: Readonly<Record<CoaLabId, RegExp>> = {
   axiom: /^AX-\d{4}-\d{4}-[A-Z0-9]{4}$/,
@@ -15,8 +15,8 @@ export const LAB_CODE_PATTERNS: Readonly<Record<CoaLabId, RegExp>> = {
 };
 
 export const LAB_CODE_EXAMPLES: Readonly<Record<CoaLabId, string>> = {
-  axiom: "AX-2026-1759-FVQU",
-  bioviridian: "COA9409",
+  axiom: "AX-2026-0001-AAAA",
+  bioviridian: "COA0009",
 };
 
 /** A report issued to another company: no lab, no code, nothing of ours to verify (D27). */

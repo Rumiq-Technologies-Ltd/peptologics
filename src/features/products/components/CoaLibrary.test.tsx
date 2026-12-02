@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { COA_ENTRIES } from "@/features/coa/constants/coaReports";
+import { TEST_COA_ENTRIES } from "@/test/fixtures/coaEntries";
 import { CoaLibrary } from "@/features/products/components/CoaLibrary";
 import { makeProduct } from "@/test/factories";
 
@@ -27,7 +27,7 @@ function header(dialog: HTMLElement): HTMLElement {
 }
 
 function open(name: RegExp) {
-  render(<CoaLibrary products={products} entries={COA_ENTRIES} />);
+  render(<CoaLibrary products={products} entries={TEST_COA_ENTRIES} />);
   const user = userEvent.setup();
   const trigger = screen.getByRole("button", { name });
   return { user, trigger };
@@ -35,7 +35,7 @@ function open(name: RegExp) {
 
 describe("CoaLibrary", () => {
   it("lists only products with a COA entry", () => {
-    render(<CoaLibrary products={products} entries={COA_ENTRIES} />);
+    render(<CoaLibrary products={products} entries={TEST_COA_ENTRIES} />);
 
     expect(screen.getAllByRole("button", { name: /^View COA/ })).toHaveLength(6);
     expect(screen.queryByText("NoCoa")).not.toBeInTheDocument();
@@ -47,13 +47,13 @@ describe("CoaLibrary", () => {
 
     const dialog = screen.getByRole("dialog");
     const pdf = within(dialog).getByRole("link", { name: /Open PDF/ });
-    expect(pdf).toHaveAttribute("href", "/coa/AX-2026-1759-FVQU.pdf");
+    expect(pdf).toHaveAttribute("href", "/coa/AX-2026-0001-AAAA.pdf");
     expect(pdf).toHaveAttribute("target", "_blank");
     expect(pdf).toHaveAttribute("rel", expect.stringContaining("noopener"));
     expect(pdf).toHaveAttribute("rel", expect.stringContaining("noreferrer"));
     expect(within(dialog).getByRole("link", { name: /Verify with lab/ })).toHaveAttribute(
       "href",
-      "https://axiomanalyticslab.com/verify?coa=AX-2026-1759-FVQU",
+      "https://axiomanalyticslab.com/verify?coa=AX-2026-0001-AAAA",
     );
     expect(within(dialog).getByText("99.51%")).toBeInTheDocument();
     expect(within(dialog).queryByRole("img")).not.toBeInTheDocument();
@@ -64,10 +64,10 @@ describe("CoaLibrary", () => {
     await user.click(trigger);
 
     await user.click(screen.getByRole("button", { name: "Previous certificate · 10 mg lot" }));
-    expect(screen.getByText("Tesa10-260101-054")).toBeInTheDocument();
+    expect(screen.getByText("TEST-LOT-05")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to current certificate" }));
-    expect(screen.getByText("TSM-260101-010")).toBeInTheDocument();
+    expect(screen.getByText("TEST-LOT-04")).toBeInTheDocument();
   });
 
   it("shows link-only reports with copyable codes, no file and no previous certificate", async () => {
@@ -82,7 +82,7 @@ describe("CoaLibrary", () => {
 
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     await user.click(within(dialog).getAllByRole("button", { name: "Copy code" })[0]!);
-    expect(writeText).toHaveBeenCalledWith("AX-2026-4286-S5HS");
+    expect(writeText).toHaveBeenCalledWith("AX-2026-0006-FFFF");
     expect(within(dialog).getByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 

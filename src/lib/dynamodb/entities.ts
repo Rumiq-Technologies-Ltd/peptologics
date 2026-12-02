@@ -2,12 +2,11 @@
  * The single-table layout (ADR-035): key formats and item builders.
  *
  * Deliberately free of runtime imports, aliases and `server-only`. The app's repositories
- * and the Supabase migration script (`scripts/migrate-supabase-to-dynamodb.ts`, run with
- * plain Node) both build items here, so the two can never disagree about a key format.
+ * and the one-off scripts (run with plain Node) both build items here, so the two can never
+ * disagree about a key format.
  *
  * Attribute names are the old Postgres column names (snake_case). That keeps the existing
- * product mapper usable unchanged and makes a row-by-row comparison against Supabase a
- * plain field comparison. A null column is an absent attribute.
+ * product mapper usable unchanged. A null column is an absent attribute.
  */
 
 export interface TableKey {
@@ -132,8 +131,8 @@ export interface ProductSource {
   created_at?: string | null;
   updated_at?: string | null;
   /**
-   * Optimistic-lock counter, bumped by every admin write. Items copied from Supabase have
-   * none: a missing version counts as 0, and the first write makes it 1.
+   * Optimistic-lock counter, bumped by every admin write. Items written by the
+   * migration have none: a missing version counts as 0, and the first write makes it 1.
    */
   version?: number;
   /** Slugs this product used to have (D26). Each has a `slug_redirect` guard. */
@@ -249,7 +248,7 @@ export interface OrderSource {
   deleted_at?: string | null;
   /**
    * Optimistic-lock counter, bumped by every admin write (D41). Orders created by the site
-   * or copied from Supabase have none: a missing version counts as 0.
+   * or by the migration have none: a missing version counts as 0.
    */
   version?: number;
 }

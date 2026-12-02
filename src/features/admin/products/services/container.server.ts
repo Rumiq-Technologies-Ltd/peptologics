@@ -9,7 +9,7 @@ import { env } from "@/lib/env";
 
 /**
  * Wires the admin product services once per server instance. The admin runs on DynamoDB only
- * (D35), so unlike the public catalog there is no Supabase variant to choose.
+ * (D35).
  */
 interface ProductAdminContainer {
   products: ProductAdminService;

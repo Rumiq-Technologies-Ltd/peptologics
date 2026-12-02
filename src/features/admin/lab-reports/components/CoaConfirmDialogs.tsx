@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DEFAULT_PREVIOUS_LABEL } from "@/features/coa/constants/coaReports";
+import { DEFAULT_PREVIOUS_LABEL } from "@/features/coa/constants/coaEntry";
 import { MAX_PREVIOUS_LABEL_LENGTH } from "@/features/admin/lab-reports/utils/coaRules";
 import { previousLabelSchema } from "@/features/admin/lab-reports/validation/coaReport.schema";
 

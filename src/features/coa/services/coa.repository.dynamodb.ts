@@ -2,7 +2,7 @@ import "server-only";
 
 import { queryAllItems } from "@/features/admin/services/adminCommit";
 import { buildCoaEntry, type StoredCoaReport } from "@/features/coa/services/coaEntry.mapper";
-import type { CoaEntry } from "@/features/coa/constants/coaReports";
+import type { CoaEntry } from "@/features/coa/constants/coaEntry";
 import type { CoaLabId } from "@/features/coa/constants/labs";
 import { getTableName } from "@/lib/dynamodb/client.server";
 import { COA_REPORTS_PARTITION, INDEX, type Item } from "@/lib/dynamodb/entities";

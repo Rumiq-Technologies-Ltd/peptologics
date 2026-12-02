@@ -58,8 +58,8 @@ const CONTENT_SECURITY_POLICY = [
   `script-src 'self' 'unsafe-inline'${DEV_SCRIPT_SRC}`,
   // Tailwind emits a stylesheet, but Next inlines critical CSS and injects style tags.
   "style-src 'self' 'unsafe-inline'",
-  // data: for the generated OG/icon images; https: so client-supplied product
-  // photography in Supabase Storage works without another deploy.
+  // data: for the generated OG/icon images; https: so product photography on the media CDN
+  // works without another deploy.
   "img-src 'self' data: https:",
   "font-src 'self' data:",
   // The browser talks to our own origin only, plus (admin product images) a direct PUT to the
@@ -104,36 +104,8 @@ const ADMIN_HEADERS = [
 ];
 
 /**
- * The Supabase Storage host, derived from the project URL rather than hardcoded.
- *
- * `products.image_url` is empty today — the catalog is intentionally image-free, since
- * stock vial photography on a research reagent implies human use. When the client does
- * supply product photography it will live in Supabase Storage, and `next/image` refuses
- * any remote host not listed here. Deriving the pattern means a project change cannot
- * silently break image optimisation.
- */
-function supabaseImagePattern() {
-  const url = process.env.SUPABASE_URL;
-  if (!url) return [];
-
-  try {
-    return [
-      {
-        protocol: "https" as const,
-        hostname: new URL(url).hostname,
-        pathname: "/storage/v1/object/public/**",
-      },
-    ];
-  } catch {
-    // A malformed URL is caught properly by the Zod env schema at runtime. Failing the
-    // build here would give a far worse error message for the same mistake.
-    return [];
-  }
-}
-
-/**
  * The media CDN host for product images uploaded through the admin, derived from the public
- * base URL like the Supabase pattern above. Only `/products/*` is ever served from it.
+ * base URL. Only `/products/*` is ever served from it.
  */
 function mediaImagePattern() {
   const base = process.env.NEXT_PUBLIC_MEDIA_BASE_URL;
@@ -173,7 +145,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp"],
 
   images: {
-    remotePatterns: [...supabaseImagePattern(), ...mediaImagePattern()],
+    remotePatterns: [...mediaImagePattern()],
     // AVIF first, WebP as the fallback: both are widely supported and materially
     // smaller than the JPEG or PNG a supplier will send us.
     formats: ["image/avif", "image/webp"],

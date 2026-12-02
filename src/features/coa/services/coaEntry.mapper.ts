@@ -1,5 +1,5 @@
 import type { CoaLabId } from "@/features/coa/constants/labs";
-import type { CoaEntry, CoaReport, PreviousCoaReport } from "@/features/coa/constants/coaReports";
+import type { CoaEntry, CoaReport, PreviousCoaReport } from "@/features/coa/constants/coaEntry";
 
 /**
  * Turns one product's stored lab reports into the `CoaEntry` the library renders. Pure, and

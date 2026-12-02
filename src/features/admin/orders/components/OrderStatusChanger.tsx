@@ -43,8 +43,9 @@ export function OrderStatusChanger({ orderId, version, status }: OrderStatusChan
         Status
       </h2>
       <div className="mt-3 flex flex-wrap items-end gap-3">
+        {/* The heading above already says "Status": the label stays for screen readers only. */}
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Order status
+          <span className="sr-only">Order status</span>
           <select
             className="border-input bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm outline-none focus-visible:ring-[3px]"
             value={selected}

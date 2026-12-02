@@ -368,6 +368,14 @@ No delete, password or attribute-update action is used or allowed. Without the p
 friendly "not allowed to manage staff yet" message and nothing else breaks. Invitation emails come from Cognito's
 default sender (`no-reply@verificationemail.com`, 50 a day), not from SES.
 
+### DynamoDB `DeleteItem` (scoped)
+
+Two admin features delete items: erasing a customer (ADR-045: the customer item, its lookup guard and its order links) and
+changing a discount's code (ADR-044: the old code guard). The compute role of each branch therefore needs a **scoped**
+`dynamodb:DeleteItem` on the one table, only for keys beginning `CUSTOMER#`, `CUSTOMERKEY#` and `DISCOUNTCODE#` (condition
+`dynamodb:LeadingKeys`). No other item can be deleted. Staging: done 2026-12-02. **Production: add it at release**, before the push
+to `main`; without it Erase and a code change fail with "unable to save" and nothing else breaks.
+
 ## Notification channels
 
 **Email is the only channel.** A second channel was removed at the client's request (ADR-023). There

@@ -94,7 +94,8 @@ export function authorizeAdmin(options: AdminAccessOptions): Promise<AdminAccess
 
 /**
  * For pages and server actions. Disabled is a 404, signed out goes to sign-in, and a signed-in
- * person without the right group goes to "No access". Returns the session when allowed.
+ * person without any group goes to "No access", and an Editor on an Owner-only page sees
+ * "Only the Owner can open this page". Returns the session when allowed.
  */
 export async function requireAdmin(options: AdminAccessOptions): Promise<AdminAccess> {
   const result = await authorizeAdmin(options);
@@ -107,6 +108,9 @@ export async function requireAdmin(options: AdminAccessOptions): Promise<AdminAc
       redirect(ADMIN_PATHS.signIn);
     case "bad_origin":
       throw new Error("Cross-origin admin request refused.");
+    case "forbidden":
+      // Signed in with a role, but the page needs a higher one: say so, never bounce to the home.
+      redirect(ADMIN_PATHS.ownerOnly);
     default:
       redirect(ADMIN_PATHS.noAccess);
   }

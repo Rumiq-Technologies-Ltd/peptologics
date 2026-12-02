@@ -353,6 +353,21 @@ for the site origin (`PUT`), a CloudFront distribution with origin access contro
 `s3:DeleteObject` on `uploads/*`. Then set `NEXT_PUBLIC_MEDIA_BUCKET_NAME` and
 `NEXT_PUBLIC_MEDIA_BASE_URL`. The existing `public/products/*` images keep working.
 
+### Staff management (Cognito permission)
+
+The Staff screen (ADR-043) calls Cognito from the server, with the compute role and no keys; no new variable (the
+pool is `NEXT_PUBLIC_COGNITO_USER_POOL_ID`). The compute role of each branch needs one inline policy, limited to
+**that environment's user pool ARN** (staging pool on staging, production pool at release), allowing exactly:
+
+`cognito-idp:ListUsers`, `cognito-idp:ListUsersInGroup`, `cognito-idp:AdminCreateUser` (also used with
+`MessageAction=RESEND` to send an invitation again), `cognito-idp:AdminAddUserToGroup`,
+`cognito-idp:AdminRemoveUserFromGroup`, `cognito-idp:AdminDisableUser`, `cognito-idp:AdminEnableUser`,
+`cognito-idp:AdminUserGlobalSignOut`.
+
+No delete, password or attribute-update action is used or allowed. Without the policy the Staff screen shows a
+friendly "not allowed to manage staff yet" message and nothing else breaks. Invitation emails come from Cognito's
+default sender (`no-reply@verificationemail.com`, 50 a day), not from SES.
+
 ## Notification channels
 
 **Email is the only channel.** A second channel was removed at the client's request (ADR-023). There

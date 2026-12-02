@@ -23,6 +23,19 @@ describe("AdminNav", () => {
     expect(screen.queryByText("Lab reports")).not.toBeInTheDocument();
   });
 
+  it("shows Staff and Activity to an owner and hides them from an editor completely", () => {
+    const { rerender } = render(<AdminNav role="owner" />);
+    expect(screen.getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/admin/staff");
+    expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute(
+      "href",
+      "/admin/activity",
+    );
+
+    rerender(<AdminNav role="editor" />);
+    expect(screen.queryByText("Staff")).not.toBeInTheDocument();
+    expect(screen.queryByText("Activity")).not.toBeInTheDocument();
+  });
+
   it("lists every other item for an editor, in order", () => {
     render(<AdminNav role="editor" />);
     const labels = screen.getAllByRole("listitem").map((item) => item.textContent);
@@ -42,8 +55,8 @@ describe("AdminNav", () => {
     render(<AdminNav role="owner" />);
 
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    // Home, Products, Orders, Lab reports and Content (Phases 2–5) are links; the rest wait.
-    expect(screen.getAllByRole("link")).toHaveLength(5);
+    // Home, Products, Orders, Lab reports, Content, Activity and Staff are links; the rest wait.
+    expect(screen.getAllByRole("link")).toHaveLength(7);
     expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute(
       "href",
       "/admin/products",

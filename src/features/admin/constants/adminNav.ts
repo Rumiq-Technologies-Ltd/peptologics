@@ -1,9 +1,11 @@
 import {
+  ActivityIcon,
   FlaskConicalIcon,
   FileTextIcon,
   HomeIcon,
   PackageIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   ShoppingBagIcon,
   TagIcon,
   UsersIcon,
@@ -56,6 +58,22 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     icon: FileTextIcon,
     available: true,
     minRole: "editor",
+  },
+  {
+    label: "Activity",
+    href: "/admin/activity",
+    icon: ActivityIcon,
+    available: true,
+    // Owner only (D47).
+    minRole: "owner",
+  },
+  {
+    label: "Staff",
+    href: "/admin/staff",
+    icon: ShieldCheckIcon,
+    available: true,
+    // Owner only and hidden from Editors completely (D47).
+    minRole: "owner",
   },
   {
     label: "Discounts",

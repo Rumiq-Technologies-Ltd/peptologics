@@ -1170,3 +1170,40 @@ free HTML would add risk for no gain.
 - Google text (titles, descriptions, share-card text) stays in code; the disclaimer gate and no-JavaScript notice
   keep their own wording.
 - Staff text is free; there is no word blocklist (D25), so the naming rule is by hand.
+
+## ADR-043 — Staff management through the admin, Cognito from the server, Owner only
+
+**Status** Accepted (D47, 2026-12-02) · Admin workstream, Phase 6 (Chat 19)
+
+**Context.** Until now only the control chat could invite, re-role or remove staff, in the Cognito console. The
+Owner asked for a Staff screen, an activity log screen, a home summary and a clear "Only the Owner" message (D47).
+
+**Decision.**
+
+- **Cognito stays the directory.** No staff table in DynamoDB; the list is read from the pool (email, role, status,
+  created date only). One small client (`src/lib/admin/cognitoStaff.server.ts`) behind a `StaffDirectory` port,
+  one `StaffService` for the rules. Calls use the server's IAM role, limited to one pool per environment
+  (`docs/deployment.md`); the pool ID is the existing public variable.
+- **The site never handles a credential.** Cognito creates the user and emails its own temporary password
+  (3 days); "Send invitation again" is `AdminCreateUser` with `MessageAction=RESEND`.
+- **Owner only, hidden from Editors.** Nav, home card, pages and every action check Owner on the server; an
+  Editor sees "Only the Owner can open this page" (`/admin/owner-only`).
+- **Guards.** Not on yourself; never the last enabled Owner (a person in both groups is an Owner); email validated
+  and lower-cased; confirm step for role change and turn-off.
+- **Sign-out on change.** Role change and turn-off call `AdminUserGlobalSignOut`; the access token already issued
+  lasts up to 30 minutes, so the screen says "within 30 minutes".
+- **No delete** in the admin: turning someone off is reversible.
+- **Audit.** `staff_*` actions; target `<email> (<sub>)` so the line stays readable (staff email is already the one
+  personal datum in the log); role changes record `{from, to}`. The audit write follows the Cognito call and is
+  not transactional with it (Cognito has no transaction); a failed audit write is logged, the action stands.
+- **Activity screen** reads `AUDIT#<month>` only (Query, newest first, filters inside the partition, cursor paging).
+  The home summary reads existing keys and indexes; no new index.
+
+**Consequences.**
+
+- Two Owners acting in the same second could both pass the last-Owner check (no atomic guard in Cognito); the
+  list is re-read before each write and there are few Owners.
+- Invitation email is from Cognito's default sender (50 a day, may land in spam); changing that means setting the
+  pool to send through SES, a separate AWS change.
+- A role change or turn-off is effective within 30 minutes, not instantly.
+- Settings (build settings) and Google text are not part of this phase.

@@ -91,8 +91,8 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
 
       {linkOnly ? (
         <p className="text-ink-700 mt-3 text-sm">
-          PL3 and PL2 reports are link-only: customers are sent to the lab&apos;s own record, so no
-          file can be added.
+          PL3, PL2 and Elora reports are link-only: customers are sent to the lab&apos;s own record,
+          so no file can be added.
         </p>
       ) : null}
 

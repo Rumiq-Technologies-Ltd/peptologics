@@ -86,7 +86,7 @@ export interface CoaAdminService {
 }
 
 const LINK_ONLY_MESSAGE =
-  "PL3 and PL2 reports are link-only: the lab's own record is the report, so no file can be added.";
+  "PL3, PL2 and Elora reports are link-only: the lab's own record is the report, so no file can be added.";
 const CONFLICT_MESSAGE = "This report changed since you opened it. Reload.";
 const VALIDATION_MESSAGE = "Check the highlighted fields and try again.";
 const NO_PRODUCT_MESSAGE = "That product no longer exists.";

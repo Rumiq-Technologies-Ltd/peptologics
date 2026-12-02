@@ -100,12 +100,14 @@ describe("accreditation claims", () => {
 });
 
 describe("link-only products", () => {
-  it("are pl3-* and pl2-* slugs", () => {
+  it("are pl3-*, pl2-* and elora-* slugs", () => {
     expect(isLinkOnlySlug("pl3-10mg")).toBe(true);
     expect(isLinkOnlySlug("pl3-30mg")).toBe(true);
     expect(isLinkOnlySlug("pl2-30mg")).toBe(true);
+    expect(isLinkOnlySlug("elora-5mg")).toBe(true);
     expect(isLinkOnlySlug("ipamorelin-10mg")).toBe(false);
     expect(isLinkOnlySlug("xpl3-10mg")).toBe(false);
+    expect(isLinkOnlySlug("xelora-5mg")).toBe(false);
   });
 });
 

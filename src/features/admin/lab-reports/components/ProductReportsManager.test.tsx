@@ -101,10 +101,10 @@ describe("ProductReportsManager", () => {
     expect(screen.getByText(/Not shown on Lab Testing/)).toBeInTheDocument();
   });
 
-  it("explains PL3 and PL2 are link-only", () => {
+  it("explains PL3, PL2 and Elora are link-only", () => {
     renderManager(detail({ linkOnly: true }));
 
-    expect(screen.getByText(/PL3 and PL2 reports are link-only/)).toBeInTheDocument();
+    expect(screen.getByText(/PL3, PL2 and Elora reports are link-only/)).toBeInTheDocument();
   });
 
   describe("archive", () => {

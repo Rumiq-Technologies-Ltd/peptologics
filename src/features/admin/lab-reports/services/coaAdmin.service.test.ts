@@ -504,6 +504,17 @@ describe("lists", () => {
     expect((await service.getDetail("p1"))?.linkOnly).toBe(false);
   });
 
+  it("treats an elora product as link-only: no file, link-only report allowed (D46)", async () => {
+    repo.seedProduct("p5", "elora-5mg");
+
+    const withFile = await service.addReport("p5", { ...AXIOM, file: "/coa/a.pdf" }, ACTOR);
+    expect(withFile).toMatchObject({ success: false, code: "VALIDATION_FAILED" });
+    expect(withFile.success ? [] : withFile.fieldErrors?.file).toHaveLength(1);
+
+    expect((await service.addReport("p5", AXIOM, ACTOR)).success).toBe(true);
+    expect((await service.getDetail("p5"))?.linkOnly).toBe(true);
+  });
+
   it("keeps archived products' reports", async () => {
     repo.seedProduct("p4", "old-10mg", "archived");
     expect((await service.addReport("p4", AXIOM, ACTOR)).success).toBe(true);

@@ -46,9 +46,15 @@ export function isValidLabCode(labId: CoaLabId, code: string): boolean {
   return LAB_CODE_PATTERNS[labId].test(code);
 }
 
-/** PL3 and PL2 reports are link-only: no scan, image or PDF is shown or stored (D22, D25). */
+/** Slug prefixes of the products whose reports are link-only (D22, D25, D46). */
+const LINK_ONLY_PREFIXES = ["pl3-", "pl2-", "elora-"] as const;
+
+/**
+ * PL3, PL2 and Elora reports are link-only: no scan, image or PDF is shown or stored (D22, D25;
+ * Elora from D46, because its report prints the product's old name).
+ */
 export function isLinkOnlySlug(slug: string): boolean {
-  return slug.startsWith("pl3-") || slug.startsWith("pl2-");
+  return LINK_ONLY_PREFIXES.some((prefix) => slug.startsWith(prefix));
 }
 
 // --- Files --------------------------------------------------------------------

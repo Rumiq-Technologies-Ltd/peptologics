@@ -125,9 +125,9 @@ describe("invite", () => {
 describe("resendInvite", () => {
   it("uses Cognito's own RESEND option", async () => {
     cognito.on(AdminCreateUserCommand).resolves({});
-    await directory.resendInvite("inv");
+    await directory.resendInvite("inv@example.com");
     expect(cognito.commandCalls(AdminCreateUserCommand)[0].args[0].input).toMatchObject({
-      Username: "inv",
+      Username: "inv@example.com",
       MessageAction: "RESEND",
     });
   });

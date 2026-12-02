@@ -169,12 +169,12 @@ export function createCognitoStaffDirectory(
         return { id: username, sub };
       }),
 
-    resendInvite: (id) =>
+    resendInvite: (email) =>
       run("resendInvite", async () => {
         await client.send(
           new AdminCreateUserCommand({
             UserPoolId: userPoolId,
-            Username: id,
+            Username: email,
             // Cognito's own "send the welcome message again" option, not an email company.
             MessageAction: "RESEND",
             DesiredDeliveryMediums: ["EMAIL"],

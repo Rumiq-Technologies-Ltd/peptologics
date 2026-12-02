@@ -137,7 +137,7 @@ describe("resendInvite", () => {
     const result = await service().resendInvite("inv", actor);
 
     expect(result.success).toBe(true);
-    expect(directory.resendInvite).toHaveBeenCalledWith("inv");
+    expect(directory.resendInvite).toHaveBeenCalledWith("inv@example.com");
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "staff_invite_sent_again",

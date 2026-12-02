@@ -42,6 +42,12 @@ const OPEN_NOTIFICATION_STATUSES: readonly string[] = ["pending", "failed"];
 
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+/** The partition of the site settings (D50). */
+export const SETTINGS_PARTITION = "SETTINGS#site";
+
+/** Sort-key prefix of a settings group inside `SETTINGS#site`. */
+export const SETTINGS_SK_PREFIX = "GROUP#";
+
 export const keys = {
   product: (productId: string): TableKey => ({ PK: `PRODUCT#${productId}`, SK: "META" }),
   slugGuard: (slug: string): TableKey => ({ PK: `SLUG#${slug}`, SK: "GUARD" }),
@@ -69,6 +75,13 @@ export const keys = {
     PK: `CONTENT#${page}`,
     SK: `${CONTENT_SK_PREFIX}${section}`,
   }),
+  /** One settings group per item, all in one partition so the site reads them with one Query (D50). */
+  settingsGroup: (group: string): TableKey => ({
+    PK: SETTINGS_PARTITION,
+    SK: `${SETTINGS_SK_PREFIX}${group}`,
+  }),
+  /** The marker that says a recipient list had a successful test email (D50). */
+  settingsRecipientsTest: { PK: SETTINGS_PARTITION, SK: "TEST#recipients" } satisfies TableKey,
   /** A discount, its code guard and its per-customer use items (D48, ADR-044). */
   discount: (discountId: string): TableKey => ({ PK: `DISCOUNT#${discountId}`, SK: "META" }),
   /** Guards a code so two discounts can never share it. `code` is the canonical form. */
@@ -495,6 +508,44 @@ export function buildContentSectionItem(section: ContentSectionSource): Item {
     ...keys.contentSection(section.page, section.section),
     entity: "content_section",
   });
+}
+
+// --- Settings (D50) ---------------------------------------------------------------
+
+/** One settings group: its current values and a version for optimistic concurrency. */
+export interface SettingsGroupSource {
+  group: string;
+  content: Record<string, unknown>;
+  version: number;
+  updated_at: string;
+  updated_by: string;
+}
+
+export function buildSettingsGroupItem(source: SettingsGroupSource): Item {
+  return compact({
+    ...source,
+    ...keys.settingsGroup(source.group),
+    entity: "settings_group",
+  });
+}
+
+/** Proof that SES accepted a test email for exactly this list. Replaced by the next test; expires by TTL on `expires_at`. */
+export interface SettingsRecipientsTestSource {
+  /** SHA-256 of the sorted, lower-cased list. */
+  list_hash: string;
+  /**
+   * The version of the recipients group the test was made against. A save only accepts a marker for
+   * the version it replaces, so a marker is used up by the save that bumps the version (the app
+   * role cannot delete settings items).
+   */
+  for_version: number;
+  tested_at: string;
+  /** Epoch seconds; the table's TTL attribute. */
+  expires_at: number;
+}
+
+export function buildSettingsRecipientsTestItem(source: SettingsRecipientsTestSource): Item {
+  return compact({ ...source, ...keys.settingsRecipientsTest, entity: "settings_test" });
 }
 
 // --- Customers (D49, ADR-045) -------------------------------------------------

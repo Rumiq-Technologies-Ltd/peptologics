@@ -1,5 +1,7 @@
 import type { z } from "zod";
 
+import { DEFAULT_MINIMUM_AGE } from "@/features/settings/constants/defaults";
+
 import {
   aboutAsideSchema,
   aboutMainSchema,
@@ -35,6 +37,8 @@ import {
   RESEARCH_USE_ONLY_DEFAULT,
   SHIPPING_DEFAULT,
   TERMS_DEFAULT,
+  buildResearchUseOnlyDefault,
+  buildTermsDefault,
 } from "./defaults.legal";
 
 /**
@@ -50,6 +54,13 @@ export type ContentAccess = "editor" | "owner";
 /** What a save refreshes: given pages, or everything under the public layout. */
 export type RefreshTarget = { paths: readonly string[] } | "site";
 
+/** Values from Settings that some shipped text follows (D50). */
+export interface ContentContext {
+  minimumAge: number;
+}
+
+export const DEFAULT_CONTENT_CONTEXT: ContentContext = { minimumAge: DEFAULT_MINIMUM_AGE };
+
 export interface SectionDefinition<S extends z.ZodType = z.ZodType> {
   page: string;
   section: string;
@@ -59,6 +70,8 @@ export interface SectionDefinition<S extends z.ZodType = z.ZodType> {
   access: ContentAccess;
   schema: S;
   defaults: z.output<S>;
+  /** Shipped text that follows a setting (the minimum age). Absent for fixed text. */
+  defaultsFor?: (context: ContentContext) => z.output<S>;
   refresh: RefreshTarget;
 }
 
@@ -198,6 +211,7 @@ export const SECTIONS = {
     access: owner,
     schema: legalPageSchema,
     defaults: TERMS_DEFAULT,
+    defaultsFor: ({ minimumAge }) => buildTermsDefault(minimumAge),
     refresh: { paths: ["/terms"] },
   }),
   "legal-shipping/page": define({
@@ -218,6 +232,7 @@ export const SECTIONS = {
     access: owner,
     schema: legalPageSchema,
     defaults: RESEARCH_USE_ONLY_DEFAULT,
+    defaultsFor: ({ minimumAge }) => buildResearchUseOnlyDefault(minimumAge),
     refresh: { paths: ["/research-use-only"] },
   }),
   "compliance/notices": define({
@@ -258,6 +273,20 @@ export const CONTENT_PAGES = [
   { id: "legal-research-use-only", label: "Legal: Research-Use-Only Policy" },
   { id: "compliance", label: "Compliance notices" },
 ] as const;
+
+/** The shipped text of a section, following Settings where it should. */
+export function defaultsOf<I extends SectionId>(
+  id: I,
+  context: ContentContext = DEFAULT_CONTENT_CONTEXT,
+): SectionContent<I> {
+  const definition: SectionDefinition = SECTIONS[id];
+  return (definition.defaultsFor?.(context) ?? definition.defaults) as SectionContent<I>;
+}
+
+/** Whether a section's shipped text follows a setting. */
+export function followsSettings(id: SectionId): boolean {
+  return Boolean((SECTIONS[id] as SectionDefinition).defaultsFor);
+}
 
 export function sectionIdsOfPage(page: string): SectionId[] {
   return (Object.keys(SECTIONS) as SectionId[]).filter((id) => SECTIONS[id].page === page);

@@ -3,7 +3,9 @@ import { logger } from "@/lib/logger";
 
 import {
   SECTIONS,
+  defaultsOf,
   sectionIdsOfPage,
+  type ContentContext,
   type SectionContent,
   type SectionId,
 } from "@/features/content/constants/registry";
@@ -22,15 +24,16 @@ export type PageItems = Readonly<Record<string, Item>>;
 export function resolveSection<I extends SectionId>(
   id: I,
   item: Item | undefined,
+  context?: ContentContext,
 ): SectionContent<I> {
   const definition = SECTIONS[id];
-  if (!item) return definition.defaults as SectionContent<I>;
+  if (!item) return defaultsOf(id, context);
 
   const parsed = definition.schema.safeParse(item.content);
   if (parsed.success) return parsed.data as SectionContent<I>;
 
   logger.warn("content_section_unreadable", { section: id });
-  return definition.defaults as SectionContent<I>;
+  return defaultsOf(id, context);
 }
 
 export interface ContentService {

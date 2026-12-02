@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getContentRepository } from "@/features/content/services/content.server";
+import { getPublicSettings } from "@/features/settings/services/settings.server";
 import { getS3Client } from "@/lib/aws/s3.server";
 import { env } from "@/lib/env";
 
@@ -29,7 +30,10 @@ export function getContentAdmin(): ContentAdminContainer {
       : null;
 
   container = {
-    content: createContentAdminService({ repository: getContentRepository() }),
+    content: createContentAdminService({
+      repository: getContentRepository(),
+      getContext: async () => ({ minimumAge: (await getPublicSettings()).minimumAge }),
+    }),
     images,
   };
   return container;

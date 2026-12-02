@@ -25,6 +25,8 @@ export function activityHref(action: string, target: string | null): string | nu
     return SAFE_SEGMENT.test(target) ? `/admin/orders/${encodeURIComponent(target)}` : null;
   }
 
+  if (action.startsWith("settings_")) return "/admin/settings";
+
   if (/^content_(saved|restored)$/.test(action)) {
     const [page, section, ...rest] = target.split("/");
     return page &&

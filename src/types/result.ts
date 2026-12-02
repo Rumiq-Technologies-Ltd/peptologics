@@ -16,6 +16,7 @@ export type ServiceErrorCode =
   | "PERSISTENCE_FAILED"
   | "VERSION_CONFLICT"
   | "SLUG_TAKEN"
+  | "INQUIRIES_PAUSED"
   | "UNEXPECTED";
 
 export interface ServiceFailure {

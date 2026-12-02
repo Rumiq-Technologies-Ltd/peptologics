@@ -9,8 +9,6 @@ import { ContactForm } from "@/features/contact/components/ContactForm";
  * the keyboard rather than class names.
  */
 
-vi.mock("@/lib/env.client", () => ({ contactEmail: "hello@peptologics.com" }));
-
 const fetchMock = vi.fn();
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -39,7 +37,7 @@ afterEach(() => {
 
 describe("ContactForm", () => {
   it("labels every field and the submit button", () => {
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveAttribute("type", "email");
@@ -48,7 +46,7 @@ describe("ContactForm", () => {
   });
 
   it("keeps the honeypot away from keyboard and screen-reader users", () => {
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     const honeypot = document.getElementById("leave-blank-field");
 
@@ -58,7 +56,7 @@ describe("ContactForm", () => {
 
   it("shows a specific error for each empty field and sends nothing", async () => {
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await user.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -72,7 +70,7 @@ describe("ContactForm", () => {
   it("sends the fields with the honeypot and an elapsed time, then shows success", async () => {
     fetchMock.mockResolvedValue(jsonResponse(201, { success: true, message: "ok", data: {} }));
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await fillValidForm(user);
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -97,7 +95,7 @@ describe("ContactForm", () => {
     let resolveFetch: (response: Response) => void = () => {};
     fetchMock.mockReturnValue(new Promise<Response>((resolve) => (resolveFetch = resolve)));
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await fillValidForm(user);
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -113,7 +111,7 @@ describe("ContactForm", () => {
   it("can be completed and submitted from the keyboard alone", async () => {
     fetchMock.mockResolvedValue(jsonResponse(201, { success: true, message: "ok", data: {} }));
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await user.tab();
     expect(screen.getByLabelText("Name")).toHaveFocus();
@@ -141,7 +139,7 @@ describe("ContactForm", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await fillValidForm(user);
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -159,7 +157,7 @@ describe("ContactForm", () => {
   it("shows the same fallback when the network fails", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await fillValidForm(user);
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -180,7 +178,7 @@ describe("ContactForm", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await fillValidForm(user);
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -202,7 +200,7 @@ describe("ContactForm", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<ContactForm />);
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
 
     await fillValidForm(user);
     await user.click(screen.getByRole("button", { name: "Send message" }));
@@ -211,5 +209,27 @@ describe("ContactForm", () => {
     expect(screen.getByLabelText("Email")).toHaveAccessibleDescription(
       /Enter a valid email address/,
     );
+  });
+});
+
+describe("ContactForm when the server says inquiries are paused (D50)", () => {
+  it("replaces the form with the owner's message, in a calm state and not an error", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(503, {
+        success: false,
+        message: "We are closed until 5 January.",
+        code: "INQUIRIES_PAUSED",
+      }),
+    );
+    const user = userEvent.setup();
+    render(<ContactForm contactEmail="hello@peptologics.com" />);
+
+    await fillValidForm(user);
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+
+    const notice = await screen.findByTestId("inquiries-paused");
+    expect(notice).toHaveTextContent("We are closed until 5 January.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Message")).not.toBeInTheDocument();
   });
 });

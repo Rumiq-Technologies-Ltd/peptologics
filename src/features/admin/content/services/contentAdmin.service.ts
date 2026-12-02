@@ -10,8 +10,11 @@ import type {
 } from "@/features/admin/content/types";
 import {
   CONTENT_PAGES,
+  DEFAULT_CONTENT_CONTEXT,
   SECTIONS,
+  defaultsOf,
   sectionIdsOfPage,
+  type ContentContext,
   type ContentAccess,
   type SectionId,
 } from "@/features/content/constants/registry";
@@ -44,6 +47,8 @@ import { fail, ok, type ServiceResult } from "@/types/result";
 
 export interface ContentAdminDeps {
   repository: ContentRepository;
+  /** Settings the shipped text follows (the minimum age, D50). Defaults when absent or failing. */
+  getContext?: () => Promise<ContentContext>;
   now?: () => Date;
 }
 
@@ -94,20 +99,35 @@ function same(a: unknown, b: unknown): boolean {
 
 export function createContentAdminService({
   repository,
+  getContext,
   now = () => new Date(),
 }: ContentAdminDeps): ContentAdminService {
-  function toEdit(id: SectionId, item: Item | null): SectionEdit {
+  async function context(): Promise<ContentContext> {
+    try {
+      return (await getContext?.()) ?? DEFAULT_CONTENT_CONTEXT;
+    } catch (error) {
+      logger.warn("content_context_unavailable", { error });
+      return DEFAULT_CONTENT_CONTEXT;
+    }
+  }
+
+  function toEdit(
+    id: SectionId,
+    item: Item | null,
+    ctx: ContentContext = DEFAULT_CONTENT_CONTEXT,
+  ): SectionEdit {
     const definition = SECTIONS[id];
+    const defaults = defaultsOf(id, ctx);
     const parsed = item ? definition.schema.safeParse(item.content) : null;
     const readable = parsed?.success === true;
     // Parsed too, so key order matches a saved value and "no change" compares like with like.
-    const shipped = definition.schema.safeParse(definition.defaults);
+    const shipped = definition.schema.safeParse(defaults);
 
     return {
       id,
       label: definition.label,
       description: definition.description,
-      content: readable ? parsed.data : shipped.success ? shipped.data : definition.defaults,
+      content: readable ? parsed.data : shipped.success ? shipped.data : defaults,
       version: storedVersion(item),
       isDefault: !item,
       unreadable: Boolean(item) && !readable,
@@ -175,6 +195,7 @@ export function createContentAdminService({
         sectionIdsOfPage(page.id).every((id) => canEdit(role, SECTIONS[id].access)),
       );
 
+      const ctx = await context();
       return Promise.all(
         visible.map(async (page): Promise<PageSummary> => {
           const items = await repository.listPageItems(page.id);
@@ -183,7 +204,7 @@ export function createContentAdminService({
             const item = items.find(
               (candidate) => candidate.SK === `SECTION#${definition.section}`,
             );
-            const edit = toEdit(id, item ?? null);
+            const edit = toEdit(id, item ?? null, ctx);
             return {
               id,
               label: definition.label,
@@ -201,7 +222,7 @@ export function createContentAdminService({
 
     async getForEdit(id) {
       const { page, section } = SECTIONS[id];
-      return toEdit(id, await repository.getSectionItem(page, section));
+      return toEdit(id, await repository.getSectionItem(page, section), await context());
     },
 
     async save(id, expectedVersion, input, actor) {
@@ -217,7 +238,8 @@ export function createContentAdminService({
       const current = storedVersion(existing);
       if (current !== expectedVersion) return fail("VERSION_CONFLICT", CONFLICT_MESSAGE);
 
-      const live = toEdit(id, existing);
+      const ctx = await context();
+      const live = toEdit(id, existing, ctx);
       if (!live.unreadable && same(parsed.data, live.content)) {
         return ok({ edit: live, changed: false });
       }
@@ -226,7 +248,7 @@ export function createContentAdminService({
       // The first edit keeps the shipped text as version 0, so it can be restored too.
       const kept: ContentHistoryEntry = existing
         ? { version: current, saved_at: String(existing.updated_at), content: existing.content }
-        : { version: 0, content: definition.defaults };
+        : { version: 0, content: defaultsOf(id, ctx) };
 
       const built = checkedItem(id, {
         page: definition.page,
@@ -250,7 +272,7 @@ export function createContentAdminService({
       );
       if (!written.success) return written;
 
-      return ok({ edit: toEdit(id, built.data), changed: true });
+      return ok({ edit: toEdit(id, built.data, ctx), changed: true });
     },
 
     async restorePrevious(id, expectedVersion, actor) {

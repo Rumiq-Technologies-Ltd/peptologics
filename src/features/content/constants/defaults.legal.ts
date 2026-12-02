@@ -1,4 +1,5 @@
-import { MINIMUM_AGE, SITE_NAME } from "@/constants/site";
+import { SITE_NAME } from "@/constants/site";
+import { DEFAULT_MINIMUM_AGE } from "@/features/settings/constants/defaults";
 
 import type { LegalBlock, LegalPage } from "@/features/content/validation/sections.schema";
 
@@ -91,7 +92,8 @@ export const PRIVACY_DEFAULT: LegalPage = {
   ],
 };
 
-export const TERMS_DEFAULT: LegalPage = {
+/** The Terms of Use with the minimum age from Settings (D50). */
+export const buildTermsDefault = (minimumAge: number): LegalPage => ({
   eyebrow: "Legal",
   title: "Terms of Use",
   blocks: [
@@ -100,7 +102,7 @@ export const TERMS_DEFAULT: LegalPage = {
     ),
     heading("1. Eligibility"),
     paragraph(
-      `You must be at least ${MINIMUM_AGE} years of age and either a qualified researcher or acting on behalf of a licensed research institution or business. You are responsible for holding any licence, registration, or institutional approval that applies to you.`,
+      `You must be at least ${minimumAge} years of age and either a qualified researcher or acting on behalf of a licensed research institution or business. You are responsible for holding any licence, registration, or institutional approval that applies to you.`,
     ),
     heading("2. Research use only"),
     paragraph(
@@ -147,7 +149,7 @@ export const TERMS_DEFAULT: LegalPage = {
     heading("10. Contact"),
     paragraph("Questions about these terms can be sent through our contact page."),
   ],
-};
+});
 
 export const SHIPPING_DEFAULT: LegalPage = {
   eyebrow: "Ordering",
@@ -210,7 +212,8 @@ export const SHIPPING_DEFAULT: LegalPage = {
   ],
 };
 
-export const RESEARCH_USE_ONLY_DEFAULT: LegalPage = {
+/** The Research-Use-Only Policy with the minimum age from Settings (D50). */
+export const buildResearchUseOnlyDefault = (minimumAge: number): LegalPage => ({
   eyebrow: "Compliance",
   title: "Research-Use-Only Policy",
   blocks: [
@@ -245,7 +248,7 @@ export const RESEARCH_USE_ONLY_DEFAULT: LegalPage = {
     paragraph(`To purchase from ${SITE_NAME} you must:`),
     list(
       [
-        `Be at least ${MINIMUM_AGE} years of age.`,
+        `Be at least ${minimumAge} years of age.`,
         "Be a qualified researcher, or be purchasing on behalf of a licensed research institution or business, for lawful laboratory use only.",
         "Hold any licence, registration, or institutional approval that applies to you in your jurisdiction.",
       ],
@@ -271,4 +274,8 @@ export const RESEARCH_USE_ONLY_DEFAULT: LegalPage = {
       "Access to this website is conditional on acknowledging this policy. If you do not accept it, you must not use this website. See also our Terms of Use and Privacy Policy.",
     ),
   ],
-};
+});
+
+export const TERMS_DEFAULT: LegalPage = buildTermsDefault(DEFAULT_MINIMUM_AGE);
+export const RESEARCH_USE_ONLY_DEFAULT: LegalPage =
+  buildResearchUseOnlyDefault(DEFAULT_MINIMUM_AGE);

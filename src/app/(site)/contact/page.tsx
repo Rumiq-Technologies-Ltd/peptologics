@@ -10,7 +10,8 @@ import { ROUTES } from "@/constants/routes";
 import { SITE_NAME } from "@/constants/site";
 import { getContent } from "@/features/content/services/content.server";
 import { ContactForm } from "@/features/contact/components/ContactForm";
-import { contactEmail } from "@/lib/env.client";
+import { InquiriesPausedNotice } from "@/features/settings/components/InquiriesPausedNotice";
+import { getPublicSettings } from "@/features/settings/services/settings.server";
 
 /**
  * Contact page.
@@ -31,7 +32,8 @@ export const metadata: Metadata = {
 };
 
 export default async function ContactPage() {
-  const intro = await getContent("contact/intro");
+  const [intro, settings] = await Promise.all([getContent("contact/intro"), getPublicSettings()]);
+  const { contactEmail, phone, address, replyTimeNote, pause } = settings;
 
   return (
     <>
@@ -42,8 +44,13 @@ export default async function ContactPage() {
           <h2 id="message-heading" className="text-h2 text-ink-950 font-bold">
             Send us a message
           </h2>
+          {replyTimeNote ? <p className="text-ink-600 mt-2 text-sm">{replyTimeNote}</p> : null}
           <div className="mt-6">
-            <ContactForm />
+            {pause.active ? (
+              <InquiriesPausedNotice message={pause.message} />
+            ) : (
+              <ContactForm contactEmail={contactEmail} />
+            )}
           </div>
         </div>
       </Section>
@@ -85,9 +92,25 @@ export default async function ContactPage() {
               </Button>
             ) : (
               // Rendered rather than hidden, so the channel is not silently missing
-              // if the environment variable has not been set yet.
+              // if no address has been set yet.
               <p className="text-ink-500 mt-5 text-sm">Email address coming soon.</p>
             )}
+            {/* Optional details from Settings: nothing at all when empty (D50). */}
+            {phone ? (
+              <p className="mt-3 text-sm">
+                <a
+                  href={`tel:${phone.replace(/[^0-9+]/g, "")}`}
+                  className="text-brand-600 font-medium underline underline-offset-2"
+                >
+                  {phone}
+                </a>
+              </p>
+            ) : null}
+            {address ? (
+              <address className="text-ink-700 mt-3 text-sm whitespace-pre-line not-italic">
+                {address}
+              </address>
+            ) : null}
           </article>
         </div>
       </Section>

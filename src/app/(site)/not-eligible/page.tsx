@@ -4,8 +4,8 @@ import Link from "next/link";
 import { Section } from "@/components/layout/Section";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
-import { MINIMUM_AGE, SITE_NAME } from "@/constants/site";
-import { contactEmail } from "@/lib/env.client";
+import { SITE_NAME } from "@/constants/site";
+import { getPublicSettings } from "@/features/settings/services/settings.server";
 
 /**
  * Where "Decline and exit" goes.
@@ -22,7 +22,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function NotEligiblePage() {
+export default async function NotEligiblePage() {
+  const { contactEmail, minimumAge } = await getPublicSettings();
+
   return (
     <Section className="min-h-[60vh]">
       <div className="mx-auto max-w-xl">
@@ -36,7 +38,7 @@ export default function NotEligiblePage() {
 
         <p className="text-ink-700 mt-4">
           Our products are supplied strictly for in-vitro laboratory research. Purchasers must be at
-          least {MINIMUM_AGE} and either a qualified researcher or acting on behalf of a licensed
+          least {minimumAge} and either a qualified researcher or acting on behalf of a licensed
           research institution or business.
         </p>
 

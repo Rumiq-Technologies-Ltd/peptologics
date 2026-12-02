@@ -40,6 +40,8 @@ export interface CustomerConfirmationOptions {
   replyToAddress?: string;
   /** The research-use-only notice (editable by the Owner, D46). Defaults to the shipped text. */
   complianceNotice?: string;
+  /** The Owner's reply-time line (Settings, D50). When set it replaces the fixed "within N hours" promise. */
+  replyTimeNote?: string;
 }
 
 export function buildCustomerConfirmationEmail(
@@ -61,7 +63,9 @@ export function buildCustomerConfirmationEmail(
 
   const subject = `We've received your inquiry — ${orderNumber}`;
 
-  const responseLine = `A representative will contact you within ${INQUIRY_RESPONSE_HOURS} hours to confirm availability, lot documentation and the final pricing.`;
+  const responseLine = options.replyTimeNote
+    ? `${options.replyTimeNote} A representative will confirm availability, lot documentation and the final pricing.`
+    : `A representative will contact you within ${INQUIRY_RESPONSE_HOURS} hours to confirm availability, lot documentation and the final pricing.`;
 
   const text = [
     `Hi ${firstName},`,

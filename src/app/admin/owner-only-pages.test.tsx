@@ -45,6 +45,9 @@ vi.mock("@/features/content/constants/registry", async (importOriginal) => impor
 vi.mock("@/features/admin/content/services/container.server", () => ({
   getContentAdmin: () => ({}),
 }));
+vi.mock("@/features/admin/settings/services/container.server", () => ({
+  getSettingsAdmin: () => ({ getOverview: vi.fn() }),
+}));
 
 import DiscountsPage from "@/app/admin/(protected)/discounts/page";
 import NewDiscountPage from "@/app/admin/(protected)/discounts/new/page";
@@ -52,6 +55,7 @@ import EditDiscountPage from "@/app/admin/(protected)/discounts/[id]/page";
 import ActivityPage from "@/app/admin/(protected)/activity/page";
 import LabReportsPage from "@/app/admin/(protected)/lab-reports/page";
 import OwnerOnlyPage from "@/app/admin/(protected)/owner-only/page";
+import SettingsPage from "@/app/admin/(protected)/settings/page";
 import StaffPage from "@/app/admin/(protected)/staff/page";
 import { SECTIONS } from "@/features/content/constants/registry";
 import ContentSectionPage from "@/app/admin/(protected)/content/[page]/[section]/page";
@@ -71,6 +75,7 @@ beforeEach(() => {
 describe("Owner-only areas", () => {
   it.each([
     ["Staff", () => StaffPage()],
+    ["Settings", () => SettingsPage()],
     ["Discounts", () => DiscountsPage()],
     ["New discount", () => NewDiscountPage()],
     [

@@ -14,6 +14,8 @@ import { MESSAGES } from "@/constants/messages";
 import { ROUTES } from "@/constants/routes";
 import { cartActions, useCartCouponCode, useCartSummary } from "@/hooks/useCart";
 import { getAcknowledgementTimestamp } from "@/features/disclaimer/acknowledgement";
+import { useComplianceConfig } from "@/features/disclaimer/complianceConfig";
+import { InquiriesPausedNotice } from "@/features/settings/components/InquiriesPausedNotice";
 import { InquiryField } from "@/features/inquiry/components/InquiryField";
 import type { InquiryResult } from "@/features/inquiry/types/inquiry";
 import type { Product } from "@/features/products/types/product";
@@ -60,8 +62,11 @@ export function InquiryForm({ catalog }: InquiryFormProps) {
   const router = useRouter();
   const { lines, totals } = useCartSummary(catalog);
   const couponCode = useCartCouponCode();
+  const compliance = useComplianceConfig();
 
   const [formError, setFormError] = useState<string | null>(null);
+  /** The owner's message, when the server says inquiries are paused (D50). */
+  const [pausedMessage, setPausedMessage] = useState<string | null>(null);
   const errorSummaryRef = useRef<HTMLDivElement>(null);
 
   /**
@@ -160,7 +165,7 @@ export function InquiryForm({ catalog }: InquiryFormProps) {
             mountedAt.current === null
               ? undefined
               : Math.round(performance.now() - mountedAt.current),
-          ruoAcknowledgedAt: getAcknowledgementTimestamp(),
+          ruoAcknowledgedAt: getAcknowledgementTimestamp(compliance),
           /*
            * The code, not the discount. The server re-evaluates it against its own
            * subtotal and its own coupon table, so this is a claim to be checked rather
@@ -174,6 +179,12 @@ export function InquiryForm({ catalog }: InquiryFormProps) {
       const payload = (await response.json()) as ApiResponse<InquiryResult>;
 
       if (!payload.success) {
+        if (payload.code === "INQUIRIES_PAUSED") {
+          // A calm state of its own, with the owner's words: not an error to retry.
+          setPausedMessage(payload.message);
+          return;
+        }
+
         const matched = payload.errors ? applyServerFieldErrors(payload.errors) : false;
 
         // Only surface the envelope message in the summary when it does not simply
@@ -208,6 +219,8 @@ export function InquiryForm({ catalog }: InquiryFormProps) {
 
   const fieldErrorCount = Object.keys(errors).length;
   const hasSummary = Boolean(formError) || fieldErrorCount > 0;
+
+  if (pausedMessage !== null) return <InquiriesPausedNotice message={pausedMessage} />;
 
   return (
     <form

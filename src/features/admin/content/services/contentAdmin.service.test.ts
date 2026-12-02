@@ -381,3 +381,26 @@ describe("canEdit", () => {
     expect(canEdit("editor", "owner")).toBe(false);
   });
 });
+
+describe("legal text that follows the minimum age (D50)", () => {
+  function withAge(age: number | "fails"): ContentAdminService {
+    return createContentAdminService({
+      repository: repo,
+      getContext: async () => {
+        if (age === "fails") throw new Error("settings unreachable");
+        return { minimumAge: age };
+      },
+    });
+  }
+
+  it("shows the unedited Terms with the age from Settings, so saving it never writes a stale number", async () => {
+    const edit = await withAge(18).getForEdit("legal-terms/page");
+    expect(edit.isDefault).toBe(true);
+    expect(JSON.stringify(edit.content)).toContain("at least 18 years of age");
+  });
+
+  it("keeps the shipped 21 when Settings cannot be read", async () => {
+    const edit = await withAge("fails").getForEdit("legal-terms/page");
+    expect(JSON.stringify(edit.content)).toContain("at least 21 years of age");
+  });
+});

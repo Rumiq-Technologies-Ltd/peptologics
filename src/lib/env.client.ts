@@ -13,9 +13,6 @@ export const siteUrl: string = (
   process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
 ).replace(/\/+$/, "");
 
-/** Public contact email, shown in the footer and on the contact page. */
-export const contactEmail: string | undefined = process.env.NEXT_PUBLIC_CONTACT_EMAIL || undefined;
-
 /**
  * The public address product images are served from (the CloudFront domain), no trailing slash.
  * Read by the product schema so the browser and the server accept the same image addresses.

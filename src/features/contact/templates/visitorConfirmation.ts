@@ -23,6 +23,8 @@ export interface VisitorConfirmationOptions {
   replyToAddress?: string;
   /** The research-use-only notice (editable by the Owner, D46). Defaults to the shipped text. */
   complianceNotice?: string;
+  /** The Owner's reply-time line (Settings, D50). When set it replaces the fixed "within N hours" promise. */
+  replyTimeNote?: string;
 }
 
 export const VISITOR_CONFIRMATION_SUBJECT = `We've received your message — ${SITE_NAME}`;
@@ -31,7 +33,9 @@ export function buildVisitorConfirmationEmail(
   options: VisitorConfirmationOptions = {},
 ): EmailContent {
   const complianceNotice = options.complianceNotice ?? COMPLIANCE_NOTICE_LONG;
-  const intro = `Thanks for contacting ${SITE_NAME}. We've received your message and a representative will reply to this address within ${INQUIRY_RESPONSE_HOURS} hours.`;
+  const intro = options.replyTimeNote
+    ? `Thanks for contacting ${SITE_NAME}. We've received your message. ${options.replyTimeNote}`
+    : `Thanks for contacting ${SITE_NAME}. We've received your message and a representative will reply to this address within ${INQUIRY_RESPONSE_HOURS} hours.`;
 
   const followUp = options.replyToAddress
     ? `If you need to add anything, reply to this email or write to ${options.replyToAddress}.`

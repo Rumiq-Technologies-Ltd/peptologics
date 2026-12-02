@@ -55,6 +55,8 @@ export interface InquiryServiceDeps {
   rateLimit: RateLimitService;
   notifications: NotificationService;
   discounts: DiscountService;
+  /** Whether inquiries are paused right now (D50). Unknown must mean not paused. Never throws. */
+  getPause?: () => Promise<{ active: boolean; message: string }>;
 }
 
 /**
@@ -72,6 +74,7 @@ export function createInquiryService({
   rateLimit,
   notifications,
   discounts,
+  getPause,
 }: InquiryServiceDeps): InquiryService {
   /**
    * Prices the requested lines from the catalog.
@@ -155,6 +158,10 @@ export function createInquiryService({
       if (input.items.length === 0) {
         return fail("EMPTY_SELECTION", MESSAGES.inquiry.emptySelection);
       }
+
+      // Refused on the server too, not only hidden in the browser (D50). Nothing is saved or sent.
+      const pause = await getPause?.();
+      if (pause?.active) return fail("INQUIRIES_PAUSED", pause.message);
 
       const verdict = await rateLimit.checkInquiry(context.clientKey);
 

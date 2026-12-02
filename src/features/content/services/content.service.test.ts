@@ -83,3 +83,33 @@ describe("createContentService", () => {
     );
   });
 });
+
+describe("shipped legal text that follows the minimum age (D50)", () => {
+  const text = (id: "legal-terms/page" | "legal-research-use-only/page", age?: number) =>
+    JSON.stringify(
+      resolveSection(id, undefined, age === undefined ? undefined : { minimumAge: age }),
+    );
+
+  it("states the age from Settings in the Terms and the Research-Use-Only Policy", () => {
+    expect(text("legal-terms/page", 18)).toContain("at least 18 years of age");
+    expect(text("legal-terms/page", 18)).not.toContain("at least 21");
+    expect(text("legal-research-use-only/page", 25)).toContain("Be at least 25 years of age.");
+  });
+
+  it("states 21 when no setting is given", () => {
+    expect(text("legal-terms/page")).toContain("at least 21 years of age");
+  });
+
+  it("leaves a page the Owner edited in Content alone, whatever the setting", () => {
+    const edited = { SK: "SECTION#page", content: SECTIONS["legal-terms/page"].defaults };
+    expect(resolveSection("legal-terms/page", edited, { minimumAge: 18 })).toEqual(
+      SECTIONS["legal-terms/page"].defaults,
+    );
+  });
+
+  it("does not change text that does not follow a setting", () => {
+    expect(resolveSection("legal-privacy/page", undefined, { minimumAge: 18 })).toBe(
+      SECTIONS["legal-privacy/page"].defaults,
+    );
+  });
+});

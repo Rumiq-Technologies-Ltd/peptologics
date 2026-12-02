@@ -59,6 +59,12 @@ export interface ContactServiceDeps {
   config: ContactEmailConfig;
   /** The research-use-only notice for the visitor's email (Owner-editable, D46). */
   getComplianceNotice?: () => Promise<string | undefined>;
+  /** Who receives the company email (Settings, else Amplify). Defaults to `config.companyTo`. Never throws. */
+  getRecipients?: () => Promise<string[]>;
+  /** The public contact email and reply-time line from Settings (D50). Never throws. */
+  getReplyContext?: () => Promise<{ contactEmail?: string; replyTimeNote?: string }>;
+  /** Whether inquiries are paused right now (D50). Unknown must mean not paused. Never throws. */
+  getPause?: () => Promise<{ active: boolean; message: string }>;
 }
 
 export interface ContactService {
@@ -93,6 +99,9 @@ export function createContactService({
   sendMessage,
   config,
   getComplianceNotice,
+  getRecipients = async () => config.companyTo,
+  getReplyContext,
+  getPause,
 }: ContactServiceDeps): ContactService {
   async function sendToCompany(input: ContactRequest, recipients: string[]): Promise<boolean> {
     const content = buildCompanyMessageEmail(input);
@@ -121,10 +130,12 @@ export function createContactService({
   async function sendConfirmation(
     input: ContactRequest,
     replyTo: string | undefined,
+    replyTimeNote: string | undefined,
   ): Promise<void> {
     const content = buildVisitorConfirmationEmail({
       replyToAddress: replyTo,
       complianceNotice: await getComplianceNotice?.(),
+      replyTimeNote,
     });
 
     try {
@@ -156,6 +167,11 @@ export function createContactService({
         return ok(RECEIVED);
       }
 
+      // Refused on the server too, not only hidden in the browser (D50). After the spam filters
+      // so a bot still costs nothing, before the rate limit so a refused visitor uses no allowance.
+      const pause = await getPause?.();
+      if (pause?.active) return fail("INQUIRIES_PAUSED", pause.message);
+
       const verdict = await rateLimit.checkContact(context.clientKey);
 
       if (!verdict.allowed) {
@@ -166,7 +182,7 @@ export function createContactService({
         });
       }
 
-      const recipients = config.companyTo;
+      const recipients = await getRecipients();
 
       if (!config.configured || recipients.length === 0) {
         // Not stored anywhere, so claiming success would lose the message silently.
@@ -178,7 +194,8 @@ export function createContactService({
         return fail("UNEXPECTED", MESSAGES.contact.failed);
       }
 
-      await sendConfirmation(input, recipients[0]);
+      const reply = (await getReplyContext?.()) ?? {};
+      await sendConfirmation(input, reply.contactEmail ?? recipients[0], reply.replyTimeNote);
 
       return ok(RECEIVED);
     },

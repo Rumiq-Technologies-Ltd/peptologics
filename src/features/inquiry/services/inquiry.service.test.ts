@@ -82,6 +82,7 @@ function makeHarness(
     created?: boolean;
     discounts?: FakeDiscountRepository;
     discountDropped?: boolean;
+    pause?: { active: boolean; message: string };
   } = {},
 ): Harness {
   const catalog = options.catalog ?? [pl3];
@@ -112,6 +113,9 @@ function makeHarness(
     rateLimit: { checkInquiry } as unknown as RateLimitService,
     notifications: { dispatch } as unknown as NotificationService,
     discounts: createDiscountService({ repository: options.discounts ?? legacyRepository() }),
+    getPause: options.pause
+      ? async () => options.pause as { active: boolean; message: string }
+      : undefined,
   });
 
   return { service, create, dispatch, checkInquiry, findByIds };
@@ -496,5 +500,42 @@ describe("discounts", () => {
     expect(result.success).toBe(true);
     expect(create.mock.calls[0]?.[0]).toMatchObject({ discountCents: 0 });
     expect(result).toMatchObject({ data: { discountNotice: "unchecked" } });
+  });
+});
+
+describe("paused inquiries (D50)", () => {
+  const paused = { active: true, message: "We are closed until 5 January." };
+
+  it("refuses on the server with the owner's message, and saves, prices and sends nothing", async () => {
+    const { service, create, dispatch, checkInquiry, findByIds } = makeHarness({ pause: paused });
+
+    const result = await service.submit(makeInput(), context);
+
+    expect(result).toMatchObject({
+      success: false,
+      code: "INQUIRIES_PAUSED",
+      message: "We are closed until 5 January.",
+    });
+    expect(create).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(findByIds).not.toHaveBeenCalled();
+    // A refused visitor does not use up their rate-limit allowance.
+    expect(checkInquiry).not.toHaveBeenCalled();
+  });
+
+  it("accepts as usual when the pause is off", async () => {
+    const { service, create } = makeHarness({ pause: { active: false, message: "" } });
+
+    expect((await service.submit(makeInput(), context)).success).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("still gives a bot the same silent success, so a pause does not reveal the filters", async () => {
+    const { service, create } = makeHarness({ pause: paused });
+
+    const result = await service.submit(makeInput({ honeypot: "filled" }), context);
+
+    expect(result.success).toBe(true);
+    expect(create).not.toHaveBeenCalled();
   });
 });

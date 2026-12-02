@@ -165,7 +165,7 @@ Today these live in **Amplify environment variables**. The Amplify build spec wr
 | `INQUIRY_SES_CONFIGURATION_SET`                               | `peptologics-prod`. Required in production                                                                               |
 | `INQUIRY_NOTIFICATION_FROM`                                   | `PeptoLogics <inquiries@peptologics.com>`: note the space before `<`                                                     |
 | `INQUIRY_NOTIFICATION_TO`                                     | Where inquiries land. Comma-separated for several recipients                                                             |
-| `NEXT_PUBLIC_CONTACT_EMAIL`                                   | Public address shown in the footer and on the contact page                                                               |
+| `NEXT_PUBLIC_CONTACT_EMAIL`                                   | Public address shown in the footer and on the contact page, until the Owner saves one in Settings (D50)                  |
 | `NEXT_PUBLIC_COGNITO_USER_POOL_ID` / `_CLIENT_ID` / `_DOMAIN` | Admin sign-in (ADR-038, [admin.md](./admin.md)). Not secrets. Set all three or none. Production from the Stage 4 cutover |
 | `NEXT_PUBLIC_MEDIA_BUCKET_NAME` / `_BASE_URL`                 | Admin product images (ADR-039). Not secrets. Set both or neither. Base URL is the CloudFront address, no `/` at the end  |
 | `REVALIDATE_SECRET`                                           | 24 random bytes hex. Secret                                                                                              |

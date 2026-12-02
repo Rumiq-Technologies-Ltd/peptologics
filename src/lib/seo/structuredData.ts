@@ -31,8 +31,16 @@ function absolute(path: string): string {
  * `@id` is stable and reused by every other node that references the publisher, so the
  * graph describes one organisation rather than a new one per page.
  */
+/** Contact details from Settings (D50), exactly as the footer shows them. Absent when empty. */
+export interface OrganizationContact {
+  telephone?: string;
+  /** Lines separated by a newline, as typed in Settings. */
+  address?: string;
+}
+
 export function buildOrganizationSchema(
   complianceNotice: string = COMPLIANCE_NOTICE_LONG,
+  contact: OrganizationContact = {},
 ): JsonLdNode {
   return {
     "@context": "https://schema.org",
@@ -45,6 +53,9 @@ export function buildOrganizationSchema(
     // Research-use-only is a material fact about what this company supplies, so it
     // belongs in the machine-readable description too.
     disambiguatingDescription: complianceNotice,
+    // Only when filled, and the same words the footer shows.
+    ...(contact.telephone ? { telephone: contact.telephone } : {}),
+    ...(contact.address ? { address: contact.address.split("\n").join(", ") } : {}),
   };
 }
 

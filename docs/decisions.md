@@ -1321,3 +1321,33 @@ email>` maps the email to that id, so the email is never a key and the key is no
 - Staff notes on an order are free text and may hold personal details; erase keeps them and warns.
 - Customer contact details cannot be edited by hand: a typo stays until a newer inquiry replaces it.
 - Customer-only discounts are a later phase.
+
+## ADR-046 — Settings: four Owner-only groups in DynamoDB, the code and Amplify as fallbacks (D50)
+
+**Status.** Accepted 2026-12-02. Replaces the earlier "no Settings screen" answer (D47).
+
+**Decision.** `/admin/settings` is Owner only and holds four groups: store details, email recipients, pause inquiries and
+compliance values. Each group is one item (`SETTINGS#site` / `GROUP#<group>`), versioned with optimistic concurrency, read with
+one Query, and saved in one transaction with its audit item, exactly as Content (ADR-042). No new environment variable and no AWS
+change.
+
+- **Fallbacks, never failures.** A missing, unreadable or unreachable group gives the value from the code (compliance, empty
+  store details, not paused) or from Amplify (`NEXT_PUBLIC_CONTACT_EMAIL`, `INQUIRY_NOTIFICATION_TO`). The per-send reads have a
+  1.5 second timeout. A pause that cannot be read means "not paused", so an outage never blocks an inquiry.
+- **Recipients need a test.** A list is saved only after SES accepted a test email for exactly that list, proven by a marker
+  item for the version it was tested against, valid 15 minutes and used up by the save that bumps the version (the app role cannot delete settings items, so nothing is deleted). Test emails are limited to 5 an hour. Accepted is not delivered, and the screen says so.
+- **The pause is enforced on the server**, in both services, with its own error code (`INQUIRIES_PAUSED`, 503), before the rate
+  limit. The end time is compared with the clock at each check.
+- **Compliance changes are confirmed** and the server refuses them without the confirm. A minimum-age change raises an
+  acknowledgement version stored in the visitor's record, so everyone confirms again. The shipped Terms and Research-Use-Only
+  text follow the age; a legal page edited in Content keeps its own number and is named in the pop-up.
+- **Client code gets the values by a provider**, not by a server import; the pre-paint script is built from the same values.
+
+**Consequences.**
+
+- `MINIMUM_AGE`, `RUO_ACKNOWLEDGEMENT_DAYS` and `RUO_STORAGE_VERSION` are gone from `site.ts`; their defaults live in
+  `src/features/settings/constants/defaults.ts`.
+- `NEXT_PUBLIC_CONTACT_EMAIL` is now read only as the fallback, on the server.
+- A new recipient list cannot be saved on a site with email off (staging); real delivery is checked on live.
+- Every public page now reads the settings once per revalidation (one Query).
+- A visitor on a cached page can see the pause or its end up to a minute late; the server check is exact.

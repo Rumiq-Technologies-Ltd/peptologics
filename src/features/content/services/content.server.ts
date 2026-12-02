@@ -4,9 +4,12 @@ import { cache } from "react";
 
 import {
   SECTIONS,
+  followsSettings,
   type SectionContent,
   type SectionId,
 } from "@/features/content/constants/registry";
+
+import { getPublicSettings } from "@/features/settings/services/settings.server";
 
 import { createDynamoContentRepository } from "./content.repository.dynamodb";
 import type { ContentRepository } from "./content.repository";
@@ -31,5 +34,9 @@ const loadPage = cache((page: string): Promise<PageItems> =>
 /** The current text of a section, or the text that ships in the code. */
 export async function getContent<I extends SectionId>(id: I): Promise<SectionContent<I>> {
   const items = await loadPage(SECTIONS[id].page);
-  return resolveSection(id, items[SECTIONS[id].section]);
+  // Only the text that follows a setting (the minimum age) waits for the settings read.
+  const context = followsSettings(id)
+    ? { minimumAge: (await getPublicSettings()).minimumAge }
+    : undefined;
+  return resolveSection(id, items[SECTIONS[id].section], context);
 }

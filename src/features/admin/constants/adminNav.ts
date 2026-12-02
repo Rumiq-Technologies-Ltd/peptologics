@@ -94,7 +94,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     label: "Settings",
     href: "/admin/settings",
     icon: SettingsIcon,
-    available: false,
+    available: true,
     minRole: "owner",
   },
 ];

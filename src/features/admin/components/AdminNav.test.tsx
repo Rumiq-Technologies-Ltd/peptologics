@@ -50,12 +50,12 @@ describe("AdminNav", () => {
     ]);
   });
 
-  it("makes Home a current-page link and the unbuilt items disabled, non-focusable text", () => {
+  it("makes Home a current-page link and every built item a link", () => {
     render(<AdminNav role="owner" />);
 
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    // Home, Products, Orders, Lab reports, Content, Activity, Staff, Discounts and Customers are links; Settings waits.
-    expect(screen.getAllByRole("link")).toHaveLength(9);
+    // Home, Products, Orders, Lab reports, Content, Activity, Staff, Discounts, Customers and Settings.
+    expect(screen.getAllByRole("link")).toHaveLength(10);
     expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute(
       "href",
       "/admin/products",
@@ -74,7 +74,11 @@ describe("AdminNav", () => {
       "href",
       "/admin/customers",
     );
-    expect(screen.getAllByText("Coming soon")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/admin/settings",
+    );
+    expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
   });
 
   it("closes the drawer through onNavigate and is reachable by keyboard", async () => {

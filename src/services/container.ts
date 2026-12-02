@@ -32,6 +32,7 @@ import { parseRecipients, sendEmail } from "@/lib/email";
 import { customerConfirmationFrom, env, isEmailConfigured } from "@/lib/env";
 import { withRetry } from "@/lib/resilience";
 import { getContent } from "@/features/content/services/content.server";
+import { getSettingsService } from "@/features/settings/services/settings.server";
 import { createEmailService } from "@/services/email.service";
 import { createDynamoNotificationRepository } from "@/services/notification.repository.dynamodb";
 import { createNotificationService } from "@/services/notification.service";
@@ -80,6 +81,12 @@ function createRepositories() {
   };
 }
 
+/** Settings that the email and form services read on each use (D50). Each call never throws. */
+async function getReplyContext(): Promise<{ contactEmail?: string; replyTimeNote?: string }> {
+  const { contactEmail, replyTimeNote } = await getSettingsService().getPublic();
+  return { contactEmail, replyTimeNote };
+}
+
 /** The Owner-editable research-use-only notice, for emails (D46). Never throws: the default stands in. */
 async function getComplianceNotice(): Promise<string> {
   return (await getContent("compliance/notices")).long;
@@ -93,7 +100,11 @@ function buildContainer(): Container {
   const discounts = createDiscountService({ repository: createDynamoDiscountRepository() });
 
   const notifications = createNotificationService({
-    email: createEmailService({ getComplianceNotice }),
+    email: createEmailService({
+      getComplianceNotice,
+      getRecipients: () => getSettingsService().getRecipients(),
+      getReplyContext,
+    }),
     repository: repositories.notifications,
   });
 
@@ -111,6 +122,7 @@ function buildContainer(): Container {
       rateLimit,
       notifications,
       discounts,
+      getPause: () => getSettingsService().getPause(),
     }),
 
     // Email only, nothing stored (D33). Shares the transport, retry budget and rate-limit
@@ -123,6 +135,9 @@ function buildContainer(): Container {
           operationName: "email.sendContact",
         }),
       getComplianceNotice,
+      getRecipients: () => getSettingsService().getRecipients(),
+      getReplyContext,
+      getPause: () => getSettingsService().getPause(),
       config: {
         configured: isEmailConfigured,
         companyFrom: env.INQUIRY_NOTIFICATION_FROM ?? "",

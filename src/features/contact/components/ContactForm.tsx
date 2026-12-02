@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MESSAGES } from "@/constants/messages";
 import { InquiryField } from "@/features/inquiry/components/InquiryField";
-import { contactEmail } from "@/lib/env.client";
+import { InquiriesPausedNotice } from "@/features/settings/components/InquiriesPausedNotice";
 import {
   CONTACT_MESSAGE_MAX_LENGTH,
   contactFieldsSchema,
@@ -41,8 +41,10 @@ import type { ApiResponse } from "@/types/api";
 /** The honeypot's DOM id and name. Matches no autofill heuristic. */
 const HONEYPOT_FIELD = "leave-blank-field";
 
-export function ContactForm() {
+export function ContactForm({ contactEmail }: { contactEmail?: string }) {
   const [formError, setFormError] = useState<string | null>(null);
+  /** The owner's message, when the server says inquiries are paused (D50). */
+  const [pausedMessage, setPausedMessage] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
   const errorSummaryRef = useRef<HTMLDivElement>(null);
@@ -120,6 +122,12 @@ export function ContactForm() {
         return;
       }
 
+      if (payload.code === "INQUIRIES_PAUSED") {
+        // A calm state of its own, with the owner's words: not an error to retry.
+        setPausedMessage(payload.message);
+        return;
+      }
+
       if (response.status === 422) {
         const matched = payload.errors ? applyServerFieldErrors(payload.errors) : false;
         setFormError(matched ? null : payload.message);
@@ -136,6 +144,8 @@ export function ContactForm() {
       focusErrorSummary();
     }
   }
+
+  if (pausedMessage !== null) return <InquiriesPausedNotice message={pausedMessage} />;
 
   if (sent) {
     return (

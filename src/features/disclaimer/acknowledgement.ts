@@ -1,4 +1,7 @@
-import { RUO_ACKNOWLEDGEMENT_DAYS, RUO_STORAGE_KEY, RUO_STORAGE_VERSION } from "@/constants/site";
+import { useCallback, useSyncExternalStore } from "react";
+
+import { RUO_STORAGE_KEY } from "@/constants/site";
+import { useComplianceConfig, type ComplianceConfig } from "@/features/disclaimer/complianceConfig";
 
 /**
  * The Research-Use-Only acknowledgement, modelled as an external store.
@@ -15,8 +18,13 @@ import { RUO_ACKNOWLEDGEMENT_DAYS, RUO_STORAGE_KEY, RUO_STORAGE_VERSION } from "
  * would always get the un-accepted branch. See ADR-009.
  */
 
+type AcknowledgementRules = Pick<ComplianceConfig, "ackVersion" | "reminderDays">;
+
 interface StoredAcknowledgement {
-  /** Schema version, so a future change can invalidate old records safely. */
+  /**
+   * The acknowledgement version in force when the visitor accepted (Settings, D50). A record
+   * written under an older version no longer counts, so a changed minimum age asks everyone again.
+   */
   v: number;
   /** Epoch milliseconds when the visitor accepted. */
   at: number;
@@ -31,14 +39,14 @@ const MS_PER_DAY = 86_400_000;
  * a private-browsing quota error all mean "not acknowledged", which is the safe
  * direction to fail.
  */
-export function hasValidAcknowledgement(): boolean {
+export function hasValidAcknowledgement(rules: AcknowledgementRules): boolean {
   try {
     const raw = window.localStorage.getItem(RUO_STORAGE_KEY);
     if (!raw) return false;
 
     const parsed = JSON.parse(raw) as Partial<StoredAcknowledgement>;
 
-    if (parsed.v !== RUO_STORAGE_VERSION) return false;
+    if (parsed.v !== rules.ackVersion) return false;
     if (typeof parsed.at !== "number" || !Number.isFinite(parsed.at)) return false;
 
     const ageMs = Date.now() - parsed.at;
@@ -46,7 +54,7 @@ export function hasValidAcknowledgement(): boolean {
     // A negative age means a clock change or a tampered record. Re-prompt.
     if (ageMs < 0) return false;
 
-    return ageMs < RUO_ACKNOWLEDGEMENT_DAYS * MS_PER_DAY;
+    return ageMs < rules.reminderDays * MS_PER_DAY;
   } catch {
     return false;
   }
@@ -60,14 +68,14 @@ export function hasValidAcknowledgement(): boolean {
  * records that the person who sent it had accepted the policy and when. Reading it
  * here rather than in the form keeps every use of the storage format in this module.
  */
-export function getAcknowledgementTimestamp(): string | undefined {
+export function getAcknowledgementTimestamp(rules: AcknowledgementRules): string | undefined {
   try {
     const raw = window.localStorage.getItem(RUO_STORAGE_KEY);
     if (!raw) return undefined;
 
     const parsed = JSON.parse(raw) as Partial<StoredAcknowledgement>;
 
-    if (parsed.v !== RUO_STORAGE_VERSION) return undefined;
+    if (parsed.v !== rules.ackVersion) return undefined;
     if (typeof parsed.at !== "number" || !Number.isFinite(parsed.at)) return undefined;
 
     return new Date(parsed.at).toISOString();
@@ -105,14 +113,6 @@ export function subscribeToAcknowledgement(listener: () => void): () => void {
 }
 
 /**
- * Client snapshot. Returns a boolean, so referential stability is automatic and
- * React will not loop.
- */
-export function getAcknowledgementSnapshot(): boolean {
-  return hasValidAcknowledgement();
-}
-
-/**
  * Server snapshot: always false, so the gate is present in the server-rendered
  * HTML and blocks content from the first painted frame rather than appearing after
  * hydration. The pre-paint script hides it for returning visitors before the
@@ -123,9 +123,9 @@ export function getServerAcknowledgementSnapshot(): boolean {
 }
 
 /** Records acceptance. Silently tolerates storage being unavailable. */
-export function recordAcknowledgement(): void {
+export function recordAcknowledgement(rules: Pick<ComplianceConfig, "ackVersion">): void {
   try {
-    const record: StoredAcknowledgement = { v: RUO_STORAGE_VERSION, at: Date.now() };
+    const record: StoredAcknowledgement = { v: rules.ackVersion, at: Date.now() };
     window.localStorage.setItem(RUO_STORAGE_KEY, JSON.stringify(record));
   } catch {
     // Private browsing or a full quota. The visitor still gets in for this
@@ -137,4 +137,21 @@ export function recordAcknowledgement(): void {
   document.documentElement.setAttribute("data-ruo", "ok");
 
   notifyListeners();
+}
+
+/**
+ * Whether this device has a valid acknowledgement under the site's current rules. The snapshot
+ * is a boolean, so referential stability is automatic and React will not loop.
+ */
+export function useAcknowledged(): boolean {
+  const { ackVersion, reminderDays } = useComplianceConfig();
+  const getSnapshot = useCallback(
+    () => hasValidAcknowledgement({ ackVersion, reminderDays }),
+    [ackVersion, reminderDays],
+  );
+  return useSyncExternalStore(
+    subscribeToAcknowledgement,
+    getSnapshot,
+    getServerAcknowledgementSnapshot,
+  );
 }

@@ -1,0 +1,148 @@
+"use client";
+
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import type { SettingsActionResult } from "@/features/admin/settings/actions/actionResult";
+import { saveSettingsAction } from "@/features/admin/settings/actions/settingsActions";
+import type { GroupEdit } from "@/features/admin/settings/types";
+import {
+  ADDRESS_MAX_LINES,
+  PHONE_MAX_LENGTH,
+  REPLY_TIME_MAX_LENGTH,
+} from "@/features/settings/constants/defaults";
+import { storeSchema, type StoreSettings } from "@/features/settings/validation/settings.schema";
+
+import {
+  Field,
+  focusSoon,
+  ResultNote,
+  SavedStatus,
+  serverFieldErrors,
+  SettingsCard,
+} from "./SettingsParts";
+
+const SUMMARY_ID = "settings-store-summary";
+
+/** A: the details shown on the site. An empty field shows nothing (no empty labels). */
+export function StoreDetailsForm({
+  group: initial,
+  fallbackEmail,
+}: {
+  group: GroupEdit<"store">;
+  /** The Amplify address shown when the contact email is left empty. */
+  fallbackEmail: string | null;
+}) {
+  const [group, setGroup] = useState(initial);
+  const [result, setResult] = useState<SettingsActionResult | null>(null);
+  const form = useForm<StoreSettings>({
+    resolver: standardSchemaResolver(storeSchema),
+    defaultValues: initial.content,
+  });
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = form;
+
+  const onSubmit = handleSubmit(async (values) => {
+    setResult(null);
+    const outcome = await saveSettingsAction("store", group.version, values, false);
+    if (outcome.success) {
+      setGroup(outcome.group as GroupEdit<"store">);
+      reset((outcome.group as GroupEdit<"store">).content);
+    } else {
+      for (const [path, message] of serverFieldErrors(outcome)) {
+        setError(path as keyof StoreSettings, { type: "server", message });
+      }
+    }
+    setResult(outcome);
+    focusSoon(SUMMARY_ID);
+  });
+
+  const invalid = (name: keyof StoreSettings) => (errors[name] ? true : undefined);
+
+  return (
+    <SettingsCard
+      id="settings-store"
+      title="Store details"
+      description="What visitors see in the footer, on the contact page and in emails. Anything left empty is simply not shown."
+    >
+      <SavedStatus group={group} />
+      <ResultNote result={result} id={SUMMARY_ID} />
+      <form onSubmit={onSubmit} noValidate className="space-y-5">
+        <Field
+          id="store-contact-email"
+          label="Contact email shown on the site"
+          hint={
+            fallbackEmail
+              ? "Leave empty to keep using the address set up for this site."
+              : "Shown in the footer, on the contact page and as the reply address in confirmation emails."
+          }
+          error={errors.contact_email?.message}
+        >
+          <Input
+            id="store-contact-email"
+            type="email"
+            autoComplete="off"
+            aria-invalid={invalid("contact_email")}
+            aria-describedby="store-contact-email-hint"
+            {...register("contact_email")}
+          />
+        </Field>
+        <Field
+          id="store-phone"
+          label="Phone number (optional)"
+          hint={`Digits, spaces, + - and ( ) only, up to ${PHONE_MAX_LENGTH} characters.`}
+          error={errors.phone?.message}
+        >
+          <Input
+            id="store-phone"
+            type="tel"
+            autoComplete="off"
+            aria-invalid={invalid("phone")}
+            aria-describedby="store-phone-hint"
+            {...register("phone")}
+          />
+        </Field>
+        <Field
+          id="store-address"
+          label="Business address (optional)"
+          hint={`Plain text, up to ${ADDRESS_MAX_LINES} lines and 200 characters. Shown exactly as typed.`}
+          error={errors.address?.message}
+        >
+          <Textarea
+            id="store-address"
+            rows={4}
+            aria-invalid={invalid("address")}
+            aria-describedby="store-address-hint"
+            {...register("address")}
+          />
+        </Field>
+        <Field
+          id="store-reply-time"
+          label="Reply-time promise (optional)"
+          hint={`For example "We reply within 1 business day." When filled it replaces the built-in "within 24 hours" wording. Up to ${REPLY_TIME_MAX_LENGTH} characters.`}
+          error={errors.reply_time_note?.message}
+        >
+          <Input
+            id="store-reply-time"
+            autoComplete="off"
+            aria-invalid={invalid("reply_time_note")}
+            aria-describedby="store-reply-time-hint"
+            {...register("reply_time_note")}
+          />
+        </Field>
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Saving…" : "Save store details"}
+        </Button>
+      </form>
+    </SettingsCard>
+  );
+}

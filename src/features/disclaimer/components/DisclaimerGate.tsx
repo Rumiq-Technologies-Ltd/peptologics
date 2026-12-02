@@ -24,20 +24,15 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ShieldCheckIcon } from "lucide-react";
 
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { GATE_EXEMPT_ROUTES, ROUTES } from "@/constants/routes";
-import { MINIMUM_AGE, RUO_ACKNOWLEDGEMENT_DAYS } from "@/constants/site";
-import {
-  getAcknowledgementSnapshot,
-  getServerAcknowledgementSnapshot,
-  recordAcknowledgement,
-  subscribeToAcknowledgement,
-} from "@/features/disclaimer/acknowledgement";
+import { recordAcknowledgement, useAcknowledged } from "@/features/disclaimer/acknowledgement";
+import { useComplianceConfig } from "@/features/disclaimer/complianceConfig";
 import { cn } from "@/utils/cn";
 
 /**
@@ -52,20 +47,22 @@ import { cn } from "@/utils/cn";
  * legal advice, and the client's counsel must approve the final wording before
  * launch. Tracked as open question 9 in docs/decisions.md.
  */
-const AFFIRMATIONS = [
-  { id: "age", label: `I am at least ${MINIMUM_AGE} years of age.` },
-  {
-    id: "researcher",
-    label:
-      "I am a qualified researcher, or I am purchasing on behalf of a licensed research institution or business, for lawful laboratory use only.",
-  },
-  {
-    id: "ruo",
-    label:
-      "I understand these products are for in-vitro laboratory research use only and are not for human or animal consumption.",
-  },
-  { id: "terms", label: "I have read and accept the following:", hasLinks: true },
-] as const;
+function buildAffirmations(minimumAge: number) {
+  return [
+    { id: "age", label: `I am at least ${minimumAge} years of age.` },
+    {
+      id: "researcher",
+      label:
+        "I am a qualified researcher, or I am purchasing on behalf of a licensed research institution or business, for lawful laboratory use only.",
+    },
+    {
+      id: "ruo",
+      label:
+        "I understand these products are for in-vitro laboratory research use only and are not for human or animal consumption.",
+    },
+    { id: "terms", label: "I have read and accept the following:", hasLinks: true },
+  ] as const;
+}
 
 const TERMS_OF_ACCESS = [
   "All products are supplied for in-vitro laboratory research use only.",
@@ -78,6 +75,8 @@ const TERMS_OF_ACCESS = [
 export function DisclaimerGate() {
   const pathname = usePathname();
   const router = useRouter();
+  const { minimumAge, reminderDays, ackVersion } = useComplianceConfig();
+  const AFFIRMATIONS = useMemo(() => buildAffirmations(minimumAge), [minimumAge]);
 
   const titleId = useId();
   const introId = useId();
@@ -104,11 +103,7 @@ export function DisclaimerGate() {
    * `data-ruo="ok"` on <html> and a CSS rule in globals.css hides the overlay
    * before the browser composites anything.
    */
-  const accepted = useSyncExternalStore(
-    subscribeToAcknowledgement,
-    getAcknowledgementSnapshot,
-    getServerAcknowledgementSnapshot,
-  );
+  const accepted = useAcknowledged();
 
   /*
    * The gate must not cover the policy pages it links to. If /terms were itself
@@ -176,8 +171,8 @@ export function DisclaimerGate() {
    * flips `accepted` and unmounts this component. No local state to keep in sync.
    */
   const handleAccept = useCallback(() => {
-    recordAcknowledgement();
-  }, []);
+    recordAcknowledgement({ ackVersion });
+  }, [ackVersion]);
 
   /**
    * Submit uses `aria-disabled`, not `disabled`.
@@ -199,7 +194,7 @@ export function DisclaimerGate() {
     const input = document.getElementById(`ruo-${firstUnchecked.id}`);
     input?.scrollIntoView({ block: "center", behavior: "smooth" });
     input?.focus();
-  }, [allChecked, checked, handleAccept]);
+  }, [AFFIRMATIONS, allChecked, checked, handleAccept]);
 
   if (!isOpen) return null;
 
@@ -358,8 +353,7 @@ export function DisclaimerGate() {
           </div>
 
           <p className="text-ink-500 mt-4 text-xs">
-            Your acknowledgement will be remembered on this device for {RUO_ACKNOWLEDGEMENT_DAYS}{" "}
-            days.
+            Your acknowledgement will be remembered on this device for {reminderDays} days.
           </p>
         </div>
       </div>

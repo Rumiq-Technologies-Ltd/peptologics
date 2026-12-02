@@ -14,6 +14,9 @@ import type { OrderRepository } from "@/features/inquiry/services/order.reposito
 import type { CreateInquiryPayload, InquiryReceipt } from "@/features/inquiry/types/inquiry";
 import { getDocumentClient, getTableName } from "@/lib/dynamodb/client.server";
 import {
+  buildCustomerInquiryUpdate,
+  buildCustomerKeyItem,
+  buildCustomerOrderLinkItem,
   buildDiscountUseItem,
   buildNotificationItem,
   buildOrderItems,
@@ -34,12 +37,20 @@ import { DatabaseError } from "@/lib/errors";
  * notifications and the idempotency guard are written by a single `TransactWriteItems`
  * (at most 1 + 1 + 25 + 2 = 29 items, under the 100 limit), so they all land or none do.
  *
+ * The customer (D49, ADR-045) is created or updated in the same transaction: the customer's
+ * lookup guard (a put the first time, a check afterwards), the customer item's counters and the
+ * order link. A concurrent first inquiry from the same email, or an erase between the read and the
+ * write, cancels the transaction on the guard step; the write then runs again from a fresh read.
+ *
  * Flow: read the guard, take the next order number, then write. The counter advances
  * before the transaction, so a failed transaction leaves a gap in order numbers; gaps were
  * already accepted (ADR-004).
  */
 
 const CHANNELS = ["email", "customer_email"] as const;
+
+/** Writes tried for one inquiry: a dropped discount or a customer race each cost one more. */
+const MAX_WRITE_ATTEMPTS = 4;
 
 interface IdempotencyGuard {
   order_id?: unknown;
@@ -95,6 +106,7 @@ function toOrderSource(
   orderId: string,
   orderNumber: string,
   now: string,
+  customerId: string,
 ): OrderSource {
   const { customer } = payload;
 
@@ -126,6 +138,7 @@ function toOrderSource(
     discount_value: payload.discount?.value,
     total_cents: payload.subtotalCents - payload.discountCents,
     ruo_acknowledged_at: payload.ruoAcknowledgedAt,
+    customer_id: customerId,
     created_at: now,
     updated_at: now,
   };
@@ -137,8 +150,11 @@ function buildTransactionItems(
   orderId: string,
   orderNumber: string,
   now: string,
+  customerId: string,
 ): Item[] {
-  const [order, guard] = buildOrderItems(toOrderSource(payload, orderId, orderNumber, now));
+  const [order, guard] = buildOrderItems(
+    toOrderSource(payload, orderId, orderNumber, now, customerId),
+  );
 
   if (!order || !guard) throw new DatabaseError("orders.create", "order items were not built");
 
@@ -175,18 +191,6 @@ function lostToConcurrentDuplicate(error: unknown): boolean {
   return (
     error instanceof TransactionCanceledException &&
     error.CancellationReasons?.[0]?.Code === "ConditionalCheckFailed"
-  );
-}
-
-/** True when a step after the order's own items (the discount steps) is why it was refused. */
-function discountStepRefused(error: unknown, orderItemCount: number): boolean {
-  if (!(error instanceof TransactionCanceledException)) return false;
-
-  const reasons = error.CancellationReasons ?? [];
-  if (reasons[0]?.Code === "ConditionalCheckFailed") return false;
-
-  return reasons.some(
-    (reason, index) => index >= orderItemCount && reason.Code === "ConditionalCheckFailed",
   );
 }
 
@@ -254,6 +258,89 @@ function buildDiscountSteps(
   return steps;
 }
 
+/** The number of customer steps at the end of the transaction: guard, counters, order link. */
+const CUSTOMER_STEP_COUNT = 3;
+
+/**
+ * The customer's steps (D49): the lookup guard (put when the customer is new, a check on the
+ * existing guard otherwise), the counters and the order link. The guard is the first of the three,
+ * and the only one that can refuse the transaction.
+ */
+function buildCustomerSteps(
+  payload: CreateInquiryPayload,
+  orderId: string,
+  orderNumber: string,
+  now: string,
+  tableName: string,
+  customerId: string,
+  isNew: boolean,
+): TransactItem[] {
+  const { customer } = payload;
+  const totalCents = payload.subtotalCents - payload.discountCents;
+
+  const guard: TransactItem = isNew
+    ? {
+        Put: {
+          TableName: tableName,
+          Item: buildCustomerKeyItem(payload.customerKey, customerId, now),
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
+      }
+    : {
+        ConditionCheck: {
+          TableName: tableName,
+          Key: keys.customerKey(payload.customerKey),
+          ConditionExpression: "customer_id = :id",
+          ExpressionAttributeValues: { ":id": customerId },
+        },
+      };
+
+  const counters = buildCustomerInquiryUpdate({
+    customerId,
+    inquiredCents: totalCents,
+    at: now,
+    contact: {
+      name: customer.name,
+      email: customer.email,
+      phone: customer.phone,
+      address: customer.address,
+      apartment: customer.apartment,
+      city: customer.city,
+      state: customer.state,
+      zip_code: customer.zipCode,
+      country: "US",
+    },
+  });
+
+  return [
+    guard,
+    {
+      Update: {
+        TableName: tableName,
+        Key: counters.key,
+        UpdateExpression: counters.update,
+        ExpressionAttributeNames: counters.names,
+        ExpressionAttributeValues: counters.values,
+      },
+    },
+    {
+      Put: {
+        TableName: tableName,
+        Item: buildCustomerOrderLinkItem({
+          customer_id: customerId,
+          order_id: orderId,
+          order_number: orderNumber,
+          created_at: now,
+          status: "new",
+          total_cents: totalCents,
+          hidden: false,
+        }),
+        ConditionExpression: "attribute_not_exists(PK)",
+      },
+    },
+  ];
+}
+
 function withoutDiscount(payload: CreateInquiryPayload): CreateInquiryPayload {
   return {
     ...payload,
@@ -264,33 +351,126 @@ function withoutDiscount(payload: CreateInquiryPayload): CreateInquiryPayload {
   };
 }
 
+/** The customer id behind this email key, or null for a first-time customer. */
+async function findCustomerId(customerKey: string): Promise<string | null> {
+  const { Item: guard } = await getDocumentClient().send(
+    new GetCommand({
+      TableName: getTableName(),
+      Key: keys.customerKey(customerKey),
+      // A customer created a moment ago, or erased a moment ago, must be seen as it is.
+      ConsistentRead: true,
+    }),
+  );
+
+  return typeof guard?.customer_id === "string" ? guard.customer_id : null;
+}
+
+/** Where each group of steps sits in the transaction, so a refusal can be told apart. */
+interface WritePlan {
+  items: TransactItem[];
+  orderItemCount: number;
+  discountStepCount: number;
+}
+
+type Refusal = "duplicate" | "discount" | "customer" | "other";
+
+function classifyRefusal(error: unknown, plan: WritePlan): Refusal {
+  if (!(error instanceof TransactionCanceledException)) return "other";
+
+  const reasons = error.CancellationReasons ?? [];
+  if (reasons[0]?.Code === "ConditionalCheckFailed") return "duplicate";
+
+  const discountEnd = plan.orderItemCount + plan.discountStepCount;
+  const refusedAt = (from: number, to: number) =>
+    reasons.some(
+      (reason, index) => index >= from && index < to && reason.Code === "ConditionalCheckFailed",
+    );
+
+  if (refusedAt(plan.orderItemCount, discountEnd)) return "discount";
+  if (refusedAt(discountEnd, discountEnd + CUSTOMER_STEP_COUNT)) return "customer";
+  return "other";
+}
+
+function buildPlan(
+  payload: CreateInquiryPayload,
+  orderId: string,
+  orderNumber: string,
+  now: string,
+  customerId: string,
+  isNewCustomer: boolean,
+): WritePlan {
+  const tableName = getTableName();
+  const orderItems = buildTransactionItems(payload, orderId, orderNumber, now, customerId);
+  const discountSteps = buildDiscountSteps(payload, orderId, now, tableName);
+
+  return {
+    orderItemCount: orderItems.length,
+    discountStepCount: discountSteps.length,
+    items: [
+      ...orderItems.map((item): TransactItem => ({
+        Put: {
+          TableName: tableName,
+          Item: item,
+          ConditionExpression: "attribute_not_exists(PK)",
+        },
+      })),
+      ...discountSteps,
+      ...buildCustomerSteps(
+        payload,
+        orderId,
+        orderNumber,
+        now,
+        tableName,
+        customerId,
+        isNewCustomer,
+      ),
+    ],
+  };
+}
+
 export function createDynamoOrderRepository(): OrderRepository {
-  /** One transaction: the order items, then the discount steps. Throws what DynamoDB throws. */
+  /**
+   * Writes the inquiry in one transaction. A discount that stopped being valid between the check
+   * and the write (limit reached, turned off, ended) is dropped and the inquiry goes through under
+   * the same order number: nothing was written, so the number is still unused. A customer that was
+   * created or erased in the meantime is looked up again. Throws what DynamoDB throws otherwise.
+   */
   async function write(
-    payload: CreateInquiryPayload,
+    original: CreateInquiryPayload,
     orderId: string,
     orderNumber: string,
     now: string,
-  ): Promise<{ orderItemCount: number }> {
-    const tableName = getTableName();
-    const items = buildTransactionItems(payload, orderId, orderNumber, now);
+  ): Promise<{ discountDropped: boolean }> {
+    let payload = original;
+    let discountDropped = false;
 
-    await getDocumentClient().send(
-      new TransactWriteCommand({
-        TransactItems: [
-          ...items.map((item): TransactItem => ({
-            Put: {
-              TableName: tableName,
-              Item: item,
-              ConditionExpression: "attribute_not_exists(PK)",
-            },
-          })),
-          ...buildDiscountSteps(payload, orderId, now, tableName),
-        ],
-      }),
-    );
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
+      const existing = await findCustomerId(payload.customerKey);
+      const plan = buildPlan(
+        payload,
+        orderId,
+        orderNumber,
+        now,
+        existing ?? randomUUID(),
+        existing === null,
+      );
 
-    return { orderItemCount: items.length };
+      try {
+        await getDocumentClient().send(new TransactWriteCommand({ TransactItems: plan.items }));
+        return { discountDropped };
+      } catch (error) {
+        const refusal = classifyRefusal(error, plan);
+
+        if (refusal === "discount" && payload.discount) {
+          payload = withoutDiscount(payload);
+          discountDropped = true;
+        } else if (refusal !== "customer") {
+          throw error;
+        }
+      }
+    }
+
+    throw new DatabaseError("orders.create", "the customer record could not be settled");
   }
 
   return {
@@ -312,23 +492,9 @@ export function createDynamoOrderRepository(): OrderRepository {
         const orderNumber = await nextOrderNumber();
         const now = new Date().toISOString();
 
-        let discountDropped = false;
-
         try {
-          try {
-            await write(payload, orderId, orderNumber, now);
-          } catch (error) {
-            const orderItemCount = buildTransactionItems(payload, orderId, orderNumber, now).length;
-            if (!payload.discount || !discountStepRefused(error, orderItemCount)) throw error;
-
-            /*
-             * The discount stopped being valid between the check and the write (limit reached,
-             * turned off, ended). The inquiry still goes through without it, under the same order
-             * number: nothing was written, so the number is still unused.
-             */
-            await write(withoutDiscount(payload), orderId, orderNumber, now);
-            discountDropped = true;
-          }
+          const { discountDropped } = await write(payload, orderId, orderNumber, now);
+          return { orderId, orderNumber, created: true, discountDropped };
         } catch (error) {
           if (!lostToConcurrentDuplicate(error)) throw error;
 
@@ -337,8 +503,6 @@ export function createDynamoOrderRepository(): OrderRepository {
           if (winner) return winner;
           throw error;
         }
-
-        return { orderId, orderNumber, created: true, discountDropped };
       } catch (error) {
         throw toDatabaseError("orders.create", error);
       }

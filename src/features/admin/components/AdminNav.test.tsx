@@ -54,8 +54,8 @@ describe("AdminNav", () => {
     render(<AdminNav role="owner" />);
 
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    // Home, Products, Orders, Lab reports, Content, Activity, Staff and Discounts are links; the rest wait.
-    expect(screen.getAllByRole("link")).toHaveLength(8);
+    // Home, Products, Orders, Lab reports, Content, Activity, Staff, Discounts and Customers are links; Settings waits.
+    expect(screen.getAllByRole("link")).toHaveLength(9);
     expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute(
       "href",
       "/admin/products",
@@ -70,7 +70,11 @@ describe("AdminNav", () => {
       "href",
       "/admin/discounts",
     );
-    expect(screen.getAllByText("Coming soon")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Customers" })).toHaveAttribute(
+      "href",
+      "/admin/customers",
+    );
+    expect(screen.getAllByText("Coming soon")).toHaveLength(1);
   });
 
   it("closes the drawer through onNavigate and is reachable by keyboard", async () => {

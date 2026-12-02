@@ -467,6 +467,61 @@ the discount, under the same order number, and the customer is told plainly.
 **The seven original codes** were moved from the code into DynamoDB with `scripts/seed-discounts.ts` (see
 [database.md](./database.md)); they behave exactly as before and are managed here now.
 
+## Customers (Phase 8)
+
+`/admin/customers` (**Owner and Editor**; ADR-045, D49). One customer per email address, built from inquiries. Two inquiries
+from `Ada@x.com` and `ada+vip@x.com` are one customer (lower-case, trimmed, `+tag` removed: the discount rule). A second address
+is a second customer.
+
+**List.** One Query, sorted by last inquiry. Search by name or email, sort by last inquiry / number of inquiries / inquired total /
+completed total, filter by tag. The filter is a plain form, so the address bar holds it. Customers whose orders are **all hidden**
+as test or spam are left out unless "Show customers with only hidden orders" is ticked.
+
+**Totals.** _Inquired_ is the count and estimated total of all inquiries; _completed_ is the count and total of orders marked
+`completed`. Orders hidden as test or spam count in **neither**. They stay correct because every change that moves a total is one
+transaction: a new inquiry, **any** status change (the customer's order link follows every status; the completed totals move to
+or from `completed`), and hide or restore. The first and last inquiry dates count every inquiry, hidden ones included.
+**Recalculate totals** (Owner, on the customer page) rebuilds them from the orders themselves.
+
+**Customer page.** Contact details and latest address (from the newest inquiry; read-only: each order keeps its own copy), both
+totals, every order (number, date, status, total, link; hidden ones marked), **tags** and **staff notes**. Each order page links
+to its customer. Each visit is logged as `customer_viewed` with the customer's random id.
+
+**Notes and tags** (Owner and Editor). One plain-text note, up to **2000 characters**, saved as a whole (an empty note clears it).
+Up to **10 tags**, each up to **30 characters**: lower-case letters, digits, spaces, dashes and underscores. Both use the
+customer's version, so two people saving at once get "Reload". The log records that a note or the tags changed (and the tag count),
+never their text.
+
+**Export to CSV** (**Owner only**; hidden from Editors, refused by the server). Asks first, then downloads the **current list filter**
+with: name, email, phone, city, country, tags, inquiries, inquired total, completed orders, completed total, first and last
+inquiry. No notes, no street address. Cells starting with `=`, `+`, `-`, `@` (or a tab or carriage return) get a leading
+apostrophe so a spreadsheet never runs them as a formula; that includes phone numbers that start with `+`. Logged as "Exported
+customers" with the **count only**. The file is only handed over once that entry is written.
+
+**Erase** (**Owner only**). The confirm step names the customer, says it **cannot be undone**, and warns: staff notes on their
+orders are kept (check them for personal details), "Also delete their emails from the company inbox", and "Database backups keep
+data for up to 35 days". Erase:
+
+1. deletes the customer's lookup guard, so a later inquiry from that email is a **new customer** with no history;
+2. on every order of the customer replaces name, email, phone, address, apartment, city, state, ZIP, country and the customer's
+   own inquiry note with `[erased]`, stamps `erased_at`, removes `customer_id`, deletes the order link and clears
+   `error_message` on its notifications (a provider's error text can contain the address);
+3. deletes the customer item and writes `customer_erased` with the customer's id and the number of orders.
+
+Order numbers, lines and totals stay. The once-per-customer discount items (an HMAC of the email, no address) stay, so an
+erased person cannot take a once-per-customer code again. If it stops halfway, run it again: each step only touches what
+still holds data.
+
+**Privacy page.** Not changed by this phase. Suggested lines to add via Admin → Content (Owner decides):
+
+- "We keep your name, contact details and inquiry history so we can follow up on your inquiries and recognise returning customers."
+- "You can ask us to erase your personal data. We will remove it from our records within [30] days; order numbers and totals
+  we need for our own accounts may stay without your details."
+- "Copies in our backups are deleted automatically within 35 days."
+
+**Backfill.** Orders from before this phase get their customer from `scripts/backfill-customers.ts` (see
+[database.md](./database.md)), run once per table before the build goes live there.
+
 ## Limits worth knowing
 
 - Sign-out is a plain GET link, so another site could sign someone out. A nuisance, not a breach.

@@ -16,6 +16,11 @@ export function activityHref(action: string, target: string | null): string | nu
     return SAFE_SEGMENT.test(target) ? `/admin/discounts/${encodeURIComponent(target)}` : null;
   }
 
+  // An erased customer has no page any more.
+  if (action.startsWith("customer_") && action !== "customer_erased") {
+    return SAFE_SEGMENT.test(target) ? `/admin/customers/${encodeURIComponent(target)}` : null;
+  }
+
   if (action.startsWith("order_")) {
     return SAFE_SEGMENT.test(target) ? `/admin/orders/${encodeURIComponent(target)}` : null;
   }

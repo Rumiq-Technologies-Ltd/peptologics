@@ -87,7 +87,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     label: "Customers",
     href: "/admin/customers",
     icon: UsersIcon,
-    available: false,
+    available: true,
     minRole: "editor",
   },
   {

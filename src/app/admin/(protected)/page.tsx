@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getActivityService } from "@/features/admin/activity/services/container.server";
 import { getCoaAdmin } from "@/features/admin/lab-reports/services/container.server";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
+import { getCustomerAdmin } from "@/features/admin/customers/services/container.server";
 import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
 import { getOrderAdmin } from "@/features/admin/orders/services/container.server";
 import { getProductAdmin } from "@/features/admin/products/services/container.server";
@@ -70,6 +71,7 @@ export default async function AdminHomePage() {
         countNewInquiries: () => orders.countNew(),
         listProductStatuses: () => getProductAdmin().products.list(),
         activity: getActivityService(),
+        summarizeCustomers: () => getCustomerAdmin().summarize(),
         countActiveDiscounts: async () =>
           (await getDiscountAdmin().list()).filter((discount) => discount.status === "active")
             .length,
@@ -107,6 +109,23 @@ export default async function AdminHomePage() {
           href="/admin/products"
           linkLabel="Open products"
         />
+        <li className={CARD}>
+          <h2 className="text-ink-950 text-base font-semibold">Customers</h2>
+          {summary.customers === null ? (
+            <p className="text-ink-700 mt-1 text-sm">This figure is unavailable right now.</p>
+          ) : (
+            <p className="mt-1">
+              <span className="text-ink-950 text-3xl font-bold">{summary.customers.total}</span>{" "}
+              <span className="text-ink-700 text-sm">
+                {summary.customers.total === 1 ? "customer" : "customers"},{" "}
+                {summary.customers.newThisMonth} new this month
+              </span>
+            </p>
+          )}
+          <Link href="/admin/customers" className={LINK}>
+            Open customers
+          </Link>
+        </li>
         <li className={CARD}>
           <h2 className="text-ink-950 text-base font-semibold">Content</h2>
           <p className="text-ink-700 mt-1 text-sm">

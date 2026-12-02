@@ -31,6 +31,9 @@ export const COA_REPORTS_PARTITION = "COAS";
 /** Sparse `GSI1` partition holding every discount, so the admin and the public pages read them in one Query (D48). */
 export const DISCOUNTS_PARTITION = "DISCOUNTS";
 
+/** Sparse `GSI1` partition holding every customer, newest inquiry last, so the admin lists them in one Query (D49). */
+export const CUSTOMERS_PARTITION = "CUSTOMERS";
+
 /** The counter is advanced from this value, so a fresh table issues PL-001000 first. */
 export const ORDER_COUNTER_START = 999;
 
@@ -75,6 +78,15 @@ export const keys = {
     PK: `DISCOUNT#${discountId}`,
     SK: `USE#${customerHash}`,
   }),
+  /** A customer (a random id; D49, ADR-045), its order links (same partition) and its lookup guard. */
+  customer: (customerId: string): TableKey => ({ PK: `CUSTOMER#${customerId}`, SK: "META" }),
+  /** Maps the HMAC of a normalised email to its customer id. Deleted when the customer is erased. */
+  customerKey: (emailHash: string): TableKey => ({ PK: `CUSTOMERKEY#${emailHash}`, SK: "GUARD" }),
+  /** One link per order in the customer's partition, oldest first. */
+  customerOrder: (customerId: string, createdAt: string, orderId: string): TableKey => ({
+    PK: `CUSTOMER#${customerId}`,
+    SK: `${CUSTOMER_SK.order}${createdAt}#${orderId}`,
+  }),
   idempotency: (idempotencyKey: string): TableKey => ({
     PK: `IDEMP#${idempotencyKey}`,
     SK: "GUARD",
@@ -93,6 +105,9 @@ export const keys = {
 
 /** Sort-key prefixes inside an order's partition, for reading one kind of child item. */
 export const ORDER_SK = { item: "ITEM#", notification: "NOTIF#", note: "NOTE#" } as const;
+
+/** Sort-key prefix of an order link inside a customer's partition. */
+export const CUSTOMER_SK = { order: "ORDER#" } as const;
 
 /** Sort-key prefix of a lab report inside its product's partition. */
 export const COA_SK_PREFIX = "COA#";
@@ -269,6 +284,8 @@ export interface OrderSource {
   discount_value?: number | null;
   total_cents: number;
   ruo_acknowledged_at?: string | null;
+  /** The customer this order belongs to (D49). Absent on orders from before customers existed, and after an erase. */
+  customer_id?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at?: string | null;
@@ -479,6 +496,172 @@ export function buildContentSectionItem(section: ContentSectionSource): Item {
     entity: "content_section",
   });
 }
+
+// --- Customers (D49, ADR-045) -------------------------------------------------
+
+/** What an inquiry tells us about the person. The customer item keeps the newest copy. */
+export interface CustomerContactSource {
+  name: string;
+  /** As last typed. The lookup key is the HMAC of its normalised form. */
+  email: string;
+  phone: string;
+  address: string;
+  apartment?: string | null;
+  city: string;
+  state: string;
+  zip_code: string;
+  country: string;
+}
+
+export interface CustomerSource extends CustomerContactSource {
+  id: string;
+  /** ISO 8601, UTC. Counts every inquiry, hidden ones included. */
+  first_inquiry_at: string;
+  last_inquiry_at: string;
+  /** Visible (not hidden as test or spam) inquiries and the estimated total of their orders. */
+  inquiry_count: number;
+  inquired_cents: number;
+  /** Visible orders marked `completed`. */
+  completed_count: number;
+  completed_cents: number;
+  tags?: string[];
+  notes?: string | null;
+  version?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** `GSI1SK` of a customer: the last inquiry first-class, the id to keep it unique. */
+export function customerSortKey(lastInquiryAt: string, customerId: string): string {
+  return `${new Date(lastInquiryAt).toISOString()}#${customerId}`;
+}
+
+/** The whole customer item, for the backfill. The live write path upserts with `buildCustomerInquiryUpdate`. */
+export function buildCustomerItem(customer: CustomerSource): Item {
+  return compact({
+    ...customer,
+    tags: customer.tags ?? [],
+    ...keys.customer(customer.id),
+    GSI1PK: CUSTOMERS_PARTITION,
+    GSI1SK: customerSortKey(customer.last_inquiry_at, customer.id),
+    entity: "customer",
+  });
+}
+
+/** The lookup guard: email hash to customer id. */
+export function buildCustomerKeyItem(
+  emailHash: string,
+  customerId: string,
+  createdAt: string,
+): Item {
+  return compact({
+    ...keys.customerKey(emailHash),
+    entity: "customer_key",
+    customer_id: customerId,
+    created_at: createdAt,
+  });
+}
+
+export interface CustomerOrderLinkSource {
+  customer_id: string;
+  order_id: string;
+  order_number: string;
+  /** The order's own `created_at`. */
+  created_at: string;
+  status: string;
+  total_cents: number;
+  /** True while the order is hidden as test or spam. */
+  hidden: boolean;
+}
+
+/** An order as the customer page lists it. No personal data: the order holds that. */
+export function buildCustomerOrderLinkItem(link: CustomerOrderLinkSource): Item {
+  return compact({
+    ...link,
+    ...keys.customerOrder(link.customer_id, link.created_at, link.order_id),
+    entity: "customer_order",
+  });
+}
+
+/**
+ * The `UpdateItem` an inquiry runs on its customer: creates the item the first time and
+ * afterwards refreshes the contact details and adds this inquiry to the counters. It never
+ * touches `tags`, `notes` or `version` once set, so staff edits are never overwritten.
+ */
+export function buildCustomerInquiryUpdate(input: {
+  customerId: string;
+  contact: CustomerContactSource;
+  inquiredCents: number;
+  at: string;
+}): {
+  key: TableKey;
+  update: string;
+  names: Record<string, string>;
+  values: Record<string, unknown>;
+} {
+  const { contact, customerId, at } = input;
+
+  const set: Record<string, unknown> = {
+    name: contact.name,
+    email: contact.email,
+    phone: contact.phone,
+    address: contact.address,
+    city: contact.city,
+    state: contact.state,
+    zip_code: contact.zip_code,
+    country: contact.country,
+    last_inquiry_at: at,
+    updated_at: at,
+    GSI1PK: CUSTOMERS_PARTITION,
+    GSI1SK: customerSortKey(at, customerId),
+  };
+  const setIfAbsent: Record<string, unknown> = {
+    id: customerId,
+    entity: "customer",
+    first_inquiry_at: at,
+    created_at: at,
+    tags: [],
+  };
+
+  const names: Record<string, string> = {};
+  const values: Record<string, unknown> = {
+    ":one": 1,
+    ":zero": 0,
+    ":cents": input.inquiredCents,
+  };
+  const assignments: string[] = [];
+
+  Object.entries(set).forEach(([field, value], index) => {
+    names[`#s${index}`] = field;
+    values[`:s${index}`] = value;
+    assignments.push(`#s${index} = :s${index}`);
+  });
+  Object.entries(setIfAbsent).forEach(([field, value], index) => {
+    names[`#a${index}`] = field;
+    values[`:a${index}`] = value;
+    assignments.push(`#a${index} = if_not_exists(#a${index}, :a${index})`);
+  });
+
+  let update = `SET ${assignments.join(", ")}`;
+  if (contact.apartment) {
+    names["#apt"] = "apartment";
+    values[":apt"] = contact.apartment;
+    update += ", #apt = :apt";
+  } else {
+    names["#apt"] = "apartment";
+    update += " REMOVE #apt";
+  }
+  names["#ic"] = "inquiry_count";
+  names["#iq"] = "inquired_cents";
+  names["#cc"] = "completed_count";
+  names["#cq"] = "completed_cents";
+  update += " ADD #ic :one, #iq :cents, #cc :zero, #cq :zero";
+
+  return { key: keys.customer(customerId), update, names, values };
+}
+
+/** The marker that replaces a customer's personal data when they are erased. */
+export const ERASED_MARKER = "[erased]";
 
 // --- Notifications -----------------------------------------------------------
 

@@ -56,7 +56,7 @@ A role is a Cognito **group**, read from the `cognito:groups` claim.
 
 | Group    | Role   | Can                                                                                                                                      |
 | -------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `owner`  | Owner  | Everything, including staff, the activity log, lab reports, discounts, legal text and compliance notices                                 |
+| `owner`  | Owner  | Everything, including staff, the activity log, lab reports, discounts, settings, legal text and compliance notices                       |
 | `editor` | Editor | Products, orders and the marketing content. No staff, no activity log, no lab reports, no discounts, no legal text or compliance notices |
 | neither  | none   | Signs in, then sees **No access**                                                                                                        |
 
@@ -521,6 +521,62 @@ still holds data.
 
 **Backfill.** Orders from before this phase get their customer from `scripts/backfill-customers.ts` (see
 [database.md](./database.md)), run once per table before the build goes live there.
+
+## Settings (Phase 9)
+
+`/admin/settings`, **Owner only** (D50, ADR-046): hidden from Editors, who get the Owner-only page, and every action checks
+the role on the server. Four groups, each saved on its own, live at once, refreshed on the public pages within about a minute
+(`revalidate = 60`, D39). Every change is in Activity (setting, old → new; addresses only as staff or company emails, never
+customer data). Where a stored value is missing, unreadable or the table cannot be reached, the site uses the value that ships in
+the code (or Amplify): a setting can never blank a page, fail a build or lose an inquiry.
+
+| Group                | What it holds                                                                                                                         | Falls back to                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Store details**    | Contact email, phone (digits, spaces, `+ - ( )`, max 30), address (plain text, max 4 lines and 200 characters), reply-time line (120) | Contact email: `NEXT_PUBLIC_CONTACT_EMAIL`. Phone, address, reply-time line: nothing |
+| **Email recipients** | 1 to 5 addresses that receive the new-inquiry and contact-form emails                                                                 | `INQUIRY_NOTIFICATION_TO` when the saved list is empty, invalid or unreadable        |
+| **Pause inquiries**  | On or off, the owner's message (max 500), an optional end date-time                                                                   | Not paused                                                                           |
+| **Compliance**       | Minimum age (18 to 99), research-use reminder in days (1 to 365)                                                                      | 21 and 30                                                                            |
+
+**Where store details show** (an empty field shows nothing: no empty labels, no empty row):
+
+- Contact email: footer, contact page, inquiry success page, not-eligible page, the contact form's failure message, and as the
+  address named (and used as reply-to) in both confirmation emails. With no saved email, the confirmation emails keep today's
+  behaviour (the first recipient).
+- Phone: footer (a `tel:` link) and contact page. Address: footer and contact page, as typed. Both also in the Organization
+  structured data (`telephone`, `address`), only when filled, with the same words as the footer. Neither is in emails.
+- Reply-time line: contact page, inquiry page lead, inquiry success page, and both confirmation emails, where it **replaces**
+  the built-in "within 24 hours" sentence. Empty keeps the built-in wording.
+
+**Recipients.** The sending address stays in Amplify. A new list is saved only after a **test email** was accepted by SES for
+exactly that list (order and letter case do not matter): the server writes a marker (`TEST#recipients`, for the version of the list it was made against, valid 15
+minutes, TTL on `expires_at`); the save checks it, and its own version bump uses it up (nothing is deleted: the app role cannot
+delete settings items). At most 5 test emails an hour (a global
+bucket). Saving also asks for a confirm. "Accepted" is not "delivered": the screen tells the Owner to check the inbox. On a site
+with email off (staging) the test answers "Email is off on this site" and writes nothing, so a new list cannot be saved there. On
+every send, the services read the recipients with a 1.5 second timeout and fall back to `INQUIRY_NOTIFICATION_TO` on any error
+(logged as a warning); the inquiry is never failed by it.
+
+**Pause.** Turning it on needs a confirm. While on (and before its end time) the server refuses both forms: `POST /api/inquiries`
+and `POST /api/contact` answer **503 `INQUIRIES_PAUSED`** with the owner's message, before the rate limit and before anything is
+saved or sent (bots still get their silent success). The forms and pages show the owner's message in a calm state of its own.
+Browsing, the cart and the admin keep working, and a banner on every admin page says inquiries are paused. The end time is
+compared with the clock on every check, so it ends by itself with no save (pages follow within the minute). If the settings
+cannot be read the answer is "not paused": an outage never blocks an inquiry.
+
+**Compliance.** Saving shows a confirm pop-up naming the change ("Minimum age 21 → 18"), what it affects (the age gate, the age
+wording on the legal pages and the not-eligible page) and these cautions:
+
+- The Terms of Use and the Research-Use-Only Policy state the age from Settings **while they have not been edited in Content**.
+  If the Owner edited one in Content, its text keeps its own number: the pop-up scans the edited legal pages for the old age and
+  names them, and they must be updated by hand. (The Content screen shows the current age in an unedited legal page, so saving it
+  never writes a stale number.)
+- A change of the minimum age raises the acknowledgement version (`ack_version`), so **every visitor confirms again**; a change of
+  the reminder days alone does not. The gate stores the version in the visitor's `pl_ruo_ack` record (`v`); a record under an older
+  version no longer counts, in the gate and in the pre-paint script alike.
+
+**For developers.** Public reads go through `getPublicSettings()` (cached per request) and `getSettingsService()`
+(`getPause()`, `getRecipients()`, never throw). Client components get the compliance values from `ComplianceConfigProvider`
+in `SiteDocument`, not from the server settings.
 
 ## Limits worth knowing
 

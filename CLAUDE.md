@@ -67,6 +67,7 @@ Content rules:
 
 - Certificates of analysis (COAs): the source of truth is the lab-report items in DynamoDB, which the Owner edits at `/admin/lab-reports`. No report data is kept in code (`src/features/coa/constants/coaEntry.ts` holds only types and display rules). `products.coa_url` is unused. See `docs/coa-verification.md`.
 - Site text: the editable sections of the public pages (home, about, contact intro, lab-testing intro, the shipping line, the footer, the four legal pages and the compliance notices) live in DynamoDB content items that staff edit at `/admin/content` (legal pages and compliance notices: Owner only). The text that ships in code (`src/features/content/constants/defaults.*.ts`) is the fallback. Google text is not editable. See `docs/admin.md`, ADR-042.
+- Settings: the contact email shown on the site, the phone number and business address (optional, empty at first), the reply-time line, the inquiry and contact-form recipients, the pause switch and the minimum age and research-use reminder live in DynamoDB settings items that only the Owner edits at `/admin/settings`. The code and the Amplify values are the fallbacks. See `docs/admin.md`, ADR-046.
 - Naming rule (D23, D25): the generic compound names behind PL3 and PL2, and their short forms, must not appear in the site, code, docs or file names. The only exceptions are the redirect lines in `next.config.ts` and `public/assets/`.
 
 The website should maximize trust, simplicity, speed, and conversion.

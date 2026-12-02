@@ -63,7 +63,6 @@ describe("production-only environment rules", () => {
       issuePaths({
         APP_ENV: "production",
         NEXT_PUBLIC_SITE_URL: "https://peptologics.com",
-        RESEND_API_KEY: "key",
         INQUIRY_NOTIFICATION_FROM: "a@peptologics.com",
         INQUIRY_NOTIFICATION_TO: "b@peptologics.com",
       }),
@@ -77,19 +76,18 @@ describe("production-only environment rules", () => {
     INQUIRY_NOTIFICATION_TO: "b@peptologics.com",
   };
 
-  it("requires the Resend key in production only for the resend provider (the default)", () => {
-    expect(issuePaths(productionBase)).toContain("INQUIRY_NOTIFICATION_FROM");
-    expect(issuePaths({ ...productionBase, INQUIRY_EMAIL_PROVIDER: "resend" })).toContain(
-      "INQUIRY_NOTIFICATION_FROM",
-    );
-  });
-
-  it("does not require the Resend key when the provider is ses, but requires the configuration set", () => {
+  it("passes in production with ses and the configuration set", () => {
     const ses = { ...productionBase, INQUIRY_EMAIL_PROVIDER: "ses" };
 
-    expect(issuePaths(ses)).not.toContain("INQUIRY_NOTIFICATION_FROM");
     expect(issuePaths(ses)).toContain("INQUIRY_SES_CONFIGURATION_SET");
     expect(issuePaths({ ...ses, INQUIRY_SES_CONFIGURATION_SET: "peptologics-prod" })).toEqual([]);
+  });
+
+  it("treats the provider as ses when unset, and ignores a leftover unknown variable", () => {
+    const base = { ...productionBase, INQUIRY_SES_CONFIGURATION_SET: "peptologics-prod" };
+
+    expect(issuePaths(base)).toEqual([]);
+    expect(issuePaths({ ...base, LEFTOVER_VARIABLE: "left-over" })).toEqual([]);
   });
 
   it("still requires sender and recipient in production for ses", () => {
@@ -103,8 +101,9 @@ describe("production-only environment rules", () => {
     ).toContain("INQUIRY_NOTIFICATION_FROM");
   });
 
-  it("rejects an unknown provider", () => {
+  it("rejects any provider other than ses", () => {
     expect(issuePaths({ INQUIRY_EMAIL_PROVIDER: "sendgrid" })).toContain("INQUIRY_EMAIL_PROVIDER");
+    expect(issuePaths({ INQUIRY_EMAIL_PROVIDER: "other" })).toContain("INQUIRY_EMAIL_PROVIDER");
   });
 });
 

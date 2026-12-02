@@ -258,7 +258,7 @@ customer's.
 
 Sends a message from the form on `/contact` (D33). **Email only: nothing is stored**, so there is no
 database row and no `notification_log` entry; the company inbox holds the only copy. Two emails go out
-through the same `sendEmail` dispatcher as the inquiry emails (Resend or SES, per `INQUIRY_EMAIL_PROVIDER`).
+through the same `sendEmail` dispatcher as the inquiry emails (Amazon SES).
 
 `Origin`, when present, must be ours, exactly as for `/api/inquiries`. There is no `Idempotency-Key`:
 there is nothing stored to deduplicate against, and the form disables its button while sending.

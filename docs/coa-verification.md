@@ -13,13 +13,12 @@ build if the words appear.
 The source follows `INQUIRY_DATA_STORE`, the same switch as the rest of the site. Both sources hand
 `CoaLibrary` the same shape (`CoaEntry`, keyed by product slug), so the dialog never knows which it got.
 
-| Mode                                        | Source of truth                                                           | Edited by                       |
-| ------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------- |
-| DynamoDB (staging, dev, prod after Stage 4) | Lab-report items under each product, read with one Query on `GSI1PK=COAS` | The Owner, `/admin/lab-reports` |
-| Supabase (production today)                 | `src/features/coa/constants/coaReports.ts`, exactly as before             | A code change                   |
+| Mode                                            | Source of truth                                                           | Edited by                       |
+| ----------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------- |
+| DynamoDB (staging, dev, prod after the cutover) | Lab-report items under each product, read with one Query on `GSI1PK=COAS` | The Owner, `/admin/lab-reports` |
+| Supabase (production until the cutover)         | `src/features/coa/constants/coaReports.ts`, exactly as before             | A code change                   |
 
-`coaReports.ts` stays as the Supabase-mode source and as the seed for DynamoDB. It is **deleted at
-Stage 4**. `products.coa_url` in the database is **unused**: the migration
+`coaReports.ts` stays as the Supabase-mode source and as the seed for DynamoDB. It is **kept for the fallback window after the Stage 4 cutover** and removed in a later work item. `products.coa_url` in the database is **unused**: the migration
 `20261127120000_coa_config_and_slug_rename.sql` clears it on every row, and nothing reads it. The
 Supabase column stays until Supabase is retired.
 
@@ -71,7 +70,7 @@ labelled with its own lot ("Previous certificate · 10 mg lot" for Tesamorelin).
 **Add report**, choose the lab, type the code **exactly as the lab prints it**, the lot and purity, and
 optionally upload the file. Open it on `/lab-testing` within a minute and check the dialog.
 
-**Supabase mode (until Stage 4):**
+**Supabase mode (until the cutover):**
 
 1. Put the file (if hosted) in `public/coa/`, named for the lab's report ID.
 2. Add or edit the product's entry in `coaReports.ts`, with the code **exactly as the lab prints it**.

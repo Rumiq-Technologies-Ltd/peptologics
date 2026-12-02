@@ -5,7 +5,7 @@
 > Language: TypeScript
 > UI Library: React
 > Styling: Tailwind CSS + shadcn/ui
-> Database: Supabase PostgreSQL (migrating to DynamoDB, planned: ADR-035)
+> Database: Supabase PostgreSQL on production today; DynamoDB cutover pending (ADR-035)
 > Deployment: AWS Amplify Hosting (ADR-033)
 > AI Assistant: Claude Code
 > Version: 1.0
@@ -65,7 +65,7 @@ Company representatives will:
 
 Content rules:
 
-- Certificates of analysis (COAs): the source of truth follows `INQUIRY_DATA_STORE` (D42). In DynamoDB mode (staging, dev, and production after Stage 4) it is the lab-report items the Owner edits at `/admin/lab-reports`. In Supabase mode (production today) it is `src/features/coa/constants/coaReports.ts`, which is also the seed for DynamoDB and is deleted at Stage 4. `products.coa_url` is unused. See `docs/coa-verification.md`.
+- Certificates of analysis (COAs): the source of truth follows `INQUIRY_DATA_STORE` (D42). In DynamoDB mode (staging, dev, and production after Stage 4) it is the lab-report items the Owner edits at `/admin/lab-reports`. In Supabase mode (production until the cutover) it is `src/features/coa/constants/coaReports.ts`, which is also the seed for DynamoDB and is removed in the work item after the fallback window. `products.coa_url` is unused. See `docs/coa-verification.md`.
 - Naming rule (D23, D25): the generic compound names behind PL3 and PL2, and their short forms, must not appear in the site, code, docs or file names. The only exceptions are the redirect lines in `next.config.ts`, two migrations and `public/assets/`.
 
 The website should maximize trust, simplicity, speed, and conversion.
@@ -470,22 +470,20 @@ Production runs on Supabase PostgreSQL (the `INQUIRY_DATA_STORE` default).
 
 Staging runs on DynamoDB (`peptologics-staging`, `INQUIRY_DATA_STORE=dynamodb`). Local machines use the `peptologics-dev` table (ADR-035).
 
-Planned (ADR-035): the `peptologics-prod` table and the production cutover (Stage 4), after which Supabase is retired and this section is rewritten for DynamoDB.
+Planned (ADR-035, Stage 4): production moves to the `peptologics-prod` table. The cutover date is set by the control chat. The Supabase code stays for a fallback window and is then removed, and this section is rewritten for DynamoDB.
 
 ---
 
 ## Backend Services
 
-- Supabase (production today; staging already runs on DynamoDB, ADR-035)
+- Supabase (production until the Stage 4 cutover; staging already runs on DynamoDB, ADR-035)
 - Next.js Route Handlers
 
 ---
 
 ## Email
 
-Resend today on production.
-
-Amazon SES production access is granted (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`). Planned (ADR-037): switch production to SES (Stage 3). Staging has email off by default.
+Amazon SES (`us-east-1`, domain `peptologics.com`, configuration set `peptologics-prod`) is the only provider, on production since 2026-12-01 (ADR-037). Resend is removed. Staging has email off by default.
 
 ---
 
@@ -2786,7 +2784,7 @@ Examples:
 
 supabase/
 
-resend/
+ses/
 
 logger/
 
@@ -6485,10 +6483,10 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 
 SUPABASE_SERVICE_ROLE_KEY=
 
-RESEND_API_KEY=
+INQUIRY_SES_CONFIGURATION_SET=
 ```
 
-Amplify rules: environment variables are set per branch in Amplify and written into `.env.production` at build time. Amplify does **not** allow variable names starting with `AWS_`. The build spec passes only variables prefixed `SUPABASE_`, `RESEND_`, `INQUIRY_`, `CUSTOMER_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV` to the server runtime, so a new variable with another prefix silently never reaches the live site. See `docs/deployment.md`.
+Amplify rules: environment variables are set per branch in Amplify and written into `.env.production` at build time. Amplify does **not** allow variable names starting with `AWS_`. The build spec passes only variables prefixed `SUPABASE_`, `INQUIRY_`, `CUSTOMER_`, `NEXT_PUBLIC_`, `REVALIDATE_`, `RATE_LIMIT_` or `APP_ENV` to the server runtime (the Amplify app settings still list `RESEND_`; the control chat removes it at the cutover), so a new variable with another prefix silently never reaches the live site. See `docs/deployment.md`.
 
 Do not commit `.env.local`.
 

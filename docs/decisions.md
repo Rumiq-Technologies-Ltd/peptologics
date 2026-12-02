@@ -999,7 +999,7 @@ acquisition plan.
 
 ## ADR-037 — Amazon SES replaces Resend, behind a provider switch
 
-**Status** Accepted · AWS migration, SES workstream (Chat 06). Resend remains the live provider until the control chat confirms SES is proven; deleting `src/lib/resend/` and `RESEND_API_KEY` is a separate, later PR.
+**Status** Done 2026-12-01 · AWS migration, SES workstream (Chat 06). SES has been the live provider since 2026-12-01. Resend was removed in Stage 4 (Chat 16): `src/lib/resend/`, `RESEND_API_KEY` and the `resend` choice are gone, and `INQUIRY_EMAIL_PROVIDER` accepts only `ses` (unset means `ses`). The text below is the original decision.
 
 **Context.** The migration moves email to Amazon SES in `us-east-1` (domain `peptologics.com` verified, configuration set `peptologics-prod`). Email is the only notification channel (ADR-023) and the customer confirmation is its own logged channel (ADR-027), so a cutover that drops mail is a lost lead.
 
@@ -1025,7 +1025,7 @@ acquisition plan.
 
 ## ADR-038 — The admin lives at `/admin`, behind Cognito, with Owner and Editor roles
 
-**Status** Accepted (D35, D36, 2026-11-27) · Admin workstream, Phase 1 (Chat 11). On staging and developer machines now; **live only after Stage 4**. Until then it returns 404 in production.
+**Status** Accepted (D35, D36, 2026-11-27) · Admin workstream, Phase 1 (Chat 11). On staging and developer machines now. **Production gate removed (Stage 4, Chat 16):** live turns the admin on once the three Cognito settings and the DynamoDB store are set on `main`; until then it returns 404.
 
 **Context.** Staff need to manage products, orders, lab reports and page content without a developer (this replaces D4). Until now the site was fully public and static. The admin is its first authenticated surface, so it sets the security model for every later phase.
 

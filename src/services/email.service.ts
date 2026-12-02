@@ -67,7 +67,7 @@ export function createEmailService(): EmailService {
       }
 
       // Counted here rather than inferred, so the log row records how many calls the
-      // provider actually received — the number an operator needs when Resend's own
+      // provider actually received — the number an operator needs when the provider's own
       // dashboard disagrees with ours.
       let attempts = 0;
 

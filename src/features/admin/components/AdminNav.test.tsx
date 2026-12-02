@@ -40,13 +40,12 @@ describe("AdminNav", () => {
     render(<AdminNav role="editor" />);
     const labels = screen.getAllByRole("listitem").map((item) => item.textContent);
 
-    // Lab reports are Owner only (D42), so an editor never sees the item.
+    // Lab reports (D42) and Discounts (D48) are Owner only, so an editor never sees them.
     expect(labels.map((label) => label?.replace("Coming soon", ""))).toEqual([
       "Home",
       "Products",
       "Orders",
       "Content",
-      "Discounts",
       "Customers",
     ]);
   });
@@ -55,8 +54,8 @@ describe("AdminNav", () => {
     render(<AdminNav role="owner" />);
 
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    // Home, Products, Orders, Lab reports, Content, Activity and Staff are links; the rest wait.
-    expect(screen.getAllByRole("link")).toHaveLength(7);
+    // Home, Products, Orders, Lab reports, Content, Activity, Staff and Discounts are links; the rest wait.
+    expect(screen.getAllByRole("link")).toHaveLength(8);
     expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute(
       "href",
       "/admin/products",
@@ -67,8 +66,11 @@ describe("AdminNav", () => {
       "/admin/lab-reports",
     );
     expect(screen.getByRole("link", { name: "Content" })).toHaveAttribute("href", "/admin/content");
-    expect(screen.getByText("Discounts").closest("[aria-disabled='true']")).not.toBeNull();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(3);
+    expect(screen.getByRole("link", { name: "Discounts" })).toHaveAttribute(
+      "href",
+      "/admin/discounts",
+    );
+    expect(screen.getAllByText("Coming soon")).toHaveLength(2);
   });
 
   it("closes the drawer through onNavigate and is reachable by keyboard", async () => {

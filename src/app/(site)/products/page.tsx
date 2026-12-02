@@ -7,6 +7,9 @@ import { StickyOrderBar } from "@/features/cart/components/StickyOrderBar";
 import { ProductRow, ProductRowHeader } from "@/features/products/components/ProductRow";
 import { MESSAGES } from "@/constants/messages";
 import { ROUTES } from "@/constants/routes";
+import { getPublicDiscounts } from "@/features/discounts/services/discount.server";
+import { productBadge } from "@/features/discounts/utils/evaluate";
+import { formatCurrency } from "@/utils/formatCurrency";
 import { getContainer } from "@/services/container";
 
 /**
@@ -43,7 +46,10 @@ export const metadata: Metadata = {
 };
 
 export default async function ProductsPage() {
-  const result = await getContainer().products.listActive();
+  const [result, discounts] = await Promise.all([
+    getContainer().products.listActive(),
+    getPublicDiscounts(),
+  ]);
 
   // Thrown, not rendered. A rendered failure is a successful response to Next, so under
   // `revalidate` it would replace the last good catalog and be served for the whole hour.
@@ -82,6 +88,7 @@ export default async function ProductsPage() {
                   <ProductRow
                     key={product.id}
                     product={product}
+                    badge={productBadge(product, discounts.automatic, formatCurrency)}
                     /*
                       The only client-side JavaScript on this page. Each control
                       subscribes to its own product's quantity, so adding one compound

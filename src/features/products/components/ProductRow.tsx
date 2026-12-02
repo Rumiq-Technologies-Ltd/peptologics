@@ -45,6 +45,8 @@ export interface ProductRowProps {
   product: Product;
   /** Quantity control for the catalog. Omitted on the featured strip, which stays JS-free. */
   controls?: ReactNode;
+  /** Sale badge text, for an automatic product discount only (D48). Never changes the price. */
+  badge?: string | null;
   className?: string;
 }
 
@@ -56,7 +58,7 @@ export interface ProductRowProps {
  */
 const CONTROL_COLUMN_CLASSES = "flex w-full justify-end sm:w-32 sm:shrink-0";
 
-export function ProductRow({ product, controls, className }: ProductRowProps) {
+export function ProductRow({ product, controls, badge = null, className }: ProductRowProps) {
   return (
     <li className={cn("group", className)}>
       <div className="hover:bg-ink-50/70 flex flex-wrap items-center gap-x-3 gap-y-3 rounded-md px-1 py-3 transition-colors sm:flex-nowrap sm:gap-6 sm:py-4">
@@ -82,6 +84,11 @@ export function ProductRow({ product, controls, className }: ProductRowProps) {
             {formatStrengthCompact(product.strengthMg, product.strengthUnit)}/vial ·{" "}
             {formatPresentation(product)}
           </p>
+          {badge ? (
+            <p className="bg-success-bg text-success mt-1 w-fit max-w-full rounded-lg px-2.5 py-1 text-xs leading-snug font-semibold">
+              {badge}
+            </p>
+          ) : null}
         </div>
 
         <p className="text-ink-950 shrink-0 font-mono text-base font-semibold sm:text-lg">

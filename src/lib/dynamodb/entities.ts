@@ -28,6 +28,8 @@ export const CATALOG_PARTITION = "PRODUCTS";
 export const OPEN_NOTIFICATIONS_PARTITION = "NOTIF_OPEN";
 /** Sparse `GSI1` partition holding every lab report, so `/lab-testing` reads them in one Query (D42). */
 export const COA_REPORTS_PARTITION = "COAS";
+/** Sparse `GSI1` partition holding every discount, so the admin and the public pages read them in one Query (D48). */
+export const DISCOUNTS_PARTITION = "DISCOUNTS";
 
 /** The counter is advanced from this value, so a fresh table issues PL-001000 first. */
 export const ORDER_COUNTER_START = 999;
@@ -63,6 +65,15 @@ export const keys = {
   contentSection: (page: string, section: string): TableKey => ({
     PK: `CONTENT#${page}`,
     SK: `${CONTENT_SK_PREFIX}${section}`,
+  }),
+  /** A discount, its code guard and its per-customer use items (D48, ADR-044). */
+  discount: (discountId: string): TableKey => ({ PK: `DISCOUNT#${discountId}`, SK: "META" }),
+  /** Guards a code so two discounts can never share it. `code` is the canonical form. */
+  discountCode: (code: string): TableKey => ({ PK: `DISCOUNTCODE#${code}`, SK: "GUARD" }),
+  /** One item per customer (hash of the normalised email) who used a once-per-customer discount. */
+  discountUse: (discountId: string, customerHash: string): TableKey => ({
+    PK: `DISCOUNT#${discountId}`,
+    SK: `USE#${customerHash}`,
   }),
   idempotency: (idempotencyKey: string): TableKey => ({
     PK: `IDEMP#${idempotencyKey}`,
@@ -249,6 +260,13 @@ export interface OrderSource {
   status: string;
   coupon_code?: string | null;
   discount_cents: number;
+  /** Snapshot of the discount applied, so a later edit never changes a past order (D48). */
+  discount_id?: string | null;
+  discount_label?: string | null;
+  discount_method?: string | null;
+  discount_kind?: string | null;
+  discount_value_type?: string | null;
+  discount_value?: number | null;
   total_cents: number;
   ruo_acknowledged_at?: string | null;
   created_at: string;
@@ -303,6 +321,8 @@ export interface OrderLineSource {
   quantity: number;
   unit_price_cents: number;
   subtotal_cents: number;
+  /** Cents of the order's discount that fall on this line. The lines add up to `discount_cents`. */
+  discount_cents?: number | null;
   created_at: string;
   updated_at?: string | null;
 }
@@ -314,6 +334,79 @@ export function buildOrderLineItem(line: OrderLineSource): Item {
     strength_mg: Number(line.strength_mg),
     updated_at: line.updated_at ?? line.created_at,
     entity: "order_item",
+  });
+}
+
+// --- Discounts (D48, ADR-044) --------------------------------------------------
+
+export interface DiscountTargetSource {
+  product_name: string;
+  /** Set for one strength: the catalog item's id. Absent means every strength, matched by name. */
+  product_id?: string | null;
+  /** Display only; absent for "every strength". */
+  strength_mg?: number | null;
+}
+
+export interface DiscountSource {
+  id: string;
+  method: string;
+  kind: string;
+  value_type: string;
+  value: number;
+  targets: DiscountTargetSource[];
+  min_spend_cents?: number | null;
+  min_items?: number | null;
+  max_uses?: number | null;
+  once_per_customer: boolean;
+  starts_at: string;
+  ends_at?: string | null;
+  turned_off: boolean;
+  label: string;
+  /** Canonical code, for `method = "code"`. */
+  code?: string | null;
+  code_display?: string | null;
+  announcement?: string | null;
+  version: number;
+  use_count: number;
+  total_discount_cents: number;
+  last_used_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The discount item: `GSI1PK=DISCOUNTS`, newest-created sorts last. */
+export function buildDiscountItem(discount: DiscountSource): Item {
+  return compact({
+    ...discount,
+    ...keys.discount(discount.id),
+    GSI1PK: DISCOUNTS_PARTITION,
+    GSI1SK: `${new Date(discount.created_at).toISOString()}#${discount.id}`,
+    entity: "discount",
+  });
+}
+
+/** The guard that gives a code to one discount. */
+export function buildDiscountCodeGuard(code: string, discountId: string, createdAt: string): Item {
+  return compact({
+    ...keys.discountCode(code),
+    entity: "discount_code_guard",
+    discount_id: discountId,
+    created_at: createdAt,
+  });
+}
+
+/** Records that a customer (by hash, never by email) has used a once-per-customer discount. */
+export function buildDiscountUseItem(
+  discountId: string,
+  customerHash: string,
+  orderId: string,
+  usedAt: string,
+): Item {
+  return compact({
+    ...keys.discountUse(discountId, customerHash),
+    entity: "discount_use",
+    order_id: orderId,
+    used_at: usedAt,
   });
 }
 

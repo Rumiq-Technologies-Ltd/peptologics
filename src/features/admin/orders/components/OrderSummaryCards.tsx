@@ -126,7 +126,8 @@ export function OrderLinesCard({ order, lines }: { order: AdminOrder; lines: Adm
         {order.discountCents > 0 || order.couponCode ? (
           <div className="flex justify-between">
             <dt className="text-ink-600">
-              Coupon{order.couponCode ? ` (${order.couponCode})` : ""}
+              {order.discountLabel ?? "Coupon"}
+              {order.couponCode ? ` (${order.couponCode})` : ""}
             </dt>
             <dd>−{formatCurrencyExact(order.discountCents)}</dd>
           </div>

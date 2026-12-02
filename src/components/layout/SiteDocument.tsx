@@ -10,6 +10,7 @@ import { SkipLink } from "@/components/shared/SkipLink";
 import { WebVitalsReporter } from "@/components/shared/WebVitalsReporter";
 import { Toaster } from "@/components/ui/sonner";
 import { CartHydrator } from "@/features/cart/components/CartHydrator";
+import { getPublicDiscounts } from "@/features/discounts/services/discount.server";
 import { getContent } from "@/features/content/services/content.server";
 import { DisclaimerGate } from "@/features/disclaimer/components/DisclaimerGate";
 import { MotionPrePaintScript } from "@/components/motion/motionPrePaintScript";
@@ -35,11 +36,17 @@ export async function SiteDocument({
 }) {
   // One Query for the `site` page and one for the notices, each shared with the page below
   // through React's request cache. Any failure falls back to the shipped text (D46).
-  const [promotion, footer, compliance] = await Promise.all([
+  const [promotion, footer, compliance, discounts] = await Promise.all([
     getContent("site/shipping-promotion"),
     getContent("site/footer"),
     getContent("compliance/notices"),
+    getPublicDiscounts(),
   ]);
+
+  // While a discount with an announcement is active it replaces the shipping line. When it ends,
+  // is turned off or is used up, the next refresh (the layout's 60 seconds) shows the shipping
+  // line again with no staff action (D48). The compliance notices are never replaced.
+  const stripText = discounts.announcement ?? promotion.text;
 
   return (
     <html
@@ -101,7 +108,7 @@ export async function SiteDocument({
         <div id="site-root" className="flex min-h-full flex-col">
           <SkipLink />
           <StagingBanner appEnv={appEnv} />
-          <ComplianceStrip promotion={promotion.text} />
+          <ComplianceStrip promotion={stripText} />
           <SiteHeader />
 
           {/* The skip link's target. tabIndex -1 makes it programmatically focusable. */}

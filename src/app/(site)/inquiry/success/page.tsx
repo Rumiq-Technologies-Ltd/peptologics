@@ -6,6 +6,10 @@ import { Section } from "@/components/layout/Section";
 import { Button } from "@/components/ui/button";
 import { MESSAGES, NO_EMAIL_SENT_NOTE } from "@/constants/messages";
 import { ROUTES } from "@/constants/routes";
+import {
+  DISCOUNT_NOTICE_MESSAGES,
+  isDiscountNoticeKind,
+} from "@/features/discounts/constants/notices";
 import { isEmailConfigured } from "@/lib/env";
 import { contactEmail } from "@/lib/env.client";
 
@@ -93,6 +97,15 @@ export default async function InquirySuccessPage(props: PageProps<"/inquiry/succ
   const reference =
     rawReference && ORDER_NUMBER_PATTERN.test(rawReference) ? rawReference : undefined;
 
+  // A fixed word from our own form, mapped to our own sentence. Anything else is ignored.
+  const rawDiscount = Array.isArray(params.discount) ? params.discount[0] : params.discount;
+  const discountMessage =
+    rawDiscount === "applied"
+      ? "Your discount was applied to this inquiry. The confirmation email shows it."
+      : isDiscountNoticeKind(rawDiscount)
+        ? DISCOUNT_NOTICE_MESSAGES[rawDiscount]
+        : null;
+
   return (
     <Section>
       <div className="mx-auto max-w-2xl">
@@ -106,6 +119,12 @@ export default async function InquirySuccessPage(props: PageProps<"/inquiry/succ
         {!isEmailConfigured ? (
           <p role="status" className="text-warning mt-4 text-sm font-semibold">
             {NO_EMAIL_SENT_NOTE}
+          </p>
+        ) : null}
+
+        {discountMessage ? (
+          <p role="status" className="text-ink-800 mt-4 text-sm font-medium">
+            {discountMessage}
           </p>
         ) : null}
 

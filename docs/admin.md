@@ -54,11 +54,11 @@ Strict cookie when Cognito sends the visitor back (ADR-038). Access and ID token
 
 A role is a Cognito **group**, read from the `cognito:groups` claim.
 
-| Group    | Role   | Can                                                                                                                        |
-| -------- | ------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `owner`  | Owner  | Everything, including staff, the activity log, lab reports, legal text and compliance notices                              |
-| `editor` | Editor | Products, orders and the marketing content. No staff, no activity log, no lab reports, no legal text or compliance notices |
-| neither  | none   | Signs in, then sees **No access**                                                                                          |
+| Group    | Role   | Can                                                                                                                                      |
+| -------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner`  | Owner  | Everything, including staff, the activity log, lab reports, discounts, legal text and compliance notices                                 |
+| `editor` | Editor | Products, orders and the marketing content. No staff, no activity log, no lab reports, no discounts, no legal text or compliance notices |
+| neither  | none   | Signs in, then sees **No access**                                                                                                        |
 
 An Editor who opens an Owner-only page (by link or by typing the address) sees **Only the Owner can open this page**, with a link back to the admin home (`/admin/owner-only`, D47). Someone in neither group sees **No access**.
 
@@ -404,6 +404,63 @@ code.
 audit item are one `TransactWriteItems`, built by the shared commit helper.
 
 **Settings.** None. Same table, same media variables, same prefixes.
+
+## Discounts (Phase 7)
+
+**Owner only** (D48, ADR-044). The sidebar item and every page and action check the Owner on the server; an Editor sees
+**Only the Owner can open this page**.
+
+**What a discount is.** A _method_ (a code the customer types, or automatic), a _type_ (amount off the whole order, or off
+chosen products: every strength of a product, or one strength), a _value_ (percentage or fixed dollars), an optional _minimum_
+(spend or item count, counted on the chosen products for a products discount), optional _limits_ (total uses; one use per
+customer), a _start_ and optional _end_ (typed in your own time zone, stored as exact instants), and an optional _announcement_
+for the top strip. No buy X get Y, no free shipping, no customer segments.
+
+**Status** is worked out, not stored: **Active**, **Scheduled** (before its start), **Expired** (after its end), **Used up**
+(limit reached) or **Turned off**. There is no delete: **Turn off** keeps the discount and its report, and **Turn back on**
+reverses it.
+
+**One discount per inquiry.** The best applicable automatic discount, or the typed code if it is worth more (a tie goes to the
+code). The customer is told which one applied.
+
+**Where customers see it.**
+
+- _Cart and inquiry form:_ a discount line and the new total. Codes are checked with the server; a missing minimum is explained
+  ("This code needs a minimum order of $X"), any other invalid code just says it is not valid.
+- _Top strip:_ while a discount with an announcement is active it replaces the shipping line on every page. When it ends, is
+  turned off or is used up, the shipping line comes back by itself within about a minute, no save needed. If two active discounts
+  have an announcement, the one that **started most recently** shows, then the one with the lower id. The compliance notices are
+  never hidden.
+- _Product cards and rows:_ a "10% off" badge, only for an **automatic** discount of the chosen-products type that covers the
+  product, with its condition when it has one ("10% off · orders over $100", "10% off · 3+ items"). No crossed-out prices, and
+  prices and Google product data never change.
+- _Emails and the admin order page:_ the discount's name and amount.
+
+**The screen.** `/admin/discounts` lists every discount with status, value, uses, amount given and dates; filter by status,
+method and a search of name or code. **Create discount** and each discount's page have the same form: method, code, the name
+customers see, value, what it applies to, minimum, limits, dates and announcement. The edit page also shows the **report**: times
+used, total discount given, last used. A wording reminder sits beside the name, code and announcement fields (the table in the
+Phase 7 plan; applied by hand, there is no blocklist, D25). Changing a code frees the old one and claims the new one in the same
+save; a code another discount already has is refused. A save while someone else saved first shows "changed since you opened
+it. Reload." Every change is in the **Activity** log (`discount_created`, `discount_updated`, `discount_turned_off`,
+`discount_turned_on`; the log holds the staff email and the discount's id and name, no customer data).
+
+**Saving goes live in about a minute.** A save or Turn off refreshes the public pages straight away in the origin, and CloudFront
+may hold a page for its own minute (D39). A scheduled start or end appears within about a minute with no save.
+
+**Chosen products.** One strength is matched by the product's stable id (a rename does not break it); "all strengths" is matched
+by name, so a strength added later is covered. If a chosen name or id no longer matches any active product, the list and the
+discount's page show "No product named X any more — edit this discount".
+
+**Customers and "one use per customer".** A customer is an email address, lower-cased with any `+tag` removed, stored only as a
+hash, never as the address. A second address is a second customer, so this is a soft limit; staff still price every inquiry by
+hand. Rotating `RATE_LIMIT_SALT` resets every such limit.
+
+**If a limit is hit as the inquiry is sent** (two people at once, or it was just turned off) the inquiry still goes through, without
+the discount, under the same order number, and the customer is told plainly.
+
+**The seven original codes** were moved from the code into DynamoDB with `scripts/seed-discounts.ts` (see
+[database.md](./database.md)); they behave exactly as before and are managed here now.
 
 ## Limits worth knowing
 

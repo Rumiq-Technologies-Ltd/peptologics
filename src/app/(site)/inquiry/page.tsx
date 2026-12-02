@@ -3,6 +3,7 @@ import { ShieldCheckIcon } from "lucide-react";
 
 import { Section } from "@/components/layout/Section";
 import { ROUTES } from "@/constants/routes";
+import { getPublicDiscounts } from "@/features/discounts/services/discount.server";
 import { getContent } from "@/features/content/services/content.server";
 import { InquiryForm } from "@/features/inquiry/components/InquiryForm";
 import { InquirySummary } from "@/features/inquiry/components/InquirySummary";
@@ -39,9 +40,10 @@ export const metadata: Metadata = {
 };
 
 export default async function InquiryPage() {
-  const [result, notices] = await Promise.all([
+  const [result, notices, discounts] = await Promise.all([
     getContainer().products.listActive(),
     getContent("compliance/notices"),
+    getPublicDiscounts(),
   ]);
 
   // Thrown rather than rendered, for the reason given on the catalog page: a rendered failure
@@ -68,7 +70,11 @@ export default async function InquiryPage() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <InquirySummary catalog={result.data} />
+          <InquirySummary
+            catalog={result.data}
+            automatic={discounts.automatic}
+            generatedAt={discounts.generatedAt}
+          />
 
           <div className="border-brand-200 bg-brand-50 rounded-xl border p-5">
             <ShieldCheckIcon className="text-brand-800 size-5" aria-hidden="true" />

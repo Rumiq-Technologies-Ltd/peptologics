@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MAX_DISTINCT_LINES, MAX_LINE_QUANTITY, MIN_LINE_QUANTITY } from "@/constants/business";
-import { normalizeCouponCode } from "@/features/cart/utils/coupon";
+import { normalizeCouponCode } from "@/features/discounts/utils/code";
 import {
   sanitizeEmail,
   sanitizeMultilineText,

@@ -12,6 +12,10 @@ export function activityHref(action: string, target: string | null): string | nu
     return SAFE_SEGMENT.test(target) ? `/admin/products/${encodeURIComponent(target)}` : null;
   }
 
+  if (action.startsWith("discount_")) {
+    return SAFE_SEGMENT.test(target) ? `/admin/discounts/${encodeURIComponent(target)}` : null;
+  }
+
   if (action.startsWith("order_")) {
     return SAFE_SEGMENT.test(target) ? `/admin/orders/${encodeURIComponent(target)}` : null;
   }

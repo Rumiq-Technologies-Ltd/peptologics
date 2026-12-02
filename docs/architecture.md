@@ -107,6 +107,21 @@ Two constraints worth knowing before editing these routes:
   cached, and returns HTTP 200 for a page that says "not found" — a soft 404. The trade is that a
   product added after a deploy 404s until the next build (ADR-014).
 
+### Discounts (ADR-044)
+
+Discounts live in DynamoDB and are judged by one pure module (`src/features/discounts/utils/evaluate.ts`) that the cart
+preview, the code check and the submit all run. Codes never reach the browser: the cart asks `POST /api/discounts/check`.
+Automatic discounts are public rules, read with the page (`getPublicDiscounts`, shared per request by React's `cache`, empty on
+any failure) and used three ways: the cart preview, the "10% off" badge on product cards and rows, and the top strip.
+
+The strip shows the active discount's announcement instead of the shipping line. There is no timer and no staff step to switch
+back: the layout renders every 60 seconds (`revalidate`), and each render recomputes which announcement, if any, is active
+at that moment, so an end date, Turn off or a used-up limit returns the shipping line within about a minute (CloudFront can add
+up to one more, D39).
+
+The inquiry's limits are conditions inside its own `TransactWriteItems` (section 4): the order, its lines, both notifications,
+the discount's counter update and, for once per customer, the customer's use item commit together or not at all.
+
 ### Client boundaries
 
 Every page and both layouts are Server Components. `"use client"` appears only at leaf level:
@@ -152,8 +167,13 @@ POST /api/inquiries                          route: 4 checks, then hand over
         ├─ ProductRepository.findByIds()     ← the server reads the real prices
         ├─ priceLines()                      computes every subtotal server-side;
         │                                    a missing product is 409, never a silent trim
-        ├─ create_inquiry(payload) RPC       atomic: order + N items + 2 pending
-        │                                    notification rows, ON CONFLICT DO NOTHING
+        ├─ DiscountService.resolveForInquiry the best automatic discount or the typed code
+        │                                    (D48); an invalid code is dropped with a notice
+        ├─ orders.create(payload)            one TransactWriteItems: guard, order, N lines,
+        │                                    2 pending notifications, plus the discount's
+        │                                    counter update and customer-use item. If a
+        │                                    discount step is refused it retries once without
+        │                                    the discount, under the same order number
         └─ NotificationService.dispatch()    AFTER the commit. Cannot rethrow.
              ├─ EmailService.sendInquiryNotification  → notification_log 'email'
              └─ EmailService.sendCustomerConfirmation → notification_log 'customer_email'

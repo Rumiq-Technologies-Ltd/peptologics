@@ -1124,3 +1124,49 @@ Amplify build, so the owner also wants fewer, larger pushes.
 the `staging` → `main` order: they rely on `npm run verify` and the owner's confirmation. Amplify's build still
 fails on type errors, leaving the previous version live. History has no per-change PR record; commit
 messages carry it. GitHub Actions cost was $0 (public repository), so there is no saving there.
+
+---
+
+## ADR-042 — Site content: fixed sections in DynamoDB, plain text, restore previous
+
+**Status** Accepted (D36, D46, 2026-12-02) · Admin workstream, Phase 5 (Chat 18)
+
+**Context.** Staff need to change the site's words (and one picture) without a developer or a code push, but the
+site is a lead-generation site with fixed layouts, legal pages and compliance wording, so a page builder (D36) or
+free HTML would add risk for no gain.
+
+**Decision.**
+
+- **Fixed sections, one registry.** `src/features/content/constants/registry.ts` lists every editable section: its
+  Zod schema, the text that ships in the code, the role that may edit it and the pages to refresh. Nothing else is
+  editable. The admin form, the server action and the public page all read it.
+- **One item per section** (`CONTENT#<page>` / `SECTION#<section>`) holding the text, a `version` and the last five
+  earlier versions. A save or restore is one `TransactWriteItems` with its audit item, guarded by the version the
+  form was opened with. A save whose item would pass 300 KB is refused.
+- **Plain text only.** Trimmed, cleaned, length- and list-limited, `<` and `>` refused, rendered as text. Legal pages
+  are heading, paragraph and list blocks; five exact phrases link to the pages they name. No Markdown, no HTML.
+- **Defaults live in code.** A section with no item, an unreadable item or an unreadable table renders the shipped
+  text and logs a warning. A page can never go blank and a build never fails because of content.
+- **Live at once, restore in a click.** No drafts or preview (D46). Restore previous makes the version before the
+  current one live as a new version and keeps the text it replaces. The first save keeps the shipped text as
+  version 0.
+- **Owner only for legal text and compliance notices; Owner and Editor for the rest.** Checked on every page and
+  action by the section's own role. The compliance notices are one source for the footer, the product and inquiry
+  pages, both share images, the page tag, the organization data and both confirmation emails.
+- **Rendering.** The `(site)` layout sets `revalidate = 60`, because the footer, shipping line and notices are on
+  every page. About, contact and the legal pages stop being fully static. A save also refreshes the origin's copy of
+  the affected pages; the edge may hold one for up to a minute (D39).
+- **Picture.** The home standards picture uses the product-image upload flow with its own rules (portrait allowed,
+  at most 1600 px) and is stored as `products/content-<uuid>.webp`, so no AWS change is needed.
+- **Audit.** `content_saved`, `content_restored`, `content_image_uploaded`; version numbers only, never text.
+- **Also (D46).** `isLinkOnlySlug` covers `elora-*` as it does `pl3-*` and `pl2-*`.
+
+**Consequences.**
+
+- Pages that were static read one or two small Queries per regeneration (per minute at most), cents a month.
+- A typo is live within a minute; Restore previous, the audit log and Owner-only legal text are the answer.
+- Text built from code constants (the site name, the minimum age) is stored as plain text once edited and no
+  longer follows those constants.
+- Google text (titles, descriptions, share-card text) stays in code; the disclaimer gate and no-JavaScript notice
+  keep their own wording.
+- Staff text is free; there is no word blocklist (D25), so the naming rule is by hand.

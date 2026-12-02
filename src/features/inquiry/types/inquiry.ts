@@ -46,6 +46,8 @@ export interface CreateInquiryPayload {
   discountCents: number;
   /** The discount applied, snapshotted on the order (D48). Its amount equals `discountCents`. */
   discount?: AppliedDiscountSnapshot;
+  /** The customer's lookup key (HMAC of the normalised email): finds or creates the customer (D49). */
+  customerKey: string;
   /** Hash of the customer's email, present only for a once-per-customer discount. */
   discountCustomerHash?: string;
   ruoAcknowledgedAt?: string;

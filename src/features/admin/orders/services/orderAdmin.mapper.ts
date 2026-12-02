@@ -54,6 +54,8 @@ export function toAdminOrder(item: Item, emailProblem: boolean): AdminOrder {
     discountId: text(item.discount_id),
     discountCents: Number(item.discount_cents ?? 0),
     ruoAcknowledgedAt: text(item.ruo_acknowledged_at),
+    customerId: text(item.customer_id),
+    erasedAt: text(item.erased_at),
     version: typeof item.version === "number" ? item.version : 0,
     updatedAt: text(item.updated_at) ?? createdAt,
   };

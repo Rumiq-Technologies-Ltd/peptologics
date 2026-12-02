@@ -16,6 +16,7 @@ export const ACTIVITY_AREAS: readonly ActivityArea[] = [
   { id: "content", label: "Content", prefixes: ["content_"] },
   { id: "staff", label: "Staff", prefixes: ["staff_"] },
   { id: "discount", label: "Discounts", prefixes: ["discount_"] },
+  { id: "customer", label: "Customers", prefixes: ["customer_", "customers_"] },
   { id: "sign-in", label: "Sign-in", prefixes: ["sign_in", "sign_out", "access_denied"] },
 ];
 
@@ -40,6 +41,12 @@ const ACTION_LABELS: Record<string, string> = {
   discount_updated: "Changed",
   discount_turned_off: "Turned off",
   discount_turned_on: "Turned back on",
+  customer_viewed: "Viewed a customer",
+  customer_notes_updated: "Changed the note of a customer",
+  customer_tags_updated: "Changed the tags of a customer",
+  customer_totals_recalculated: "Recalculated the totals of a customer",
+  customer_erased: "Erased a customer",
+  customers_exported: "Exported customers",
 };
 
 /** A readable action: the known ones by name, any other one as its own words. */

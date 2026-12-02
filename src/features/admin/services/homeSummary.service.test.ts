@@ -47,6 +47,7 @@ beforeEach(() => {
     ]),
     activity: { latest },
     countActiveDiscounts: vi.fn(async () => 3),
+    summarizeCustomers: vi.fn(async () => ({ total: 12, newThisMonth: 3 })),
   };
 });
 
@@ -65,6 +66,7 @@ describe("loadHomeSummary", () => {
       inquiriesNew: 4,
       activeProducts: 2,
       activeDiscounts: 3,
+      customers: { total: 12, newThisMonth: 3 },
     });
     expect(summary.recentChanges).toHaveLength(1);
     expect(latest).toHaveBeenCalledWith(NOW, 5);
@@ -94,6 +96,7 @@ describe("loadHomeSummary", () => {
       inquiriesNew: null,
       activeProducts: null,
       activeDiscounts: null,
+      customers: { total: 12, newThisMonth: 3 },
       recentChanges: null,
     });
   });
@@ -103,6 +106,7 @@ describe("loadHomeSummary", () => {
     vi.mocked(deps.countNewInquiries).mockRejectedValue(new Error("down"));
     vi.mocked(deps.listProductStatuses).mockRejectedValue(new Error("down"));
     vi.mocked(deps.countActiveDiscounts).mockRejectedValue(new Error("down"));
+    vi.mocked(deps.summarizeCustomers).mockRejectedValue(new Error("down"));
     latest.mockRejectedValue(new Error("down"));
 
     await expect(loadHomeSummary(deps, "owner", NOW)).resolves.toEqual({
@@ -110,6 +114,7 @@ describe("loadHomeSummary", () => {
       inquiriesNew: null,
       activeProducts: null,
       activeDiscounts: null,
+      customers: null,
       recentChanges: null,
     });
   });

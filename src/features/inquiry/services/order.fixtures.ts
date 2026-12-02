@@ -28,6 +28,7 @@ export function validPayload(overrides: Partial<CreateInquiryPayload> = {}): Cre
     ],
     subtotalCents: 10000,
     discountCents: 0,
+    customerKey: "a".repeat(64),
     ...overrides,
   };
 }

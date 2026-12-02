@@ -4,6 +4,7 @@ import { MIN_FORM_DWELL_SECONDS } from "@/constants/business";
 import { MESSAGES } from "@/constants/messages";
 import type { DiscountNoticeKind } from "@/features/discounts/constants/notices";
 import type { DiscountService } from "@/features/discounts/services/discount.service";
+import { hashCustomerIdentity } from "@/features/customers/services/customerIdentity";
 import { hashCustomerEmail } from "@/features/discounts/services/customerHash";
 import type { AppliedDiscountSnapshot, DiscountApplication } from "@/features/discounts/types";
 import type { OrderRepository } from "@/features/inquiry/services/order.repository";
@@ -236,6 +237,7 @@ export function createInquiryService({
           discountCents: snapshot?.amountCents ?? 0,
           discount: snapshot,
           discountCustomerHash: snapshot?.oncePerCustomer ? customerHash : undefined,
+          customerKey: hashCustomerIdentity(input.customer.email),
           ruoAcknowledgedAt: input.ruoAcknowledgedAt,
         });
       } catch (error) {

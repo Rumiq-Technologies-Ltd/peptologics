@@ -27,6 +27,7 @@ import {
 import { logger } from "@/lib/logger";
 import { fail, ok, type ServiceResult } from "@/types/result";
 
+import { customerStepsForHidden, customerStepsForStatus } from "./orderCustomerSteps";
 import {
   toAdminOrder,
   toNotification,
@@ -136,9 +137,15 @@ export function createOrderAdminService({
       return ok(null);
     } catch (error) {
       if (error instanceof OrderWriteConflict) {
-        return error.kind === "missing"
-          ? fail("NOT_FOUND", "That order no longer exists.")
-          : fail("VERSION_CONFLICT", CONFLICT_MESSAGE);
+        if (error.kind === "missing") return fail("NOT_FOUND", "That order no longer exists.");
+        if (error.kind === "customer") {
+          logger.error("admin_order_customer_record_missing");
+          return fail(
+            "PERSISTENCE_FAILED",
+            "This order's customer record is out of date. Ask the owner to recalculate the customer, then try again.",
+          );
+        }
+        return fail("VERSION_CONFLICT", CONFLICT_MESSAGE);
       }
       logger.error("admin_order_write_failed", { error });
       return fail("PERSISTENCE_FAILED", "Unable to save the change. Please try again.");
@@ -165,6 +172,8 @@ export function createOrderAdminService({
     changes: (item: Item) => AuditSource["changes"];
     set: Record<string, unknown>;
     remove?: string;
+    /** The customer's link and totals, in the same transaction (D49). */
+    customerSteps: (item: Item, at: string) => OrderWriteStep[];
     isNoOp: (item: Item) => boolean;
   }): Promise<ServiceResult<OrderChangeOutcome>> {
     const loaded = await loadForChange(options.orderId, options.expectedVersion);
@@ -201,6 +210,7 @@ export function createOrderAdminService({
         values,
         condition: versionCondition(options.expectedVersion),
       },
+      ...options.customerSteps(item, stamp),
       auditStep(
         options.actor,
         options.action,
@@ -277,6 +287,7 @@ export function createOrderAdminService({
         actor,
         action: "order_status_changed",
         set: { status: to },
+        customerSteps: (item, at) => customerStepsForStatus(item, to, at),
         changes: (item) => ({ status: { from: item.status ?? null, to } }),
         isNoOp: (item) => item.status === to,
       });
@@ -290,6 +301,7 @@ export function createOrderAdminService({
         action: "order_hidden",
         changes: () => ({ hidden: { from: false, to: true } }),
         set: { deleted_at: now().toISOString() },
+        customerSteps: (item, at) => customerStepsForHidden(item, true, at),
         isNoOp: (item) => typeof item.deleted_at === "string",
       });
     },
@@ -303,6 +315,7 @@ export function createOrderAdminService({
         changes: () => ({ hidden: { from: true, to: false } }),
         set: {},
         remove: "deleted_at",
+        customerSteps: (item, at) => customerStepsForHidden(item, false, at),
         isNoOp: (item) => typeof item.deleted_at !== "string",
       });
     },

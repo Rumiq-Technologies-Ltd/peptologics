@@ -69,6 +69,14 @@ function roleChange(changes: unknown): string | null {
   return `${label(from)} → ${label(to)}`;
 }
 
+function exportedCount(changes: unknown): string | null {
+  if (typeof changes !== "object" || changes === null) return null;
+  const customers = (changes as Record<string, unknown>).customers;
+  if (typeof customers !== "object" || customers === null) return null;
+  const { to } = customers as { to?: unknown };
+  return typeof to === "number" ? `${to} ${to === 1 ? "customer" : "customers"}` : null;
+}
+
 export function toEntry(
   item: Item,
   productNames: ReadonlyMap<string, string>,
@@ -78,6 +86,7 @@ export function toEntry(
   const target = text(item.target);
   const isProduct = action.startsWith("product_");
   const isDiscount = action.startsWith("discount_");
+  const isCustomer = action.startsWith("customer_") || action === "customers_exported";
 
   return {
     id: text(item.id) ?? `${item.PK}|${item.SK}`,
@@ -89,12 +98,19 @@ export function toEntry(
     actionLabel: actionLabel(action),
     // The id stays in `href` only; people read the code, or the name of an automatic discount.
     subject:
-      isProduct && target
-        ? (productNames.get(target) ?? target)
-        : isDiscount && target
-          ? (discountNames.get(target) ?? target)
-          : target,
-    detail: action.startsWith("staff_") ? roleChange(item.changes) : null,
+      // A customer is named by a random id nobody reads: the line says what happened instead.
+      isCustomer
+        ? null
+        : isProduct && target
+          ? (productNames.get(target) ?? target)
+          : isDiscount && target
+            ? (discountNames.get(target) ?? target)
+            : target,
+    detail: action.startsWith("staff_")
+      ? roleChange(item.changes)
+      : action === "customers_exported"
+        ? exportedCount(item.changes)
+        : null,
     href: activityHref(action, target),
   };
 }

@@ -52,9 +52,11 @@ describe("createDynamoOrderRepository.create", () => {
     const writes = dynamo.commandCalls(TransactWriteCommand);
     expect(writes).toHaveLength(1);
 
-    const puts = writes[0]?.args[0].input.TransactItems?.map((entry) => entry.Put);
-    // 1 guard + 1 order + 1 line + 2 notifications
-    expect(puts).toHaveLength(5);
+    const puts = writes[0]?.args[0].input.TransactItems?.flatMap((entry) =>
+      entry.Put ? [entry.Put] : [],
+    );
+    // 1 guard + 1 order + 1 line + 2 notifications + the customer's lookup guard and order link
+    expect(puts).toHaveLength(7);
     expect(puts?.[0]?.Item).toMatchObject({ SK: "GUARD", order_number: "PL-001000" });
     expect(puts?.every((put) => put?.ConditionExpression === "attribute_not_exists(PK)")).toBe(
       true,
@@ -166,6 +168,10 @@ describe("createDynamoOrderRepository.create with a discount", () => {
     });
   }
 
+  function touchesDiscount(items: { Update?: { Key?: unknown } }[]): boolean {
+    return items.some((entry) => String(JSON.stringify(entry.Update?.Key)).includes("DISCOUNT#"));
+  }
+
   function setup(): void {
     dynamo.on(GetCommand).resolves({});
     dynamo.on(UpdateCommand).resolves({ Attributes: { seq: 1000 } });
@@ -179,8 +185,8 @@ describe("createDynamoOrderRepository.create with a discount", () => {
     expect(receipt).toMatchObject({ created: true, discountDropped: false });
 
     const items = dynamo.commandCalls(TransactWriteCommand)[0]?.args[0].input.TransactItems ?? [];
-    // 5 order items + 1 discount update.
-    expect(items).toHaveLength(6);
+    // 5 order items + 1 discount update + 3 customer steps.
+    expect(items).toHaveLength(9);
 
     const update = items[5]?.Update;
     expect(update?.Key).toEqual({ PK: "DISCOUNT#d1", SK: "META" });
@@ -216,7 +222,7 @@ describe("createDynamoOrderRepository.create with a discount", () => {
     });
 
     const items = dynamo.commandCalls(TransactWriteCommand)[0]?.args[0].input.TransactItems ?? [];
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(10);
     expect(items[6]?.Put?.Item).toMatchObject({ PK: "DISCOUNT#d1", SK: "USE#abc123" });
     expect(items[6]?.Put?.ConditionExpression).toBe("attribute_not_exists(PK)");
     // No plain email is stored with the use item.
@@ -229,7 +235,7 @@ describe("createDynamoOrderRepository.create with a discount", () => {
     await createDynamoOrderRepository().create(validPayload());
 
     const items = dynamo.commandCalls(TransactWriteCommand)[0]?.args[0].input.TransactItems ?? [];
-    expect(items.some((entry) => entry.Update)).toBe(false);
+    expect(touchesDiscount(items)).toBe(false);
   });
 
   it("retries once without the discount, under the same order number, when a limit was hit", async () => {
@@ -267,7 +273,7 @@ describe("createDynamoOrderRepository.create with a discount", () => {
     expect(writes).toHaveLength(2);
 
     const retry = writes[1]?.args[0].input.TransactItems ?? [];
-    expect(retry.some((entry) => entry.Update)).toBe(false);
+    expect(touchesDiscount(retry)).toBe(false);
     const order = retry.find((entry) => entry.Put?.Item?.SK === "META")?.Put?.Item;
     expect(order).toMatchObject({ discount_cents: 0, total_cents: 10_000 });
     expect(order?.discount_id).toBeUndefined();
@@ -307,5 +313,116 @@ describe("createDynamoOrderRepository.create with a discount", () => {
       /order_discount_lines_sum/,
     );
     expect(dynamo.calls()).toHaveLength(0);
+  });
+});
+
+/**
+ * Customers (D49, ADR-045): the customer is created or updated in the order's own transaction,
+ * so an inquiry and its customer always land together.
+ */
+describe("createDynamoOrderRepository.create and the customer", () => {
+  const KEY = "k".repeat(64);
+
+  function setup(existingCustomerId?: string): void {
+    // The idempotency read first, then the customer lookup.
+    dynamo
+      .on(GetCommand)
+      .resolvesOnce({})
+      .resolves(existingCustomerId ? { Item: { customer_id: existingCustomerId } } : {});
+    dynamo.on(UpdateCommand).resolves({ Attributes: { seq: 1000 } });
+    dynamo.on(TransactWriteCommand).resolves({});
+  }
+
+  function written() {
+    return dynamo
+      .commandCalls(TransactWriteCommand)
+      .map((call) => call.args[0].input.TransactItems ?? []);
+  }
+
+  it("creates a new customer: a lookup guard put, the counters and the order link", async () => {
+    setup();
+
+    await createDynamoOrderRepository().create(validPayload({ customerKey: KEY }));
+
+    const items = written()[0] ?? [];
+    const guard = items.find((entry) => entry.Put?.Item?.PK === `CUSTOMERKEY#${KEY}`)?.Put;
+    expect(guard?.ConditionExpression).toBe("attribute_not_exists(PK)");
+    const customerId = String(guard?.Item?.customer_id);
+    expect(customerId).toMatch(/^[0-9a-f-]{36}$/);
+
+    const counters = items.find((entry) => entry.Update?.Key?.PK === `CUSTOMER#${customerId}`);
+    expect(counters?.Update?.UpdateExpression).toContain("ADD #ic :one, #iq :cents");
+    expect(counters?.Update?.ExpressionAttributeValues).toMatchObject({ ":cents": 10_000 });
+
+    const link = items.find((entry) => String(entry.Put?.Item?.SK).startsWith("ORDER#"))?.Put?.Item;
+    expect(link).toMatchObject({
+      PK: `CUSTOMER#${customerId}`,
+      status: "new",
+      total_cents: 10_000,
+      hidden: false,
+    });
+    // The order carries the customer's id.
+    const order = items.find((entry) => entry.Put?.Item?.SK === "META")?.Put?.Item;
+    expect(order?.customer_id).toBe(customerId);
+  });
+
+  it("adds to an existing customer: a check on the guard, no new guard", async () => {
+    setup("existing-customer");
+
+    await createDynamoOrderRepository().create(validPayload({ customerKey: KEY }));
+
+    const items = written()[0] ?? [];
+    expect(items.some((entry) => entry.Put?.Item?.PK === `CUSTOMERKEY#${KEY}`)).toBe(false);
+    expect(items.find((entry) => entry.ConditionCheck)?.ConditionCheck).toMatchObject({
+      Key: { PK: `CUSTOMERKEY#${KEY}`, SK: "GUARD" },
+      ConditionExpression: "customer_id = :id",
+      ExpressionAttributeValues: { ":id": "existing-customer" },
+    });
+    const update = items.find((entry) => entry.Update)?.Update;
+    expect(update?.Key).toEqual({ PK: "CUSTOMER#existing-customer", SK: "META" });
+    // Staff's notes and tags are never part of the update.
+    expect(JSON.stringify(update)).not.toContain("notes");
+  });
+
+  it("looks the customer up again when another inquiry or an erase beat it to the guard", async () => {
+    setup();
+    dynamo
+      .on(TransactWriteCommand)
+      .rejectsOnce(
+        new TransactionCanceledException({
+          message: "cancelled",
+          $metadata: {},
+          // Order items 0-4, then the customer guard.
+          CancellationReasons: [
+            { Code: "None" },
+            { Code: "None" },
+            { Code: "None" },
+            { Code: "None" },
+            { Code: "None" },
+            { Code: "ConditionalCheckFailed" },
+            { Code: "None" },
+            { Code: "None" },
+          ],
+        }),
+      )
+      .resolves({});
+
+    const receipt = await createDynamoOrderRepository().create(validPayload({ customerKey: KEY }));
+
+    expect(receipt).toMatchObject({ orderNumber: "PL-001000", created: true });
+    expect(written()).toHaveLength(2);
+    // The order number was taken once.
+    expect(dynamo.commandCalls(UpdateCommand)).toHaveLength(1);
+  });
+
+  it("keeps no email in the lookup guard or the order link", async () => {
+    setup();
+
+    await createDynamoOrderRepository().create(validPayload({ customerKey: KEY }));
+
+    const items = written()[0] ?? [];
+    const guard = items.find((entry) => entry.Put?.Item?.PK === `CUSTOMERKEY#${KEY}`)?.Put?.Item;
+    const link = items.find((entry) => String(entry.Put?.Item?.SK).startsWith("ORDER#"))?.Put?.Item;
+    expect(JSON.stringify([guard, link])).not.toContain("@");
   });
 });

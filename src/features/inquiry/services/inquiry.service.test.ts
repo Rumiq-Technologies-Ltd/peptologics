@@ -36,6 +36,10 @@ vi.mock("@/features/discounts/services/customerHash", () => ({
   hashCustomerEmail: (email: string) => `hash:${email.toLowerCase()}`,
 }));
 
+vi.mock("@/features/customers/services/customerIdentity", () => ({
+  hashCustomerIdentity: (email: string) => `customer:${email.toLowerCase()}`,
+}));
+
 const pl3 = makeProduct({ name: "PL3", priceCents: 6000, strengthMg: 10 });
 
 /** Comfortably past the dwell check: a person spent this long on the form. */

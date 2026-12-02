@@ -3,7 +3,7 @@ import type { Item } from "@/lib/dynamodb/entities";
 
 /** What the admin order service needs from storage, with no AWS in sight. */
 
-export type OrderConflictKind = "version" | "missing";
+export type OrderConflictKind = "version" | "missing" | "customer";
 
 export class OrderWriteConflict extends Error {
   constructor(readonly kind: OrderConflictKind) {

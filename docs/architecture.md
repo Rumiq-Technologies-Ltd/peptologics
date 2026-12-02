@@ -122,6 +122,15 @@ up to one more, D39).
 The inquiry's limits are conditions inside its own `TransactWriteItems` (section 4): the order, its lines, both notifications,
 the discount's counter update and, for once per customer, the customer's use item commit together or not at all.
 
+### Customers (ADR-045)
+
+A customer is one email address (the discount's normalisation), kept as a random-id item with a lookup guard (`CUSTOMERKEY#<HMAC>`) and
+one small link per order in its own partition. The inquiry's `TransactWriteItems` finds or creates the customer, adds the inquiry
+to its counters and writes the link, so an inquiry and its customer land together. Admin status changes and hide/restore update the
+link and the counters in the same transaction as the order, by the difference between before and after. The list is one Query on the
+sparse `GSI1` partition `CUSTOMERS`; the page is one Query on the customer's partition; no new index. Flow: customer actions
+(`features/admin/customers/actions`) → `CustomerAdminService` → `CustomerAdminRepository`. Export and erase are Owner only.
+
 ### Client boundaries
 
 Every page and both layouts are Server Components. `"use client"` appears only at leaf level:

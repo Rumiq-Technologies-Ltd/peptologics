@@ -1278,3 +1278,46 @@ Shopify-style discounts managed in the admin (D48, Chat 20).
 - A once-per-customer limit is soft (a second email address, a changed salt).
 - A scheduled start or end shows within about a minute with no save, because every public page already refreshes
   at that pace; it is not instant.
+
+---
+
+## ADR-045 — Customers: one per email, totals kept in the order transactions, erase on request (D49)
+
+**Status.** Accepted 2026-12-02. Chat 21.
+
+**Context.** Every inquiry stored its customer on the order, so a repeat customer looked like a stranger each time. The owner wants
+Shopify-style Customers in the admin (list, page, notes, tags, totals), an Owner-only CSV export, and an Owner-only erase on request.
+
+**Decision.**
+
+- **Identity.** One customer per email address, normalised exactly like the discount rule (trim, lower-case, remove `+tag`). The
+  customer's id is a **random UUID** (the URL and every link use it). A **lookup guard** item `CUSTOMERKEY#<HMAC of the normalised
+email>` maps the email to that id, so the email is never a key and the key is not guessable. The HMAC reuses `RATE_LIMIT_SALT`,
+  with its own prefix (no new environment variable). A salt rotation only needs the guards re-keyed
+  (`scripts/backfill-customers.ts --rekey`).
+- **Written with the inquiry.** The inquiry's `TransactWriteItems` puts the guard (new customer) or checks it (existing), updates the
+  customer's counters and contact details with one upsert, and puts the order link. A concurrent first inquiry from the same email,
+  or an erase between the read and the write, cancels the transaction on the guard step and the write runs again.
+- **Totals.** _Inquired_ and _completed_ count **visible** orders only. They change only inside the order change's own transaction,
+  as the difference between the order's contribution before and after (`orderCustomerSteps.ts`); the order's version condition
+  makes that arithmetic safe. The link's `status` follows **every** status change. Recalculation (service and script) rebuilds
+  everything from the orders.
+- **Finding a customer's orders.** One link item per order in the customer's own partition. **No new index.** The list is one Query on
+  `GSI1PK=CUSTOMERS`; search, sort and tag filter run in code (ADR-036).
+- **Roles.** Owner and Editor: list, page, notes, tags. Owner only: export, erase, recalculate (server-enforced; hidden from Editors).
+- **Export.** CSV of the current filter; no notes, no street address; formula-guarded; the audit entry (count only) is written before
+  the file is handed over.
+- **Erase.** Delete the guard first (a later inquiry is a new customer); replace the personal fields of every order with `[erased]`
+  (name, email, phone, address, apartment, city, state, ZIP, country, the customer's own inquiry note), clear notification
+  `error_message`, remove `customer_id`, delete the link; then delete the customer item. Order numbers, lines, totals and staff notes
+  stay. Idempotent: re-run after a failure. The audit entry holds the customer's id and a count.
+- **Audit.** Never a name, email, phone, address, note text or tag text.
+
+**Consequences.**
+
+- The backfill must run on a table before the build goes live there. Until then orders without a customer show no totals.
+- The once-per-customer discount items (HMAC, no address) outlive an erase on purpose.
+- Backups keep erased data for up to 35 days (point-in-time recovery); the confirm step says so.
+- Staff notes on an order are free text and may hold personal details; erase keeps them and warns.
+- Customer contact details cannot be edited by hand: a typo stays until a newer inquiry replaces it.
+- Customer-only discounts are a later phase.

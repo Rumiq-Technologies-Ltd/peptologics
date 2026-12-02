@@ -59,6 +59,11 @@ export const keys = {
     PK: `PRODUCT#${productId}`,
     SK: `COA#${reportId}`,
   }),
+  /** One editable site section per item, grouped by page so a page is one Query (D46). */
+  contentSection: (page: string, section: string): TableKey => ({
+    PK: `CONTENT#${page}`,
+    SK: `${CONTENT_SK_PREFIX}${section}`,
+  }),
   idempotency: (idempotencyKey: string): TableKey => ({
     PK: `IDEMP#${idempotencyKey}`,
     SK: "GUARD",
@@ -80,6 +85,9 @@ export const ORDER_SK = { item: "ITEM#", notification: "NOTIF#", note: "NOTE#" }
 
 /** Sort-key prefix of a lab report inside its product's partition. */
 export const COA_SK_PREFIX = "COA#";
+
+/** Sort-key prefix of a content section inside its page's partition. */
+export const CONTENT_SK_PREFIX = "SECTION#";
 
 /** GSI2 partition holding one order, so the admin can open an order by its number. */
 export function orderNumberPartition(orderNumber: string): string {
@@ -344,6 +352,38 @@ export function buildCoaReportItem(report: CoaReportSource): Item {
     entity: "coa_report",
     version: report.version ?? 1,
     updated_at: report.updated_at ?? report.created_at,
+  });
+}
+
+// --- Site content (D46) ------------------------------------------------------
+
+/** An earlier version of a section, kept so staff can restore it. */
+export interface ContentHistoryEntry {
+  /** 0 is the text that ships in the code, kept when a section is first edited. */
+  version: number;
+  /** ISO 8601, UTC. Absent for version 0. */
+  saved_at?: string | null;
+  content: unknown;
+}
+
+export interface ContentSectionSource {
+  page: string;
+  section: string;
+  /** The section's text, validated by the section's own schema before it is written. */
+  content: unknown;
+  version: number;
+  /** ISO 8601, UTC. */
+  updated_at: string;
+  /** Newest first, a bounded number of entries. */
+  history: ContentHistoryEntry[];
+}
+
+/** One editable section of the site: its current text and its recent versions. */
+export function buildContentSectionItem(section: ContentSectionSource): Item {
+  return compact({
+    ...section,
+    ...keys.contentSection(section.page, section.section),
+    entity: "content_section",
   });
 }
 

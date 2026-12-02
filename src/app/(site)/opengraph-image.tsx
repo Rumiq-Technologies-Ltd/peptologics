@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 
-import { COMPLIANCE_NOTICE, SITE_NAME, SITE_TAGLINE } from "@/constants/site";
+import { SITE_NAME, SITE_TAGLINE } from "@/constants/site";
+import { getContent } from "@/features/content/services/content.server";
 
 /**
  * The default social preview for every page that does not define its own.
@@ -17,7 +18,12 @@ export const alt = `${SITE_NAME} — ${SITE_TAGLINE}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+/** The compliance line is Owner-editable (D46): refresh at the pace of the pages. */
+export const revalidate = 60;
+
 export default async function OpengraphImage() {
+  const notices = await getContent("compliance/notices");
+
   return new ImageResponse(
     <div
       style={{
@@ -79,7 +85,7 @@ export default async function OpengraphImage() {
           color: "#9a9a9e",
         }}
       >
-        {COMPLIANCE_NOTICE}
+        {notices.short}
       </div>
     </div>,
     size,

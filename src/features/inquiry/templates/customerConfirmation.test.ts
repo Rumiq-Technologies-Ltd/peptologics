@@ -57,6 +57,16 @@ describe("buildCustomerConfirmationEmail", () => {
     expect(text).toContain("No payment has been taken");
   });
 
+  it("uses the Owner-edited research-use notice in both bodies, escaped in the HTML (D46)", async () => {
+    const { text, html } = buildCustomerConfirmationEmail(makeNotification(), {
+      complianceNotice: "Lab use only & <never> for people",
+    });
+
+    expect(text).toContain("Lab use only & <never> for people");
+    expect(html).toContain("Lab use only &amp; &lt;never&gt; for people");
+    expect(html).not.toContain("<never>");
+  });
+
   it("promises the response window from the constant, in both bodies", async () => {
     const { text, html } = buildCustomerConfirmationEmail(makeNotification());
 

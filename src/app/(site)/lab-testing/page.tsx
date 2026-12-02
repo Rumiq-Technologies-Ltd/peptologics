@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { HexFrame } from "@/components/ui/HexFrame";
 import { ROUTES } from "@/constants/routes";
 import { SITE_NAME } from "@/constants/site";
+import { getContent } from "@/features/content/services/content.server";
 import type { CoaEntry } from "@/features/coa/constants/coaEntry";
 import { CoaLibrary } from "@/features/products/components/CoaLibrary";
 import type { Product } from "@/features/products/types/product";
@@ -74,13 +75,11 @@ export default async function LabTestingPage() {
   const catalog = await getContainer().products.listActive();
   const products = catalog.success ? catalog.data : [];
   const entries = await readCoaEntries(products);
+  const intro = await getContent("lab-testing/intro");
+
   return (
     <>
-      <PageHero
-        eyebrow="Analytical standards"
-        title="Lab testing and Certificates of Analysis"
-        lead="A vial is only as good as the paperwork that describes it. The laboratory reports below state purity and identity results for the lots they identify, and each can be verified with the lab that issued it."
-      />
+      <PageHero eyebrow={intro.eyebrow} title={intro.title} lead={intro.lead} />
 
       <Section surface="muted" reveal aria-labelledby="panel-heading">
         <h2 id="panel-heading" className="text-h2 text-ink-950 font-bold">

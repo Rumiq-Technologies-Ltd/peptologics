@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 
-import { COMPLIANCE_NOTICE, SITE_NAME } from "@/constants/site";
+import { SITE_NAME } from "@/constants/site";
+import { getContent } from "@/features/content/services/content.server";
 import { getContainer } from "@/services/container";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { formatStrength } from "@/utils/formatStrength";
@@ -35,6 +36,7 @@ export default async function ProductOpengraphImage({
   const result = await getContainer().products.getBySlug(slug);
   if (!result.success && result.code === "NOT_FOUND") notFound();
   const product = result.success ? result.data : null;
+  const notices = await getContent("compliance/notices");
 
   return new ImageResponse(
     <div
@@ -116,7 +118,7 @@ export default async function ProductOpengraphImage({
             color: "#75757a",
           }}
         >
-          {COMPLIANCE_NOTICE}
+          {notices.short}
         </div>
       </div>
     </div>,

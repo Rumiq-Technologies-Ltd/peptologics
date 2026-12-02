@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   COA_SK_PREFIX,
+  CONTENT_SK_PREFIX,
+  buildContentSectionItem,
   buildCoaReportItem,
   buildLiveSlugGuard,
   buildNotificationItem,
@@ -261,5 +263,36 @@ describe("lab reports (D42)", () => {
     expect(keys.coaReport("p1", "r1")).not.toEqual(keys.product("p1"));
     expect(keys.coaReport("p1", "r1").PK).toBe(keys.product("p1").PK);
     expect(keys.coaReport("p1", "r1").SK.startsWith(COA_SK_PREFIX)).toBe(true);
+  });
+});
+
+describe("content sections (D46)", () => {
+  it("groups a page's sections in one partition, so a page is one Query", () => {
+    expect(keys.contentSection("home", "faq")).toEqual({ PK: "CONTENT#home", SK: "SECTION#faq" });
+    expect(keys.contentSection("home", "hero").PK).toBe(keys.contentSection("home", "faq").PK);
+    expect(keys.contentSection("home", "faq").SK.startsWith(CONTENT_SK_PREFIX)).toBe(true);
+  });
+
+  it("builds the item with its text, version and history, and no index keys", () => {
+    const item = buildContentSectionItem({
+      page: "site",
+      section: "footer",
+      content: { description: "d", legalLine: "l" },
+      version: 2,
+      updated_at: "2026-12-02T10:00:00.000Z",
+      history: [
+        { version: 1, saved_at: "2026-12-01T10:00:00.000Z", content: { description: "x" } },
+      ],
+    });
+
+    expect(item).toMatchObject({
+      PK: "CONTENT#site",
+      SK: "SECTION#footer",
+      entity: "content_section",
+      version: 2,
+      content: { description: "d", legalLine: "l" },
+      history: [{ version: 1 }],
+    });
+    expect(item).not.toHaveProperty("GSI1PK");
   });
 });

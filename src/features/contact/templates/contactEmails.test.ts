@@ -74,4 +74,14 @@ describe("buildVisitorConfirmationEmail", () => {
   it("carries the research-use footer", () => {
     expect(buildVisitorConfirmationEmail().text).toContain("laboratory research use only");
   });
+
+  it("uses the Owner-edited notice, escaped in the HTML body (D46)", () => {
+    const { text, html } = buildVisitorConfirmationEmail({
+      complianceNotice: "Research only & <not> for people",
+    });
+
+    expect(text).toContain("Research only & <not> for people");
+    expect(html).toContain("Research only &amp; &lt;not&gt; for people");
+    expect(html).not.toContain("<not>");
+  });
 });

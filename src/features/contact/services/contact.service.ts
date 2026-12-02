@@ -57,6 +57,8 @@ export interface ContactServiceDeps {
   /** Sends one message with the shared timeout and retry behaviour. Throws when it gives up. */
   sendMessage: (message: EmailMessage) => Promise<EmailSendResult>;
   config: ContactEmailConfig;
+  /** The research-use-only notice for the visitor's email (Owner-editable, D46). */
+  getComplianceNotice?: () => Promise<string | undefined>;
 }
 
 export interface ContactService {
@@ -90,6 +92,7 @@ export function createContactService({
   rateLimit,
   sendMessage,
   config,
+  getComplianceNotice,
 }: ContactServiceDeps): ContactService {
   async function sendToCompany(input: ContactRequest, recipients: string[]): Promise<boolean> {
     const content = buildCompanyMessageEmail(input);
@@ -119,7 +122,10 @@ export function createContactService({
     input: ContactRequest,
     replyTo: string | undefined,
   ): Promise<void> {
-    const content = buildVisitorConfirmationEmail({ replyToAddress: replyTo });
+    const content = buildVisitorConfirmationEmail({
+      replyToAddress: replyTo,
+      complianceNotice: await getComplianceNotice?.(),
+    });
 
     try {
       const result = await sendMessage({

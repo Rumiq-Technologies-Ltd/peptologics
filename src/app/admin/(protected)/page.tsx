@@ -73,6 +73,19 @@ export default async function AdminHomePage() {
             Open products
           </Link>
         </li>
+        <li className="border-ink-200 rounded-lg border bg-white p-5">
+          <h2 className="text-ink-950 text-base font-semibold">Content</h2>
+          <p className="text-ink-700 mt-1 text-sm">
+            Edit the words on the home, about, contact and lab-testing pages, the shipping line and
+            the footer{isOwner ? ", the legal pages and the compliance notices" : ""}.
+          </p>
+          <Link
+            href="/admin/content"
+            className="text-primary mt-3 inline-block text-sm font-medium underline underline-offset-4"
+          >
+            Open content
+          </Link>
+        </li>
         {isOwner ? (
           <li className="border-ink-200 rounded-lg border bg-white p-5">
             <h2 className="text-ink-950 text-base font-semibold">Lab reports</h2>

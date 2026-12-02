@@ -65,18 +65,28 @@ The public site lives in the `src/app/(site)` route group and the admin in `src/
 `cacheComponents` is **off** (see ADR-008). Standard Next 16 defaults apply: `fetch` is uncached,
 Route Handlers are uncached, `revalidate` defaults to `false`.
 
-| Route                                             | Strategy                  | Config                                                                          |
-| ------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------- |
-| `/`                                               | Static + ISR              | `revalidate = 3600`                                                             |
-| `/products`                                       | Static + ISR              | `revalidate = 3600`                                                             |
-| `/products/[slug]`                                | Static + ISR              | `generateStaticParams` (all 12) + `revalidate = 3600` + `dynamicParams = false` |
-| `/cart`, `/inquiry`, `/inquiry/success`           | Static shell, client body | `robots: { index: false }`                                                      |
-| `/about`, `/contact`, `/lab-testing`, legal pages | Fully static              | —                                                                               |
-| `/admin/**`                                       | Dynamic, no-store         | Own root layout, `requireAdmin` on every page (ADR-038, [admin.md](./admin.md)) |
-| `/api/*`                                          | Dynamic                   | Uncached by default in v16                                                      |
-| `sitemap.ts`                                      | Static + ISR              | `revalidate = 3600`                                                             |
+| Route                                             | Strategy                  | Config                                                                                                                                |
+| ------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                               | Static + ISR              | `revalidate = 60`                                                                                                                     |
+| `/products`                                       | Static + ISR              | `revalidate = 60`                                                                                                                     |
+| `/products/[slug]`                                | Dynamic                   | `force-dynamic`, rendered on every request (ADR-039)                                                                                  |
+| `/cart`, `/inquiry`, `/inquiry/success`           | Static shell, client body | `robots: { index: false }`                                                                                                            |
+| `/about`, `/contact`, `/lab-testing`, legal pages | Static + ISR              | `revalidate = 60` from the `(site)` layout (footer, shipping line and notices are read from the content store on every page, ADR-042) |
+| `/admin/**`                                       | Dynamic, no-store         | Own root layout, `requireAdmin` on every page (ADR-038, [admin.md](./admin.md))                                                       |
+| `/api/*`                                          | Dynamic                   | Uncached by default in v16                                                                                                            |
+| `sitemap.ts`                                      | Static + ISR              | `revalidate = 60`                                                                                                                     |
 
-A price change in the catalog propagates within an hour automatically, or immediately via
+### Site content (ADR-042)
+
+The editable text of the public pages comes from `src/features/content/`: a registry of sections (schema,
+defaults, role, pages to refresh), a repository (one Query per page partition), a service that falls back to
+the defaults on any failure, and `getContent(id)` for Server Components (shared per request with React's
+`cache`). Components never see DynamoDB. The `(site)` layout sets `revalidate = 60` and reads the footer, the
+shipping line and the compliance notices, so every public page refreshes at that pace; an admin save also
+calls `revalidatePath` for the affected pages, or `revalidatePath("/", "layout")` for the footer, the shipping
+line and the notices. The emails take the notice as an option wired in `services/container.ts`.
+
+A price change in the catalog propagates within a minute automatically, or immediately via
 `POST /api/revalidate` with the bearer secret. `revalidatePath` is unchanged under Cache Components,
 so that endpoint survives a future Phase 10 migration untouched.
 

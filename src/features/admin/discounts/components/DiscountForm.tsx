@@ -34,6 +34,7 @@ import {
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 import { cn } from "@/utils/cn";
 
+import { TurnOffDiscountDialog } from "./TurnOffDiscountDialog";
 import { ProductTargetsField } from "./ProductTargetsField";
 import { WordingReminder } from "./WordingReminder";
 
@@ -158,6 +159,14 @@ export function DiscountForm({ discount, catalog, warnings = [], nowIso }: Disco
     focusSummary();
   }
 
+  const [confirmingOff, setConfirmingOff] = useState(false);
+
+  /** Turning off asks first; turning back on is one click. */
+  function requestToggle(): void {
+    if (current?.turnedOff) toggleOff();
+    else setConfirmingOff(true);
+  }
+
   function toggleOff(): void {
     if (!current) return;
     startTransition(async () => {
@@ -167,6 +176,7 @@ export function DiscountForm({ discount, catalog, warnings = [], nowIso }: Disco
         !current.turnedOff,
       );
       setResult(outcome);
+      setConfirmingOff(false);
       if (outcome.success && outcome.discount) setCurrent(outcome.discount);
     });
   }
@@ -507,12 +517,19 @@ export function DiscountForm({ discount, catalog, warnings = [], nowIso }: Disco
             type="button"
             variant="outline"
             disabled={pending || isSubmitting}
-            onClick={toggleOff}
+            onClick={requestToggle}
           >
             {current.turnedOff ? "Turn back on" : "Turn off"}
           </Button>
         ) : null}
       </div>
+
+      <TurnOffDiscountDialog
+        discount={confirmingOff ? (current ?? null) : null}
+        busy={pending}
+        onCancel={() => setConfirmingOff(false)}
+        onConfirm={toggleOff}
+      />
     </form>
   );
 }

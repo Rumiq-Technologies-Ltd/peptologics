@@ -298,6 +298,20 @@ describe("turn off and on", () => {
     expect(lastSteps(repo)[1]).toMatchObject({ item: { action: "discount_turned_on" } });
   });
 
+  it("records the change itself, turned_off false to true and back, not the unchanged name", async () => {
+    const { service, repo } = setup(new FakeDiscountRepository([stored()]));
+
+    await service.setTurnedOff("11111111-1111-4111-8111-111111111111", 2, true, actor);
+    expect(lastSteps(repo)[1]).toMatchObject({
+      item: { changes: { turned_off: { from: false, to: true } } },
+    });
+
+    await service.setTurnedOff("11111111-1111-4111-8111-111111111111", 2, false, actor);
+    expect(lastSteps(repo)[1]).toMatchObject({
+      item: { changes: { turned_off: { from: true, to: false } } },
+    });
+  });
+
   it("refuses a stale version", async () => {
     const { service } = setup(new FakeDiscountRepository([stored()]));
     expect(

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { getActivityService } from "@/features/admin/activity/services/container.server";
 import { getCoaAdmin } from "@/features/admin/lab-reports/services/container.server";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
+import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
 import { getOrderAdmin } from "@/features/admin/orders/services/container.server";
 import { getProductAdmin } from "@/features/admin/products/services/container.server";
 import { loadHomeSummary } from "@/features/admin/services/homeSummary.service";
@@ -69,6 +70,9 @@ export default async function AdminHomePage() {
         countNewInquiries: () => orders.countNew(),
         listProductStatuses: () => getProductAdmin().products.list(),
         activity: getActivityService(),
+        countActiveDiscounts: async () =>
+          (await getDiscountAdmin().list()).filter((discount) => discount.status === "active")
+            .length,
       },
       session.role,
     ),
@@ -123,6 +127,13 @@ export default async function AdminHomePage() {
               }
               href={withoutCoa ? "/admin/lab-reports?filter=none" : "/admin/lab-reports"}
               linkLabel={withoutCoa ? "Review products without a report" : "Open lab reports"}
+            />
+            <Stat
+              title="Discounts"
+              value={summary.activeDiscounts}
+              unit={summary.activeDiscounts === 1 ? "active discount" : "active discounts"}
+              href="/admin/discounts"
+              linkLabel="Open discounts"
             />
             <li className={CARD}>
               <h2 className="text-ink-950 text-base font-semibold">Staff</h2>

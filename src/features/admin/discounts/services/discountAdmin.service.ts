@@ -405,7 +405,7 @@ export function createDiscountAdminService({
           actor,
           turnedOff ? "discount_turned_off" : "discount_turned_on",
           id,
-          { label: { from: existing.label, to: existing.label } },
+          { turned_off: { from: !turnedOff, to: turnedOff } },
           at,
         ),
       ]);

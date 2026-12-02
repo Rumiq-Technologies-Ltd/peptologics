@@ -46,7 +46,8 @@ export function buildCustomerConfirmationEmail(
   notification: InquiryNotification,
   options: CustomerConfirmationOptions = {},
 ): EmailContent {
-  const { customer, items, subtotalCents, discountCents, totalCents, orderNumber } = notification;
+  const { customer, items, subtotalCents, discountCents, totalCents, orderNumber, discountLabel } =
+    notification;
   const complianceNotice = options.complianceNotice ?? COMPLIANCE_NOTICE_LONG;
 
   // Same rule as the internal template: a "-$0.00" line on every message is noise, and
@@ -82,7 +83,7 @@ export function buildCustomerConfirmationEmail(
     `Estimated subtotal: ${formatCurrencyExact(subtotalCents)}`,
     ...(hasDiscount
       ? [
-          `Discount applied:   -${formatCurrencyExact(discountCents)}`,
+          `Discount applied${discountLabel ? ` (${discountLabel})` : ""}:   -${formatCurrencyExact(discountCents)}`,
           `Estimated total:    ${formatCurrencyExact(totalCents)}`,
         ]
       : []),
@@ -147,7 +148,7 @@ export function buildCustomerConfirmationEmail(
           ${
             hasDiscount
               ? `<tr>
-            <td colspan="3" align="right" style="padding:4px 0;color:#0f7b4f;">Discount applied</td>
+            <td colspan="3" align="right" style="padding:4px 0;color:#0f7b4f;">Discount applied${discountLabel ? ` (${escapeHtml(discountLabel)})` : ""}</td>
             <td align="right" style="padding:4px 0;font-weight:600;color:#0f7b4f;">-${formatCurrencyExact(discountCents)}</td>
           </tr>
           <tr>

@@ -46,6 +46,18 @@ function toTransactItem<K extends string>(step: AdminWriteStep<K>): TransactItem
     };
   }
 
+  if (step.kind === "delete") {
+    return {
+      Delete: {
+        TableName,
+        Key: step.key,
+        ConditionExpression: step.condition?.expression,
+        ExpressionAttributeNames: step.condition?.names,
+        ExpressionAttributeValues: step.condition?.values,
+      },
+    };
+  }
+
   if (step.kind === "update") {
     return {
       Update: {

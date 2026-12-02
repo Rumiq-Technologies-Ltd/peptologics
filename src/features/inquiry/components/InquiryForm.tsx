@@ -190,7 +190,14 @@ export function InquiryForm({ catalog }: InquiryFormProps) {
       cartActions.clear();
 
       const reference = payload.data.orderNumber;
-      router.push(reference ? `${ROUTES.inquirySuccess}?ref=${reference}` : ROUTES.inquirySuccess);
+      // Only fixed words travel in the URL: the success page owns every sentence (D48).
+      const discountKind =
+        payload.data.discountNotice ?? (payload.data.discount ? "applied" : null);
+      const query = new URLSearchParams();
+      if (reference) query.set("ref", reference);
+      if (discountKind) query.set("discount", discountKind);
+      const suffix = query.size > 0 ? `?${query.toString()}` : "";
+      router.push(`${ROUTES.inquirySuccess}${suffix}`);
     } catch {
       // A thrown fetch means the network failed, so nothing reached the server. The
       // idempotency key is unchanged, so retrying is safe and cannot duplicate.

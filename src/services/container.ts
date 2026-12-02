@@ -18,6 +18,15 @@ import {
   createProductService,
   type ProductService,
 } from "@/features/products/services/product.service";
+import {
+  createDiscountService,
+  type DiscountService,
+} from "@/features/discounts/services/discount.service";
+import { createDynamoDiscountRepository } from "@/features/discounts/services/discount.repository.dynamodb";
+import {
+  createCodeCheckService,
+  type CodeCheckService,
+} from "@/features/discounts/services/codeCheck.service";
 import { NOTIFICATION_RETRY_ATTEMPTS } from "@/constants/business";
 import { parseRecipients, sendEmail } from "@/lib/email";
 import { customerConfirmationFrom, env, isEmailConfigured } from "@/lib/env";
@@ -40,6 +49,10 @@ import { createNotificationService } from "@/services/notification.service";
 export interface Container {
   products: ProductService;
   inquiries: InquiryService;
+  /** Public discount reads and the cart's code check (D48). */
+  discounts: DiscountService;
+  /** The cart's typed-code check (D48). */
+  codeCheck: CodeCheckService;
   contact: ContactService;
   /** Where `/lab-testing` reads COAs from: the lab-report items in DynamoDB (D42). */
   coa: CoaRepository;
@@ -77,6 +90,7 @@ function buildContainer(): Container {
   const productRepository = repositories.products;
 
   const rateLimit = createRateLimitService({ repository: repositories.rateLimit });
+  const discounts = createDiscountService({ repository: createDynamoDiscountRepository() });
 
   const notifications = createNotificationService({
     email: createEmailService({ getComplianceNotice }),
@@ -86,6 +100,8 @@ function buildContainer(): Container {
   return {
     products: createProductService({ repository: productRepository }),
     coa: repositories.coa,
+    discounts,
+    codeCheck: createCodeCheckService({ discounts, products: productRepository, rateLimit }),
 
     inquiries: createInquiryService({
       orders: repositories.orders,
@@ -94,6 +110,7 @@ function buildContainer(): Container {
       products: productRepository,
       rateLimit,
       notifications,
+      discounts,
     }),
 
     // Email only, nothing stored (D33). Shares the transport, retry budget and rate-limit

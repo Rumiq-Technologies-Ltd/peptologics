@@ -1,3 +1,5 @@
+import type { DiscountNoticeKind } from "@/features/discounts/constants/notices";
+import type { AppliedDiscountSnapshot } from "@/features/discounts/types";
 import type { InquiryCustomerInput } from "@/lib/validations/inquiry.schema";
 
 /**
@@ -42,6 +44,10 @@ export interface CreateInquiryPayload {
   couponCode?: string;
   /** Integer cents taken off, computed server-side. Zero when no coupon applied. */
   discountCents: number;
+  /** The discount applied, snapshotted on the order (D48). Its amount equals `discountCents`. */
+  discount?: AppliedDiscountSnapshot;
+  /** Hash of the customer's email, present only for a once-per-customer discount. */
+  discountCustomerHash?: string;
   ruoAcknowledgedAt?: string;
 }
 
@@ -50,6 +56,11 @@ export interface InquiryReceipt {
   orderId: string;
   orderNumber: string;
   created: boolean;
+  /**
+   * True when the discount could not be recorded (a limit was reached or it was turned off between
+   * the check and the write), so the order was created without it, under the same order number.
+   */
+  discountDropped?: boolean;
 }
 
 /**
@@ -63,6 +74,10 @@ export interface InquiryResult {
   orderNumber: string | null;
   /** False for a replayed idempotency key and for a suppressed submission. */
   created: boolean;
+  /** The discount the inquiry received, or null. */
+  discount?: { label: string; amountCents: number } | null;
+  /** Why a discount the visitor expected was not applied, as a kind (D48). */
+  discountNotice?: DiscountNoticeKind | null;
 }
 
 /** Everything a notification channel needs. Built after the order is committed. */
@@ -76,6 +91,8 @@ export interface InquiryNotification {
   discountCents: number;
   /** Subtotal minus discount. What the representative should quote from. */
   totalCents: number;
+  /** The discount's label, shown beside the discount line in both emails. */
+  discountLabel?: string;
 }
 
 /**

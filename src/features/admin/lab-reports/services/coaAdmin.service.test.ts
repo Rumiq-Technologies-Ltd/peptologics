@@ -75,7 +75,7 @@ class FakeRepository implements CoaAdminRepository {
   async commit(steps: readonly CoaWriteStep[]): Promise<void> {
     // All conditions first, then all writes: a transaction is all or nothing.
     for (const step of steps) {
-      if (step.kind === "update") continue;
+      if (step.kind === "update" || step.kind === "delete") continue;
       const target =
         step.kind === "check"
           ? this.items.get(this.key(step.key))

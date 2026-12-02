@@ -92,5 +92,42 @@ export function findOrderViolations(payload: CreateInquiryPayload): string[] {
     violations.push("orders_discount_within_subtotal");
   }
 
+  violations.push(...findDiscountViolations(payload));
+
   return [...new Set(violations)];
+}
+
+/**
+ * D48: a discount is recorded on the order together with how it falls on each line, and the line
+ * amounts add up to the order's `discount_cents` exactly. An amount with no discount behind it, or
+ * lines that do not add up, is a bug upstream and must become a refused write.
+ */
+function findDiscountViolations(payload: CreateInquiryPayload): string[] {
+  const { discount, discountCents, items } = payload;
+  const violations: string[] = [];
+
+  if (!discount) {
+    if (discountCents !== 0) violations.push("orders_discount_without_discount");
+    return violations;
+  }
+
+  if (discount.amountCents !== discountCents || discountCents <= 0) {
+    violations.push("orders_discount_amount_matches");
+  }
+
+  const byProduct = new Map(items.map((item) => [item.productId, item.subtotalCents]));
+  let lineTotal = 0;
+
+  for (const [productId, cents] of Object.entries(discount.lineDiscounts)) {
+    const lineSubtotal = byProduct.get(productId);
+    if (lineSubtotal === undefined) violations.push("order_discount_unknown_line");
+    else if (!Number.isInteger(cents) || cents < 0 || cents > lineSubtotal) {
+      violations.push("order_discount_line_range");
+    }
+    lineTotal += cents;
+  }
+
+  if (lineTotal !== discountCents) violations.push("order_discount_lines_sum");
+
+  return violations;
 }

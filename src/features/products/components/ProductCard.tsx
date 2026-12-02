@@ -43,12 +43,20 @@ export interface ProductCardProps {
   product: Product;
   /** Quantity control. Omitted where the surface must stay JavaScript-free. */
   controls?: ReactNode;
+  /** Sale badge text, for an automatic product discount only (D48). Never changes the price. */
+  badge?: string | null;
   /** Set on the first card only — it is the one likeliest to be the LCP element. */
   preload?: boolean;
   className?: string;
 }
 
-export function ProductCard({ product, controls, preload = false, className }: ProductCardProps) {
+export function ProductCard({
+  product,
+  controls,
+  badge = null,
+  preload = false,
+  className,
+}: ProductCardProps) {
   const showsCostPerMg = hasComparableCostPerMg(product);
 
   return (
@@ -92,6 +100,12 @@ export function ProductCard({ product, controls, preload = false, className }: P
           {formatStrengthCompact(product.strengthMg, product.strengthUnit)}/vial ·{" "}
           {formatPresentation(product)}
         </p>
+
+        {badge ? (
+          <p className="bg-success-bg text-success mt-2 w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold">
+            {badge}
+          </p>
+        ) : null}
 
         {/* `mt-auto` pins the figures and the control to the bottom, so a grid of
             cards with different name lengths still has its prices on one line. */}

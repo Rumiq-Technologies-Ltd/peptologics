@@ -102,3 +102,25 @@ describe("checkContact", () => {
     });
   });
 });
+
+describe("checkDiscountCode", () => {
+  it("counts in its own discount-code: bucket, apart from the forms", async () => {
+    const { service, hit } = makeHarness();
+
+    await service.checkDiscountCode("hashed-ip");
+
+    expect(hit).toHaveBeenCalledWith("discount-code:hashed-ip", 20, 900);
+    expect(hit).not.toHaveBeenCalledWith("inquiry:hashed-ip", expect.anything(), expect.anything());
+  });
+
+  it("fails open when the counter is unreachable", async () => {
+    const { service } = makeHarness(async () => {
+      throw new Error("database unreachable");
+    });
+
+    await expect(service.checkDiscountCode("hashed-ip")).resolves.toMatchObject({
+      allowed: true,
+      limit: 20,
+    });
+  });
+});

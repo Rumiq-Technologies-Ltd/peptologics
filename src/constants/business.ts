@@ -33,6 +33,13 @@ export const CONTACT_RATE_LIMIT_MAX = 5 as const;
 export const CONTACT_RATE_LIMIT_WINDOW_SECONDS = 900 as const;
 
 /**
+ * The cart's discount-code check. Looser than the forms (a visitor may try a few codes), tight
+ * enough that a script cannot guess codes: 20 tries per 15 minutes per hashed IP, own bucket (D48).
+ */
+export const DISCOUNT_CHECK_RATE_LIMIT_MAX = 20 as const;
+export const DISCOUNT_CHECK_RATE_LIMIT_WINDOW_SECONDS = 900 as const;
+
+/**
  * Minimum seconds between form mount and submit. Bots post instantly; a human
  * filling eight fields cannot. Failing this check returns a silent success so
  * the bot learns nothing.

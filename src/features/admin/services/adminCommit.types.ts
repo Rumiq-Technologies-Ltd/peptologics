@@ -28,6 +28,12 @@ export type AdminWriteStep<K extends string> =
       onConflict?: K;
     }
   | {
+      kind: "delete";
+      key: { PK: string; SK: string };
+      condition?: StepCondition;
+      onConflict?: K;
+    }
+  | {
       kind: "check";
       key: { PK: string; SK: string };
       condition: StepCondition;

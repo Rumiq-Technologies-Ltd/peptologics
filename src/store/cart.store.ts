@@ -7,7 +7,7 @@ import { MAX_DISTINCT_LINES, MIN_LINE_QUANTITY } from "@/constants/business";
 import { CART_STORAGE_KEY, CART_STORAGE_VERSION } from "@/constants/site";
 import type { CartAddOutcome, CartItem } from "@/features/cart/types/cart";
 import { clampQuantity, parsePersistedItems } from "@/features/cart/utils/cart.calculations";
-import { normalizeCouponCode } from "@/features/cart/utils/coupon";
+import { normalizeCouponCode } from "@/features/discounts/utils/code";
 import { logger } from "@/lib/logger";
 
 /**

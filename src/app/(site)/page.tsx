@@ -15,6 +15,9 @@ import { ROUTES } from "@/constants/routes";
 import { SITE_NAME, SITE_TAGLINE } from "@/constants/site";
 import { getContent } from "@/features/content/services/content.server";
 import { buildFaqSchema } from "@/lib/seo/structuredData";
+import { getPublicDiscounts } from "@/features/discounts/services/discount.server";
+import { productBadge } from "@/features/discounts/utils/evaluate";
+import { formatCurrency } from "@/utils/formatCurrency";
 import { getContainer } from "@/services/container";
 
 /**
@@ -35,12 +38,13 @@ export const metadata: Metadata = {
 const STEP_ICONS = [ListChecksIcon, SendIcon, FileCheck2Icon, PackageCheckIcon] as const;
 
 export default async function HomePage() {
-  const [featured, hero, steps, standards, faq] = await Promise.all([
+  const [featured, hero, steps, standards, faq, discounts] = await Promise.all([
     getContainer().products.listFeatured(),
     getContent("home/hero"),
     getContent("home/steps"),
     getContent("home/standards"),
     getContent("home/faq"),
+    getPublicDiscounts(),
   ]);
 
   // Thrown rather than replaced with an empty list. An empty featured strip would be cached
@@ -114,6 +118,7 @@ export default async function HomePage() {
               <ProductCard
                 key={product.id}
                 product={product}
+                badge={productBadge(product, discounts.automatic, formatCurrency)}
                 /*
                   No `preload` on any of these, deliberately. They sit well below the
                   fold — the LCP element on this page is the hero heading, and the hero

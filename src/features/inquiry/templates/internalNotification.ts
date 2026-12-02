@@ -23,7 +23,8 @@ import { formatStrength } from "@/utils/formatStrength";
  */
 
 export function buildInternalNotificationEmail(notification: InquiryNotification): EmailContent {
-  const { customer, items, subtotalCents, discountCents, totalCents, orderNumber } = notification;
+  const { customer, items, subtotalCents, discountCents, totalCents, orderNumber, discountLabel } =
+    notification;
 
   /*
    * The discount rows appear only when there is one. An "Discount: $0.00" line on
@@ -68,7 +69,7 @@ export function buildInternalNotificationEmail(notification: InquiryNotification
     `Estimated subtotal: ${formatCurrencyExact(subtotalCents)}`,
     ...(hasDiscount
       ? [
-          `Discount applied:   -${formatCurrencyExact(discountCents)}`,
+          `Discount applied${discountLabel ? ` (${discountLabel})` : ""}:   -${formatCurrencyExact(discountCents)}`,
           `Estimated total:    ${formatCurrencyExact(totalCents)}`,
         ]
       : []),
@@ -125,7 +126,7 @@ export function buildInternalNotificationEmail(notification: InquiryNotification
           ${
             hasDiscount
               ? `<tr>
-            <td colspan="3" align="right" style="padding:4px 0;color:#0f7b4f;">Discount applied</td>
+            <td colspan="3" align="right" style="padding:4px 0;color:#0f7b4f;">Discount applied${discountLabel ? ` (${escapeHtml(discountLabel)})` : ""}</td>
             <td align="right" style="padding:4px 0;font-weight:600;color:#0f7b4f;">-${formatCurrencyExact(discountCents)}</td>
           </tr>
           <tr>

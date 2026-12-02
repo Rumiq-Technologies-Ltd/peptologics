@@ -79,8 +79,9 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
     label: "Discounts",
     href: "/admin/discounts",
     icon: TagIcon,
-    available: false,
-    minRole: "editor",
+    available: true,
+    // Owner only and hidden from Editors (D48).
+    minRole: "owner",
   },
   {
     label: "Customers",

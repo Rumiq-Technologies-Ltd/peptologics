@@ -11,8 +11,9 @@ import { MESSAGES } from "@/constants/messages";
 import { ROUTES } from "@/constants/routes";
 import { CartLineList } from "@/features/cart/components/CartLineList";
 import { CouponField } from "@/features/cart/components/CouponField";
-import { couponDisplayCode } from "@/features/cart/utils/coupon";
-import { cartActions, useCartHasHydrated, useCartSummary } from "@/hooks/useCart";
+import { cartActions, useCartHasHydrated, useCartItems, useCartSummary } from "@/hooks/useCart";
+import { useCartDiscount } from "@/hooks/useCartDiscount";
+import type { PublicAutomaticDiscount } from "@/features/discounts/types";
 import type { Product } from "@/features/products/types/product";
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 import { cn } from "@/utils/cn";
@@ -31,10 +32,16 @@ import { cn } from "@/utils/cn";
  */
 export interface CartViewProps {
   catalog: readonly Product[];
+  /** Active automatic discounts (rules only) and when they were read, from the page's server read. */
+  automatic: readonly PublicAutomaticDiscount[];
+  generatedAt: string;
 }
 
-export function CartView({ catalog }: CartViewProps) {
-  const { lines, totals, couponEvaluation } = useCartSummary(catalog);
+export function CartView({ catalog, automatic, generatedAt }: CartViewProps) {
+  const summary = useCartSummary(catalog);
+  const { lines, totals } = summary;
+  const discount = useCartDiscount(summary, automatic, generatedAt);
+  const items = useCartItems();
   const hasHydrated = useCartHasHydrated();
 
   const catalogIds = useMemo(() => catalog.map((product) => product.id), [catalog]);
@@ -117,46 +124,45 @@ export function CartView({ catalog }: CartViewProps) {
           code persists, so entering it in either place is the same act.
         */}
         <CouponField
-          subtotalCents={totals.subtotalCents}
+          items={items}
+          discount={discount}
           className="border-ink-200 mt-4 border-t pt-4"
         />
 
         <div className="border-ink-200 mt-4 flex items-baseline justify-between gap-4 border-t pt-4">
           <span
-            className={
-              couponEvaluation.coupon ? "text-ink-700 text-sm" : "text-ink-950 font-semibold"
-            }
+            className={discount.applied ? "text-ink-700 text-sm" : "text-ink-950 font-semibold"}
           >
             Estimated subtotal
           </span>
           <span
             className={cn(
               "font-mono tabular-nums",
-              couponEvaluation.coupon ? "text-ink-700 text-sm" : "text-ink-950 text-xl font-bold",
+              discount.applied ? "text-ink-700 text-sm" : "text-ink-950 text-xl font-bold",
             )}
           >
             {formatCurrencyExact(totals.subtotalCents)}
           </span>
         </div>
 
-        {couponEvaluation.coupon ? (
+        {discount.applied ? (
           <>
             <div className="mt-2 flex items-baseline justify-between gap-4">
               <span className="text-success text-sm font-medium">
                 Discount
                 <span className="ml-1 font-mono font-normal">
-                  ({couponDisplayCode(couponEvaluation.coupon)})
+                  ({discount.applied.displayCode ?? discount.applied.label})
                 </span>
               </span>
               <span className="text-success font-mono text-sm font-semibold tabular-nums">
-                −{formatCurrencyExact(couponEvaluation.discountCents)}
+                −{formatCurrencyExact(discount.applied.amountCents)}
               </span>
             </div>
 
             <div className="border-ink-200 mt-3 flex items-baseline justify-between gap-4 border-t pt-3">
               <span className="text-ink-950 font-semibold">Estimated total</span>
               <span className="text-ink-950 font-mono text-xl font-bold tabular-nums">
-                {formatCurrencyExact(couponEvaluation.totalCents)}
+                {formatCurrencyExact(discount.totalCents)}
               </span>
             </div>
           </>

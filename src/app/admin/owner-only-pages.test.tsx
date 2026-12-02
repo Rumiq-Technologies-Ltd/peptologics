@@ -35,11 +35,20 @@ vi.mock("@/features/admin/activity/services/container.server", () => ({
 vi.mock("@/features/admin/lab-reports/services/container.server", () => ({
   getCoaAdmin: () => ({}),
 }));
+vi.mock("@/features/admin/discounts/services/container.server", () => ({
+  getDiscountAdmin: () => ({ list: vi.fn(), get: vi.fn() }),
+}));
+vi.mock("@/features/admin/discounts/services/catalogChoices.server", () => ({
+  loadCatalogChoices: vi.fn(),
+}));
 vi.mock("@/features/content/constants/registry", async (importOriginal) => importOriginal());
 vi.mock("@/features/admin/content/services/container.server", () => ({
   getContentAdmin: () => ({}),
 }));
 
+import DiscountsPage from "@/app/admin/(protected)/discounts/page";
+import NewDiscountPage from "@/app/admin/(protected)/discounts/new/page";
+import EditDiscountPage from "@/app/admin/(protected)/discounts/[id]/page";
 import ActivityPage from "@/app/admin/(protected)/activity/page";
 import LabReportsPage from "@/app/admin/(protected)/lab-reports/page";
 import OwnerOnlyPage from "@/app/admin/(protected)/owner-only/page";
@@ -62,6 +71,16 @@ beforeEach(() => {
 describe("Owner-only areas", () => {
   it.each([
     ["Staff", () => StaffPage()],
+    ["Discounts", () => DiscountsPage()],
+    ["New discount", () => NewDiscountPage()],
+    [
+      "Edit discount",
+      () =>
+        EditDiscountPage({
+          params: Promise.resolve({ id: "x" }),
+          searchParams: Promise.resolve({}),
+        } as never),
+    ],
     ["Activity", () => ActivityPage({ searchParams: Promise.resolve({}) } as never)],
     ["Lab reports", () => LabReportsPage({ searchParams: Promise.resolve({}) } as never)],
     [

@@ -28,8 +28,12 @@ export interface StaffDirectory {
   listUsers(): Promise<StaffUser[]>;
   /** Creates the user and has Cognito email the invitation. Returns the new ids. */
   invite(email: string, role: AdminRole): Promise<{ id: string; sub: string }>;
-  /** Cognito sends the invitation again and resets the temporary password's time. */
-  resendInvite(id: string): Promise<void>;
+  /**
+   * Cognito sends the invitation again and resets the temporary password's time. Takes the email,
+   * not the user id: in a pool that signs in by email, AdminCreateUser only accepts an email as
+   * the username, and it finds the existing person by it.
+   */
+  resendInvite(email: string): Promise<void>;
   /** Puts the person in `role` and removes them from the groups in `currentRoles` that differ. */
   setRole(id: string, role: AdminRole, currentRoles: readonly AdminRole[]): Promise<void>;
   disable(id: string): Promise<void>;

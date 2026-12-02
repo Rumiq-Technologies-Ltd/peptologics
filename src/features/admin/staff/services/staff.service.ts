@@ -174,7 +174,7 @@ export function createStaffService({ directory, audit }: StaffServiceDeps): Staf
           );
         }
 
-        await directory.resendInvite(target.id);
+        await directory.resendInvite(target.email);
         await audit({
           actorEmail: actor.email,
           actorRole: actor.role,

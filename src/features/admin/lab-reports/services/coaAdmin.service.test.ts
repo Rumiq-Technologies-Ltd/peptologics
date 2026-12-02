@@ -105,8 +105,8 @@ class FakeRepository implements CoaAdminRepository {
   }
 }
 
-const AXIOM = { labId: "axiom", reportCode: "AX-2026-1759-FVQU", lot: "L1", purity: "99.51%" };
-const BIO = { labId: "bioviridian", reportCode: "COA9409", lot: "L2", purity: "99.72%" };
+const AXIOM = { labId: "axiom", reportCode: "AX-2026-0001-AAAA", lot: "L1", purity: "99.51%" };
+const BIO = { labId: "bioviridian", reportCode: "COA0009", lot: "L2", purity: "99.72%" };
 
 let repo: FakeRepository;
 let service: CoaAdminService;
@@ -128,7 +128,7 @@ describe("addReport", () => {
   it("stores the report exactly as typed, with an audit item in the same transaction", async () => {
     const result = await service.addReport(
       "p1",
-      { ...AXIOM, file: "/coa/AX-2026-1759-FVQU.pdf" },
+      { ...AXIOM, file: "/coa/AX-2026-0001-AAAA.pdf" },
       ACTOR,
     );
 
@@ -144,7 +144,7 @@ describe("addReport", () => {
         action: "coa_report_added",
         actor_email: "owner@example.com",
         changes: {
-          reportCode: { from: null, to: "AX-2026-1759-FVQU" },
+          reportCode: { from: null, to: "AX-2026-0001-AAAA" },
           labId: { from: null, to: "axiom" },
         },
       },
@@ -217,13 +217,13 @@ describe("updateReport", () => {
   }
 
   it("changes the lot, purity and file, bumping the version and auditing from → to", async () => {
-    const report = await added({ file: "/coa/AX-2026-1759-FVQU.pdf" });
+    const report = await added({ file: "/coa/AX-2026-0001-AAAA.pdf" });
 
     const result = await service.updateReport(
       "p1",
       report.id,
       1,
-      { lot: "L9", purity: "99.9%", file: "/coa/AX-2026-1759-FVQU.pdf" },
+      { lot: "L9", purity: "99.9%", file: "/coa/AX-2026-0001-AAAA.pdf" },
       ACTOR,
     );
 
@@ -247,7 +247,7 @@ describe("updateReport", () => {
 
     expect((await service.getDetail("p1"))?.current[0]).toMatchObject({
       labId: "axiom",
-      reportCode: "AX-2026-1759-FVQU",
+      reportCode: "AX-2026-0001-AAAA",
     });
   });
 
@@ -388,7 +388,7 @@ describe("setPrevious (today's getPreviousReport rule)", () => {
   async function ipa() {
     const current = await service.addReport(
       "p1",
-      { ...AXIOM, file: "/coa/AX-2026-3736-HDRU.pdf" },
+      { ...AXIOM, file: "/coa/AX-2026-0002-BBBB.pdf" },
       ACTOR,
     );
     const old = await service.addReport("p1", { ...BIO, file: "/coa/ipamorelin-10mg.webp" }, ACTOR);
@@ -428,7 +428,7 @@ describe("setPrevious (today's getPreviousReport rule)", () => {
     await service.setPrevious("p1", oldId, 2, undefined, ACTOR);
     const other = await service.addReport(
       "p1",
-      { ...BIO, reportCode: "COA9403", file: "/coa/tesamorelin-10mg.webp" },
+      { ...BIO, reportCode: "COA0003", file: "/coa/tesamorelin-10mg.webp" },
       ACTOR,
     );
     if (!other.success) throw new Error("setup");
@@ -457,10 +457,10 @@ describe("setPrevious (today's getPreviousReport rule)", () => {
 
     // Both reports from one lab.
     repo.seedProduct("p3", "cjc-ipa-10mg");
-    await service.addReport("p3", { ...AXIOM, file: "/coa/AX-2026-4213-BER3.pdf" }, ACTOR);
+    await service.addReport("p3", { ...AXIOM, file: "/coa/AX-2026-0004-DDDD.pdf" }, ACTOR);
     const same = await service.addReport(
       "p3",
-      { ...AXIOM, reportCode: "AX-2026-3736-HDRU", file: "/coa/AX-2026-3736-HDRU.pdf" },
+      { ...AXIOM, reportCode: "AX-2026-0002-BBBB", file: "/coa/AX-2026-0002-BBBB.pdf" },
       ACTOR,
     );
     if (!same.success) throw new Error("setup");

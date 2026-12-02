@@ -63,7 +63,7 @@ export interface CapturedSubmission {
  *
  * Deliberate: the endpoint's real behaviour is covered by unit tests against the
  * service and was verified against the live database during Phase 5. Letting the E2E
- * suite hit it for real would write rows to the client's Supabase and send an actual
+ * suite hit it for real would write rows to the client's database and send an actual
  * email to their inbox on every run.
  *
  * What this still proves is the part only a browser can: that the form assembles the

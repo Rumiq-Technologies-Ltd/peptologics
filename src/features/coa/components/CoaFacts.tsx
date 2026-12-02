@@ -2,7 +2,7 @@ import { ExternalLinkIcon, ShieldCheckIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/features/coa/components/CopyButton";
-import type { CoaReport } from "@/features/coa/constants/coaReports";
+import type { CoaReport } from "@/features/coa/constants/coaEntry";
 import { COA_LABS, COA_LOOKUP_INSTRUCTION } from "@/features/coa/constants/labs";
 import { cn } from "@/utils/cn";
 

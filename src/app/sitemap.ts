@@ -26,7 +26,7 @@ export const revalidate = 60;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Never throws: the service catches its own failures and returns an empty list, so
-  // a Supabase incident degrades the sitemap to the static routes instead of taking
+  // a database incident degrades the sitemap to the static routes instead of taking
   // the deploy down with it.
   const products = await getContainer().products.listSlugsForSitemap();
 

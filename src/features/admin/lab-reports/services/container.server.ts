@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 
 /**
  * Wires the admin lab-report services once per server instance. The admin runs on DynamoDB only
- * (D35), so there is no Supabase variant to choose.
+ * (D35).
  */
 interface CoaAdminContainer {
   reports: CoaAdminService;

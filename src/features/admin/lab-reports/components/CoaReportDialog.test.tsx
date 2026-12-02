@@ -37,7 +37,7 @@ const EXISTING: AdminCoaReport = {
   id: "r1",
   productId: PRODUCT_ID,
   labId: "axiom",
-  reportCode: "AX-2026-1759-FVQU",
+  reportCode: "AX-2026-0001-AAAA",
   lot: "L1",
   purity: "99.51%",
   file: null,
@@ -69,12 +69,12 @@ describe("add", () => {
     renderAdd();
 
     await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "axiom");
-    await fill(/Report code/, "COA9409");
+    await fill(/Report code/, "COA0009");
     await fill(/^Lot/, "L1");
     await fill(/^Purity/, "99.5%");
     await userEvent.click(screen.getByRole("button", { name: "Add report" }));
 
-    expect(await screen.findByText("Axiom codes look like AX-2026-1759-FVQU.")).toBeInTheDocument();
+    expect(await screen.findByText("Axiom codes look like AX-2026-0001-AAAA.")).toBeInTheDocument();
     expect(actions.addReportAction).not.toHaveBeenCalled();
   });
 
@@ -82,7 +82,7 @@ describe("add", () => {
     renderAdd();
 
     await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "bioviridian");
-    await fill(/Report code/, "COA9409");
+    await fill(/Report code/, "COA0009");
     await fill(/^Lot/, "Accredited lot");
     await fill(/^Purity/, "99.888%");
     await userEvent.click(screen.getByRole("button", { name: "Add report" }));
@@ -97,8 +97,8 @@ describe("add", () => {
     renderAdd();
 
     await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "bioviridian");
-    await fill(/Report code/, "COA9409");
-    await fill(/^Lot/, "IPA10-260101-060");
+    await fill(/Report code/, "COA0009");
+    await fill(/^Lot/, "TEST-LOT-03");
     await fill(/^Purity/, "99.72%");
     await userEvent.click(screen.getByRole("button", { name: "Add report" }));
 
@@ -107,8 +107,8 @@ describe("add", () => {
       PRODUCT_ID,
       expect.objectContaining({
         labId: "bioviridian",
-        reportCode: "COA9409",
-        lot: "IPA10-260101-060",
+        reportCode: "COA0009",
+        lot: "TEST-LOT-03",
         purity: "99.72%",
       }),
     );
@@ -137,7 +137,7 @@ describe("add", () => {
     renderAdd();
 
     await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "axiom");
-    await fill(/Report code/, "AX-2026-1759-FVQU");
+    await fill(/Report code/, "AX-2026-0001-AAAA");
     await fill(/^Lot/, "L1");
     await fill(/^Purity/, "99.5%");
     await userEvent.click(screen.getByRole("button", { name: "Add report" }));
@@ -196,7 +196,7 @@ describe("edit", () => {
       PRODUCT_ID,
       "r1",
       4,
-      expect.objectContaining({ lot: "L9", purity: "99.51%", reportCode: "AX-2026-1759-FVQU" }),
+      expect.objectContaining({ lot: "L9", purity: "99.51%", reportCode: "AX-2026-0001-AAAA" }),
     );
   });
 

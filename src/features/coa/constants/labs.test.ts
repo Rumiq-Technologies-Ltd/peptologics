@@ -13,8 +13,8 @@ describe("laboratory registry", () => {
   });
 
   it("opens the exact Axiom report, with the ID URL-encoded", () => {
-    expect(COA_LABS.axiom.verifyUrl("AX-2026-4139-WDN9")).toBe(
-      "https://axiomanalyticslab.com/verify?coa=AX-2026-4139-WDN9",
+    expect(COA_LABS.axiom.verifyUrl("AX-2026-0003-CCCC")).toBe(
+      "https://axiomanalyticslab.com/verify?coa=AX-2026-0003-CCCC",
     );
     expect(COA_LABS.axiom.verifyUrl("A B&c=d/#")).toBe(
       "https://axiomanalyticslab.com/verify?coa=A%20B%26c%3Dd%2F%23",
@@ -22,7 +22,7 @@ describe("laboratory registry", () => {
   });
 
   it("sends Bioviridian customers to its search page, which has no per-report link", () => {
-    expect(COA_LABS.bioviridian.verifyUrl("COA9405")).toBe(
+    expect(COA_LABS.bioviridian.verifyUrl("COA0005")).toBe(
       "https://bioviridians.com/coa-search.html",
     );
   });

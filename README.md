@@ -19,14 +19,14 @@ All products are supplied for laboratory research use only and are not for human
 | Language  | TypeScript, strict                            |
 | Styling   | Tailwind CSS v4 (CSS-first config), shadcn/ui |
 | Forms     | React Hook Form + Zod v4                      |
-| Database  | Supabase PostgreSQL                           |
-| Email     | Resend                                        |
+| Database  | Amazon DynamoDB (single table, ADR-035)       |
+| Email     | Amazon SES                                    |
 | Hosting   | AWS Amplify Hosting                           |
 
-Production runs on Supabase and Resend today; staging runs on DynamoDB. See
-[docs/deployment.md](docs/deployment.md) for the current state and the planned moves.
+Production and staging run on DynamoDB and Amazon SES. See
+[docs/deployment.md](docs/deployment.md) for the current state.
 
-Certificates of analysis are listed in `src/features/coa/constants/coaReports.ts`; see
+Certificates of analysis live in DynamoDB and are edited at `/admin/lab-reports`; see
 [docs/coa-verification.md](docs/coa-verification.md). Two compounds must not be named in the site, code,
 docs or file names (decisions D23 and D25); `CLAUDE.md` has the rule.
 
@@ -38,28 +38,25 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Three variables are required for the app to boot: `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
-`SUPABASE_SERVICE_ROLE_KEY`. Everything else is optional — missing email credentials
+One variable is required for the app to boot: `DYNAMODB_TABLE_NAME` (`peptologics-dev` on a developer
+machine, with `AWS_PROFILE` set; see [docs/database.md](docs/database.md)). Everything else is optional — missing email credentials
 degrade the notification channel to `skipped` rather than throwing, so the full inquiry flow
 works locally without them.
 
 ## Scripts
 
-| Script                  | Purpose                                                           |
-| ----------------------- | ----------------------------------------------------------------- |
-| `npm run dev`           | Development server                                                |
-| `npm run build`         | Production build (Turbopack)                                      |
-| `npm run typecheck`     | `tsc --noEmit`                                                    |
-| `npm run lint`          | ESLint, including the architectural boundary rules                |
-| `npm run format`        | Prettier, with Tailwind class sorting                             |
-| `npm run verify`        | typecheck + lint + format check + build. Run before every commit. |
-| `npm run db:types`      | Regenerate `src/types/database.types.ts` from the linked project  |
-| `npm run db:new <name>` | Create a migration                                                |
-| `npm run db:reset`      | Reset the local database and re-run migrations + seed             |
+| Script              | Purpose                                                           |
+| ------------------- | ----------------------------------------------------------------- |
+| `npm run dev`       | Development server                                                |
+| `npm run build`     | Production build (Turbopack)                                      |
+| `npm run typecheck` | `tsc --noEmit`                                                    |
+| `npm run lint`      | ESLint, including the architectural boundary rules                |
+| `npm run format`    | Prettier, with Tailwind class sorting                             |
+| `npm run verify`    | typecheck + lint + format check + build. Run before every commit. |
 
 ## Architecture in one paragraph
 
-Strict layering: UI → hooks → services (business rules) → repositories (database access) → Supabase.
+Strict layering: UI → hooks → services (business rules) → repositories (database access) → DynamoDB.
 The UI never touches the database, and this is enforced by tooling rather than convention —
 `import "server-only"` on every server module plus ESLint `no-restricted-imports` zones on the
 presentation folders. Repositories throw typed errors; services return a `ServiceResult`; Route

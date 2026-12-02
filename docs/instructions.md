@@ -40,7 +40,7 @@ The client's instructions, verbatim in substance:
 
 ## 2. Non-negotiables
 
-1. **`CLAUDE.md` wins.** Layered architecture, Supabase, Zod, TypeScript strict, the Definition of
+1. **`CLAUDE.md` wins.** Layered architecture, DynamoDB, Zod, TypeScript strict, the Definition of
    Done. Where reality forces a deviation, record it in `decisions.md` and say so out loud — never
    deviate silently.
 2. **This is not an e-commerce site.** No payments, no checkout, no "Buy". The collection is an
@@ -58,7 +58,7 @@ The client's instructions, verbatim in substance:
 
 | #   | Decision                                                                                                                 | Source                       |
 | --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| 1   | Supabase project `pmbatptoffscqtnfmhbz`. Products live in Postgres, never hardcoded.                                     | Client                       |
+| 1   | One DynamoDB table per environment (ADR-035). Products live in the table, never hardcoded.                               | Client                       |
 | 2   | Inquiry form: name, email, phone, street address, city, state, ZIP **required**; apt/suite and notes **optional**.       | Client                       |
 | 3   | No shipping fee, no order minimum. Cart shows an **estimated** subtotal; the representative confirms the final total.    | Client                       |
 | 4   | Brand blue `#1A3E9C` (from the logo) is primary; `#1D4ED8` is the interactive accent.                                    | Client                       |
@@ -87,10 +87,10 @@ The client's instructions, verbatim in substance:
 - **Zod v4, not v3.** `z.email()` not `z.string().email()`. `error:` not `message:`. `.issues` not
   `.errors`.
 - **Tailwind v4.** CSS-first config in `globals.css` via `@theme`. There is no `tailwind.config.ts`.
-- **PostgREST returns `numeric` as a string.** That is why money is integer cents, and why
-  `cost_per_mg` is coerced exactly once, at the mapper boundary, for display only.
-- **The Supabase JS client cannot run multi-statement transactions.** Order + items atomicity comes
-  from the `create_inquiry` Postgres function, not from application code.
+- **Money is integer cents,** and `cost_per_mg` is coerced exactly once, at the mapper boundary, for
+  display only.
+- **Order + items atomicity comes from one DynamoDB `TransactWriteItems`** in the order repository, not
+  from application code.
 - **The product poster is not an authoritative source.** Its small print is garbled
   (`PREGISION YOU CAN FAUST`) and BPC-157's cost-per-mg is missing its `$`. Confirm prices with the
   client before trusting them.

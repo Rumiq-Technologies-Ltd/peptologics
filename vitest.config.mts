@@ -77,10 +77,9 @@ export default defineConfig({
       ],
       /*
        * Repositories are excluded on purpose. They contain no decisions — each is a
-       * shaped Supabase call — so a unit test would assert that a mocked query builder
+       * shaped database call — so a unit test would assert that a mocked client
        * was called the way the mock was written, which proves nothing. Their real
-       * behaviour (RLS, grants, the atomic RPC) was verified against the live database
-       * in Phases 1, 2 and 5, and that is the only place it *can* be verified.
+       * behaviour is verified against the real tables, which is the only place it *can* be.
        */
       exclude: ["**/*.repository.ts"],
     },

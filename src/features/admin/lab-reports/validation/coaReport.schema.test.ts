@@ -8,10 +8,10 @@ const UUID = "0b3e6b3a-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 
 const valid = {
   labId: "axiom",
-  reportCode: "AX-2026-1759-FVQU",
-  lot: "MOTSC10-260101-010",
+  reportCode: "AX-2026-0001-AAAA",
+  lot: "TEST-LOT-01",
   purity: "99.51%",
-  file: "/coa/AX-2026-1759-FVQU.pdf",
+  file: "/coa/AX-2026-0001-AAAA.pdf",
 } as const;
 
 function errorsFor(value: unknown): Record<string, string[]> {
@@ -32,15 +32,15 @@ describe("coaReportInputSchema", () => {
   });
 
   it("keeps the code exactly as typed, apart from trimming", () => {
-    const parsed = coaReportInputSchema.parse({ ...valid, reportCode: "  AX-2026-1759-FVQU  " });
-    expect(parsed.reportCode).toBe("AX-2026-1759-FVQU");
+    const parsed = coaReportInputSchema.parse({ ...valid, reportCode: "  AX-2026-0001-AAAA  " });
+    expect(parsed.reportCode).toBe("AX-2026-0001-AAAA");
   });
 
   it("refuses a code in the other lab's format, with an example", () => {
-    expect(errorsFor({ ...valid, reportCode: "COA9409" }).reportCode?.[0]).toContain(
-      "AX-2026-1759-FVQU",
+    expect(errorsFor({ ...valid, reportCode: "COA0009" }).reportCode?.[0]).toContain(
+      "AX-2026-0001-AAAA",
     );
-    expect(errorsFor({ ...valid, labId: "bioviridian" }).reportCode?.[0]).toContain("COA9409");
+    expect(errorsFor({ ...valid, labId: "bioviridian" }).reportCode?.[0]).toContain("COA0009");
   });
 
   it("does not change a code's case to make it fit", () => {
@@ -60,7 +60,7 @@ describe("coaReportInputSchema", () => {
     ).toBe(true);
     expect(errorsFor({ labId: "other" }).file).toBeDefined();
     expect(
-      errorsFor({ labId: "other", file: "/coa/a.jpg", reportCode: "COA9409" }).reportCode,
+      errorsFor({ labId: "other", file: "/coa/a.jpg", reportCode: "COA0009" }).reportCode,
     ).toBeDefined();
   });
 

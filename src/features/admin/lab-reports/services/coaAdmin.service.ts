@@ -15,7 +15,7 @@ import type {
   CoaProductSummary,
 } from "@/features/admin/lab-reports/types";
 import { buildChangeAuditItem } from "@/features/admin/services/auditItem";
-import { getPreviousReport } from "@/features/coa/constants/coaReports";
+import { getPreviousReport } from "@/features/coa/constants/coaEntry";
 import { buildCoaEntry } from "@/features/coa/services/coaEntry.mapper";
 import {
   buildCoaReportItem,

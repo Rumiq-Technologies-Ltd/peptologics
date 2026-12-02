@@ -11,11 +11,10 @@ concurrency:
   group: ci-${{ github.head_ref }}
   cancel-in-progress: true
 
-# NOTE: there is deliberately no `npm run build` step yet. The build reads the
-# product catalog from the live database (Supabase today), so it cannot pass with
-# placeholder values and CI must not hold real secrets. Amplify's own build on
-# `staging` is the build gate until the DynamoDB workstream lands; add the build
-# here once it can run without a live database.
+# NOTE: there is deliberately no `npm run build` step. The build reads the product
+# catalog from the live database (DynamoDB), so it cannot pass with placeholder
+# values and CI must not hold real secrets. This workflow is switched off (ADR-041);
+# `npm run verify` on the developer's machine is the gate.
 jobs:
   ci:
     runs-on: ubuntu-latest

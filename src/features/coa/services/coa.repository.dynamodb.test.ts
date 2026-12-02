@@ -2,8 +2,6 @@ import { DynamoDBDocumentClient, QueryCommand, ScanCommand } from "@aws-sdk/lib-
 import { mockClient } from "aws-sdk-client-mock";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { COA_ENTRIES } from "@/features/coa/constants/coaReports";
-import { createCodeCoaRepository } from "@/features/coa/services/coa.repository";
 import { createDynamoCoaRepository } from "@/features/coa/services/coa.repository.dynamodb";
 import { buildCoaReportItem } from "@/lib/dynamodb/entities";
 
@@ -35,7 +33,7 @@ function report(id: string, productId: string, over: Record<string, unknown> = {
     id,
     product_id: productId,
     lab_id: "axiom",
-    report_code: "AX-2026-1759-FVQU",
+    report_code: "AX-2026-0001-AAAA",
     lot: "L1",
     purity: "99.51%",
     file: "/coa/a.pdf",
@@ -65,7 +63,7 @@ describe("createDynamoCoaRepository", () => {
         report("r1", "p1"),
         report("r2", "p2", {
           lab_id: "bioviridian",
-          report_code: "COA9407",
+          report_code: "COA0007",
           file: "/coa/kpv-10mg.webp",
         }),
         report("r9", "gone"),
@@ -77,7 +75,7 @@ describe("createDynamoCoaRepository", () => {
     expect(Object.keys(entries).sort()).toEqual(["kpv-10mg", "mots-c-10mg"]);
     expect(entries["mots-c-10mg"]?.current[0]?.verification).toEqual({
       labId: "axiom",
-      reportId: "AX-2026-1759-FVQU",
+      reportId: "AX-2026-0001-AAAA",
     });
   });
 
@@ -106,11 +104,5 @@ describe("createDynamoCoaRepository", () => {
     await expect(createDynamoCoaRepository().getEntriesBySlug(PRODUCTS)).rejects.toMatchObject({
       name: "DatabaseError",
     });
-  });
-});
-
-describe("createCodeCoaRepository (Supabase mode)", () => {
-  it("returns coaReports.ts exactly as it is today, whatever the catalog", async () => {
-    expect(await createCodeCoaRepository().getEntriesBySlug(PRODUCTS)).toEqual(COA_ENTRIES);
   });
 });

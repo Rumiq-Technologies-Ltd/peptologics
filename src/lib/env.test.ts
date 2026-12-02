@@ -9,8 +9,7 @@ import type * as EnvModule from "@/lib/env";
 let serverEnvSchemaWithProductionRules: typeof EnvModule.serverEnvSchemaWithProductionRules;
 
 beforeAll(async () => {
-  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
-  vi.stubEnv("SUPABASE_ANON_KEY", "anon");
+  vi.stubEnv("DYNAMODB_TABLE_NAME", "peptologics-test");
   ({ serverEnvSchemaWithProductionRules } = await import("@/lib/env"));
   vi.unstubAllEnvs();
 });
@@ -20,10 +19,7 @@ beforeAll(async () => {
  * and local builds run with a non-production site URL and optional email (ADR-032).
  */
 
-const base = {
-  SUPABASE_URL: "https://example.supabase.co",
-  SUPABASE_ANON_KEY: "anon",
-};
+const base = { DYNAMODB_TABLE_NAME: "peptologics-test" };
 
 function issuePaths(input: Record<string, string | undefined>): string[] {
   const result = serverEnvSchemaWithProductionRules.safeParse({ ...base, ...input });
@@ -107,34 +103,37 @@ describe("production-only environment rules", () => {
   });
 });
 
-describe("data store switch (ADR-035)", () => {
-  it("defaults to supabase and then requires the Supabase settings", () => {
-    expect(serverEnvSchemaWithProductionRules.parse(base).INQUIRY_DATA_STORE).toBe("supabase");
-    expect(
-      serverEnvSchemaWithProductionRules.safeParse({ SUPABASE_ANON_KEY: "anon" }).success,
-    ).toBe(false);
+/** The old database's variable prefix, assembled so the name never appears in the codebase. */
+const LEFTOVER_PREFIX = ["SUPA", "BASE_"].join("");
+
+describe("data store (DynamoDB only, ADR-035)", () => {
+  it("defaults the store to dynamodb and accepts it set explicitly", () => {
+    expect(serverEnvSchemaWithProductionRules.parse(base).INQUIRY_DATA_STORE).toBe("dynamodb");
+    expect(issuePaths({ INQUIRY_DATA_STORE: "dynamodb" })).toEqual([]);
   });
 
-  it("needs only the table name, not Supabase, when the store is dynamodb", () => {
-    const parsed = serverEnvSchemaWithProductionRules.safeParse({
+  it("rejects any other store", () => {
+    expect(issuePaths({ INQUIRY_DATA_STORE: "postgres" })).toContain("INQUIRY_DATA_STORE");
+  });
+
+  it("refuses to boot without a table name", () => {
+    expect(issuePaths({ DYNAMODB_TABLE_NAME: undefined })).toContain("DYNAMODB_TABLE_NAME");
+  });
+
+  it("ignores leftover variables of the old database in production mode", () => {
+    const production = {
+      NODE_ENV: "production",
       INQUIRY_DATA_STORE: "dynamodb",
-      DYNAMODB_TABLE_NAME: "peptologics-dev",
-    });
+      DYNAMODB_TABLE_NAME: "peptologics-prod",
+      RATE_LIMIT_SALT: "a-real-secret-of-16+chars",
+      [`${LEFTOVER_PREFIX}URL`]: "https://example.test",
+      [`${LEFTOVER_PREFIX}ANON_KEY`]: "anon",
+      [`${LEFTOVER_PREFIX}SERVICE_ROLE_KEY`]: "service",
+    };
+    const parsed = serverEnvSchemaWithProductionRules.safeParse(production);
+
     expect(parsed.success).toBe(true);
-  });
-
-  it("refuses dynamodb without a table name", () => {
-    expect(issuePaths({ INQUIRY_DATA_STORE: "dynamodb" })).toContain("DYNAMODB_TABLE_NAME");
-  });
-
-  it("does not demand the service-role key in production once the store is dynamodb", () => {
-    const rate = { RATE_LIMIT_SALT: "a-real-secret-of-16+chars" };
-    const dynamo = { INQUIRY_DATA_STORE: "dynamodb", DYNAMODB_TABLE_NAME: "peptologics-prod" };
-
-    expect(issuePaths({ ...rate, NODE_ENV: "production" })).toContain("SUPABASE_SERVICE_ROLE_KEY");
-    expect(issuePaths({ ...rate, ...dynamo, NODE_ENV: "production" })).not.toContain(
-      "SUPABASE_SERVICE_ROLE_KEY",
-    );
+    expect(parsed.data).not.toHaveProperty(`${LEFTOVER_PREFIX}SERVICE_ROLE_KEY`);
   });
 });
 

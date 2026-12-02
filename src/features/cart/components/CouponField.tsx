@@ -1,150 +1,156 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2Icon, TagIcon, XIcon } from "lucide-react";
+import { CheckCircle2Icon, Loader2Icon, SparklesIcon, TagIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { couponDisplayCode, evaluateCoupon } from "@/features/cart/utils/coupon";
+import type { CartItem } from "@/features/cart/types/cart";
 import { cartActions, useCartCouponCode } from "@/hooks/useCart";
+import type { CartDiscountView } from "@/hooks/useCartDiscount";
+import { discountCheckActions } from "@/store/discountCheck.store";
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 import { cn } from "@/utils/cn";
 
 /**
- * The coupon entry field.
+ * The discount entry field and the line that says which discount applies (D48).
  *
- * Applied on submit rather than on every keystroke. Live validation would tell the
- * visitor their code is invalid three characters into typing it, which is the classic
- * way to make a working code feel broken.
+ * A typed code is asked of the server on Apply, never on every keystroke: live validation would
+ * tell the visitor their code is invalid three characters into typing it. Codes are private, so
+ * the browser holds none; the server answers with what the code is worth on this cart.
  *
- * The applied state stores the code, never the discount — the amount is re-derived
- * from the live subtotal on every render, so removing a vial after applying a coupon
- * silently corrects the figure instead of leaving a stale one on screen.
- *
- * A rejected code stays in the input. Clearing it would make the visitor retype
- * something they may have pasted from an email, and they cannot see what was wrong
- * with it if it has vanished.
+ * A rejected code stays in the input, so a pasted code is not lost and the reason can be read.
+ * Only one discount applies to an inquiry: when an automatic discount is worth more than a valid
+ * code, the visitor is told which one was applied.
  */
 export interface CouponFieldProps {
-  /** Current subtotal in integer cents, for previewing what the code is worth. */
-  subtotalCents: number;
+  items: readonly CartItem[];
+  discount: CartDiscountView;
   className?: string;
 }
 
-export function CouponField({ subtotalCents, className }: CouponFieldProps) {
-  const appliedCode = useCartCouponCode();
-  const applied = evaluateCoupon(subtotalCents, appliedCode);
-
+export function CouponField({ items, discount, className }: CouponFieldProps) {
+  const storedCode = useCartCouponCode();
   const [draft, setDraft] = useState("");
-  const [rejected, setRejected] = useState(false);
+  const [applying, setApplying] = useState(false);
 
-  function handleApply(): void {
-    const attempt = evaluateCoupon(subtotalCents, draft);
-
-    if (!attempt.coupon) {
-      // "empty" is not worth an error message — the button simply does nothing.
-      setRejected(attempt.rejection === "unknown");
-      return;
-    }
-
-    cartActions.setCouponCode(attempt.coupon.code);
-    setDraft("");
-    setRejected(false);
+  async function handleApply(): Promise<void> {
+    setApplying(true);
+    const applied = await discountCheckActions.apply(draft, items);
+    setApplying(false);
+    if (applied) setDraft("");
   }
 
   function handleRemove(): void {
     cartActions.setCouponCode(null);
+    discountCheckActions.clear();
     setDraft("");
-    setRejected(false);
   }
 
-  if (applied.coupon) {
-    return (
-      <div
-        className={cn(
-          "border-success/30 bg-success-bg flex items-center gap-3 rounded-lg border p-3",
-          className,
-        )}
-      >
-        <CheckCircle2Icon className="text-success size-4 shrink-0" aria-hidden="true" />
-
-        <div className="min-w-0 flex-1">
-          <p className="text-ink-950 text-sm font-semibold">
-            {/* The promoted form, so a referral code reads the way it was given out. */}
-            {couponDisplayCode(applied.coupon)}
-            <span className="text-ink-600 ml-2 font-normal">{applied.coupon.label}</span>
-          </p>
-          <p className="text-success text-sm font-medium tabular-nums">
-            −{formatCurrencyExact(applied.discountCents)} applied
-          </p>
-        </div>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={handleRemove}
-          aria-label={`Remove coupon ${couponDisplayCode(applied.coupon)}`}
-          className="shrink-0"
-        >
-          <XIcon aria-hidden="true" />
-        </Button>
-      </div>
-    );
-  }
+  const applied = discount.applied;
+  const codeApplied = applied?.source === "code";
 
   return (
     <div className={className}>
-      <label htmlFor="coupon-code" className="text-ink-700 flex items-center gap-2 text-sm">
-        <TagIcon className="text-ink-500 size-4" aria-hidden="true" />
-        Have a coupon code?
-      </label>
-
-      <div className="mt-2 flex gap-2">
-        <Input
-          id="coupon-code"
-          name="couponCode"
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            // Clear the previous verdict as soon as they change anything, so the error
-            // describes what is in the box rather than what used to be.
-            if (rejected) setRejected(false);
-          }}
-          /*
-           * Enter applies the coupon instead of submitting the inquiry. This field sits
-           * inside the checkout page beside the form; without this, someone pressing
-           * Enter after typing a code would send the whole inquiry without it.
-           */
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            handleApply();
-          }}
-          placeholder="Enter code"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          aria-invalid={rejected || undefined}
-          aria-describedby={rejected ? "coupon-error" : undefined}
-          className="font-mono uppercase"
-        />
-
-        <Button
-          type="button"
-          variant="outline"
-          onClick={handleApply}
-          disabled={draft.trim().length === 0}
-        >
-          Apply
-        </Button>
-      </div>
-
-      {rejected ? (
-        <p id="coupon-error" role="status" className="text-danger mt-2 text-sm">
-          That code is not recognised. Check it and try again.
-        </p>
+      {applied?.source === "automatic" ? (
+        <div className="border-success/30 bg-success-bg mb-3 flex items-start gap-3 rounded-lg border p-3">
+          <SparklesIcon className="text-success mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="text-ink-950 text-sm font-semibold">{applied.label}</p>
+            <p className="text-success text-sm font-medium tabular-nums">
+              −{formatCurrencyExact(applied.amountCents)} applied automatically
+            </p>
+            {discount.codeOutbidBy ? (
+              <p role="status" className="text-ink-700 mt-1 text-xs">
+                Your code is valid, but this discount is worth more. Only one discount applies to an
+                inquiry.
+              </p>
+            ) : null}
+          </div>
+        </div>
       ) : null}
+
+      {codeApplied && applied ? (
+        <div className="border-success/30 bg-success-bg flex items-center gap-3 rounded-lg border p-3">
+          <CheckCircle2Icon className="text-success size-4 shrink-0" aria-hidden="true" />
+
+          <div className="min-w-0 flex-1">
+            <p className="text-ink-950 text-sm font-semibold">
+              {/* The promoted form, so a referral code reads the way it was given out. */}
+              {applied.displayCode}
+              <span className="text-ink-600 ml-2 font-normal">{applied.label}</span>
+            </p>
+            <p className="text-success text-sm font-medium tabular-nums">
+              −{formatCurrencyExact(applied.amountCents)} applied
+            </p>
+          </div>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleRemove}
+            aria-label={`Remove coupon ${applied.displayCode ?? ""}`}
+            className="shrink-0"
+          >
+            <XIcon aria-hidden="true" />
+          </Button>
+        </div>
+      ) : storedCode && discount.checking ? (
+        <p role="status" className="text-ink-600 flex items-center gap-2 text-sm">
+          <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
+          Checking your code…
+        </p>
+      ) : (
+        <>
+          <label htmlFor="coupon-code" className="text-ink-700 flex items-center gap-2 text-sm">
+            <TagIcon className="text-ink-500 size-4" aria-hidden="true" />
+            Have a coupon code?
+          </label>
+
+          <div className="mt-2 flex gap-2">
+            <Input
+              id="coupon-code"
+              name="couponCode"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              /*
+               * Enter applies the coupon instead of submitting the inquiry. This field sits
+               * inside the checkout page beside the form; without this, someone pressing
+               * Enter after typing a code would send the whole inquiry without it.
+               */
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                void handleApply();
+              }}
+              placeholder="Enter code"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              aria-invalid={discount.message ? true : undefined}
+              aria-describedby={discount.message ? "coupon-error" : undefined}
+              className="font-mono uppercase"
+            />
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleApply()}
+              disabled={draft.trim().length === 0 || applying}
+            >
+              {applying ? <Loader2Icon className="animate-spin" aria-hidden="true" /> : null}
+              Apply
+            </Button>
+          </div>
+
+          {discount.message ? (
+            <p id="coupon-error" role="status" className={cn("text-danger mt-2 text-sm")}>
+              {discount.message}
+            </p>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

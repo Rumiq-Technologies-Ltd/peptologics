@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Section } from "@/components/layout/Section";
 import { ROUTES } from "@/constants/routes";
 import { CartView } from "@/features/cart/components/CartView";
+import { getPublicDiscounts } from "@/features/discounts/services/discount.server";
 import { getContainer } from "@/services/container";
 
 /**
@@ -37,7 +38,10 @@ export const metadata: Metadata = {
 };
 
 export default async function CartPage() {
-  const result = await getContainer().products.listActive();
+  const [result, discounts] = await Promise.all([
+    getContainer().products.listActive(),
+    getPublicDiscounts(),
+  ]);
 
   // Thrown rather than rendered, for the reason given on the catalog page. The saved list
   // lives on the device, so the error boundary's retry brings it back without loss.
@@ -54,7 +58,11 @@ export default async function CartPage() {
         documentation and final pricing — nothing is charged here.
       </p>
 
-      <CartView catalog={result.data} />
+      <CartView
+        catalog={result.data}
+        automatic={discounts.automatic}
+        generatedAt={discounts.generatedAt}
+      />
     </Section>
   );
 }

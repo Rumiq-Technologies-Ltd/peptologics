@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   COA_SK_PREFIX,
+  CONTENT_SK_PREFIX,
+  CUSTOMERS_PARTITION,
+  buildContentSectionItem,
+  buildCustomerInquiryUpdate,
+  buildCustomerItem,
+  buildCustomerKeyItem,
+  buildCustomerOrderLinkItem,
   buildCoaReportItem,
   buildLiveSlugGuard,
   buildNotificationItem,
@@ -261,5 +268,132 @@ describe("lab reports (D42)", () => {
     expect(keys.coaReport("p1", "r1")).not.toEqual(keys.product("p1"));
     expect(keys.coaReport("p1", "r1").PK).toBe(keys.product("p1").PK);
     expect(keys.coaReport("p1", "r1").SK.startsWith(COA_SK_PREFIX)).toBe(true);
+  });
+});
+
+describe("content sections (D46)", () => {
+  it("groups a page's sections in one partition, so a page is one Query", () => {
+    expect(keys.contentSection("home", "faq")).toEqual({ PK: "CONTENT#home", SK: "SECTION#faq" });
+    expect(keys.contentSection("home", "hero").PK).toBe(keys.contentSection("home", "faq").PK);
+    expect(keys.contentSection("home", "faq").SK.startsWith(CONTENT_SK_PREFIX)).toBe(true);
+  });
+
+  it("builds the item with its text, version and history, and no index keys", () => {
+    const item = buildContentSectionItem({
+      page: "site",
+      section: "footer",
+      content: { description: "d", legalLine: "l" },
+      version: 2,
+      updated_at: "2026-12-02T10:00:00.000Z",
+      history: [
+        { version: 1, saved_at: "2026-12-01T10:00:00.000Z", content: { description: "x" } },
+      ],
+    });
+
+    expect(item).toMatchObject({
+      PK: "CONTENT#site",
+      SK: "SECTION#footer",
+      entity: "content_section",
+      version: 2,
+      content: { description: "d", legalLine: "l" },
+      history: [{ version: 1 }],
+    });
+    expect(item).not.toHaveProperty("GSI1PK");
+  });
+});
+
+describe("customers (D49, ADR-045)", () => {
+  const CONTACT = {
+    name: "Ada Example",
+    email: "ada@example.com",
+    phone: "5551234567",
+    address: "1 Main Street",
+    apartment: "Apt 4",
+    city: "Austin",
+    state: "TX",
+    zip_code: "78701",
+    country: "US",
+  };
+
+  it("gives a customer, its lookup guard and its order links their own key formats", () => {
+    expect(keys.customer("c1")).toEqual({ PK: "CUSTOMER#c1", SK: "META" });
+    expect(keys.customerKey("abc")).toEqual({ PK: "CUSTOMERKEY#abc", SK: "GUARD" });
+    // An order link lives in the customer's partition, oldest first, so one Query reads both.
+    expect(keys.customerOrder("c1", "2026-12-01T00:00:00.000Z", "o1")).toEqual({
+      PK: "CUSTOMER#c1",
+      SK: "ORDER#2026-12-01T00:00:00.000Z#o1",
+    });
+  });
+
+  it("builds the full customer item on the sparse CUSTOMERS partition, sorted by last inquiry", () => {
+    const item = buildCustomerItem({
+      id: "c1",
+      ...CONTACT,
+      first_inquiry_at: "2026-11-01T00:00:00.000Z",
+      last_inquiry_at: "2026-12-01T00:00:00.000Z",
+      inquiry_count: 2,
+      inquired_cents: 20000,
+      completed_count: 0,
+      completed_cents: 0,
+      created_at: "2026-11-01T00:00:00.000Z",
+      updated_at: "2026-12-01T00:00:00.000Z",
+    });
+
+    expect(item).toMatchObject({
+      PK: "CUSTOMER#c1",
+      SK: "META",
+      GSI1PK: CUSTOMERS_PARTITION,
+      GSI1SK: "2026-12-01T00:00:00.000Z#c1",
+      entity: "customer",
+      tags: [],
+    });
+  });
+
+  it("keeps the email out of the lookup guard and the order link", () => {
+    const guard = buildCustomerKeyItem("hash", "c1", "2026-12-01T00:00:00.000Z");
+    const link = buildCustomerOrderLinkItem({
+      customer_id: "c1",
+      order_id: "o1",
+      order_number: "PL-001000",
+      created_at: "2026-12-01T00:00:00.000Z",
+      status: "new",
+      total_cents: 100,
+      hidden: false,
+    });
+
+    expect(guard).toMatchObject({ customer_id: "c1", entity: "customer_key" });
+    expect(JSON.stringify([guard, link])).not.toContain("@");
+  });
+
+  it("upserts the counters in one expression and never touches tags, notes or the version once set", () => {
+    const { update, names, values, key } = buildCustomerInquiryUpdate({
+      customerId: "c1",
+      contact: CONTACT,
+      inquiredCents: 9000,
+      at: "2026-12-01T00:00:00.000Z",
+    });
+
+    expect(key).toEqual({ PK: "CUSTOMER#c1", SK: "META" });
+    expect(update).toContain("ADD #ic :one, #iq :cents, #cc :zero, #cq :zero");
+    expect(values).toMatchObject({ ":one": 1, ":cents": 9000, ":zero": 0 });
+
+    const touched = Object.values(names);
+    expect(touched).toEqual(expect.arrayContaining(["inquiry_count", "inquired_cents", "name"]));
+    expect(touched).not.toContain("notes");
+    expect(touched).not.toContain("version");
+    // Tags are only ever set when absent.
+    const tagsName = Object.entries(names).find(([, field]) => field === "tags")?.[0];
+    expect(update).toContain(`${tagsName} = if_not_exists(${tagsName}, `);
+  });
+
+  it("removes an old apartment when the newest inquiry has none", () => {
+    const { update } = buildCustomerInquiryUpdate({
+      customerId: "c1",
+      contact: { ...CONTACT, apartment: undefined },
+      inquiredCents: 1,
+      at: "2026-12-01T00:00:00.000Z",
+    });
+
+    expect(update).toContain(" REMOVE #apt");
   });
 });

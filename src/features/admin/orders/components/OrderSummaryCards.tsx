@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import type { AdminNotification, AdminOrder, AdminOrderLine } from "@/features/admin/orders/types";
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 
@@ -24,6 +26,21 @@ export function OrderCustomerCard({ order }: { order: AdminOrder }) {
       <h2 id="order-customer" className={HEADING}>
         Customer
       </h2>
+      {order.customerId ? (
+        <p className="mt-1 text-sm">
+          <Link
+            href={`/admin/customers/${order.customerId}`}
+            className="text-primary underline underline-offset-4"
+          >
+            View this customer and their other orders
+          </Link>
+        </p>
+      ) : null}
+      {order.erasedAt ? (
+        <p className="text-ink-700 mt-1 text-sm">
+          This customer&apos;s personal data was erased on <LocalTime value={order.erasedAt} />.
+        </p>
+      ) : null}
       <dl className="divide-ink-100 mt-2 divide-y">
         <Row label="Name">{order.customerName}</Row>
         <Row label="Email">
@@ -126,7 +143,8 @@ export function OrderLinesCard({ order, lines }: { order: AdminOrder; lines: Adm
         {order.discountCents > 0 || order.couponCode ? (
           <div className="flex justify-between">
             <dt className="text-ink-600">
-              Coupon{order.couponCode ? ` (${order.couponCode})` : ""}
+              {order.discountLabel ?? "Coupon"}
+              {order.couponCode ? ` (${order.couponCode})` : ""}
             </dt>
             <dd>−{formatCurrencyExact(order.discountCents)}</dd>
           </div>

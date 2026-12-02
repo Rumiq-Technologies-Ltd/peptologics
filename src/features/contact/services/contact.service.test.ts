@@ -39,6 +39,9 @@ function makeHarness(
     allowed?: boolean;
     send?: (message: EmailMessage) => Promise<{ id: string }>;
     config?: Partial<ContactEmailConfig>;
+    pause?: { active: boolean; message: string };
+    recipients?: () => Promise<string[]>;
+    reply?: { contactEmail?: string; replyTimeNote?: string };
   } = {},
 ) {
   const checkContact = vi.fn(async () => ({
@@ -53,6 +56,11 @@ function makeHarness(
     rateLimit: { checkContact },
     sendMessage,
     config: { ...CONFIG, ...options.config },
+    getPause: options.pause
+      ? async () => options.pause as { active: boolean; message: string }
+      : undefined,
+    getRecipients: options.recipients,
+    getReplyContext: options.reply ? async () => options.reply ?? {} : undefined,
   });
 
   return { service, checkContact, sendMessage };
@@ -194,5 +202,61 @@ describe("ContactService.submit — rate limit", () => {
       retryAfterSeconds: 120,
     });
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("ContactService.submit: Settings (D50)", () => {
+  it("refuses while paused with the owner's message, and sends nothing", async () => {
+    const { service, sendMessage, checkContact } = makeHarness({
+      pause: { active: true, message: "We are closed until 5 January." },
+    });
+
+    const result = await service.submit(makeInput(), context);
+
+    expect(result).toMatchObject({
+      success: false,
+      code: "INQUIRIES_PAUSED",
+      message: "We are closed until 5 January.",
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(checkContact).not.toHaveBeenCalled();
+  });
+
+  it("emails the recipients read from Settings on each send", async () => {
+    const { service, sendMessage } = makeHarness({
+      recipients: async () => ["new@peptologics.com"],
+    });
+
+    await service.submit(makeInput(), context);
+
+    const [company] = sendMessage.mock.calls.map(([message]) => message);
+    expect(company?.to).toEqual(["new@peptologics.com"]);
+  });
+
+  it("names the public contact email and the reply-time line in the visitor's confirmation", async () => {
+    const { service, sendMessage } = makeHarness({
+      reply: {
+        contactEmail: "public@peptologics.com",
+        replyTimeNote: "We reply within 1 business day.",
+      },
+    });
+
+    await service.submit(makeInput(), context);
+
+    const visitor = sendMessage.mock.calls[1]?.[0];
+    expect(visitor?.replyTo).toBe("public@peptologics.com");
+    expect(visitor?.text).toContain("write to public@peptologics.com");
+    expect(visitor?.text).toContain("We reply within 1 business day.");
+    expect(visitor?.text).not.toContain("within 24 hours");
+  });
+
+  it("keeps today's behaviour when no public email or reply-time line is set", async () => {
+    const { service, sendMessage } = makeHarness({ reply: {} });
+
+    await service.submit(makeInput(), context);
+
+    const visitor = sendMessage.mock.calls[1]?.[0];
+    expect(visitor?.replyTo).toBe("hello@peptologics.com");
+    expect(visitor?.text).toContain("within 24 hours");
   });
 });

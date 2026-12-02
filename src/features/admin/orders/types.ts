@@ -43,8 +43,15 @@ export interface AdminOrder extends AdminOrderSummary {
   customerNotes: string | null;
   subtotalCents: number;
   couponCode: string | null;
+  /** The discount's name at the time of the order, and its id for the report link (D48). Null on older orders. */
+  discountLabel: string | null;
+  discountId: string | null;
   discountCents: number;
   ruoAcknowledgedAt: string | null;
+  /** The customer this order belongs to (D49), for the link. Null before customers existed and after an erase. */
+  customerId: string | null;
+  /** ISO 8601, UTC, when the customer's personal data was erased from this order. */
+  erasedAt: string | null;
   /** Optimistic-lock counter. 0 for an order never saved from the admin. */
   version: number;
   updatedAt: string;

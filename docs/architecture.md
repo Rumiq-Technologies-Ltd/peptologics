@@ -65,18 +65,37 @@ The public site lives in the `src/app/(site)` route group and the admin in `src/
 `cacheComponents` is **off** (see ADR-008). Standard Next 16 defaults apply: `fetch` is uncached,
 Route Handlers are uncached, `revalidate` defaults to `false`.
 
-| Route                                             | Strategy                  | Config                                                                          |
-| ------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------- |
-| `/`                                               | Static + ISR              | `revalidate = 3600`                                                             |
-| `/products`                                       | Static + ISR              | `revalidate = 3600`                                                             |
-| `/products/[slug]`                                | Static + ISR              | `generateStaticParams` (all 12) + `revalidate = 3600` + `dynamicParams = false` |
-| `/cart`, `/inquiry`, `/inquiry/success`           | Static shell, client body | `robots: { index: false }`                                                      |
-| `/about`, `/contact`, `/lab-testing`, legal pages | Fully static              | —                                                                               |
-| `/admin/**`                                       | Dynamic, no-store         | Own root layout, `requireAdmin` on every page (ADR-038, [admin.md](./admin.md)) |
-| `/api/*`                                          | Dynamic                   | Uncached by default in v16                                                      |
-| `sitemap.ts`                                      | Static + ISR              | `revalidate = 3600`                                                             |
+| Route                                             | Strategy                  | Config                                                                                                                                         |
+| ------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                               | Static + ISR              | `revalidate = 60`                                                                                                                              |
+| `/products`                                       | Static + ISR              | `revalidate = 60`                                                                                                                              |
+| `/products/[slug]`                                | Dynamic                   | `force-dynamic`, rendered on every request (ADR-039)                                                                                           |
+| `/cart`, `/inquiry`, `/inquiry/success`           | Static shell, client body | `robots: { index: false }`                                                                                                                     |
+| `/about`, `/contact`, `/lab-testing`, legal pages | Static + ISR              | `revalidate = 60` from the `(site)` layout (footer, shipping line and notices are read from the content store on every page, ADR-042)          |
+| `/admin/**`                                       | Dynamic, no-store         | Own root layout, `requireAdmin` on every page (ADR-038, [admin.md](./admin.md)); `/admin/staff` and `/admin/activity` are Owner only (ADR-043) |
+| `/api/*`                                          | Dynamic                   | Uncached by default in v16                                                                                                                     |
+| `sitemap.ts`                                      | Static + ISR              | `revalidate = 60`                                                                                                                              |
 
-A price change in the catalog propagates within an hour automatically, or immediately via
+### Site content (ADR-042)
+
+The editable text of the public pages comes from `src/features/content/`: a registry of sections (schema,
+defaults, role, pages to refresh), a repository (one Query per page partition), a service that falls back to
+the defaults on any failure, and `getContent(id)` for Server Components (shared per request with React's
+`cache`). Components never see DynamoDB. The `(site)` layout sets `revalidate = 60` and reads the footer, the
+shipping line and the compliance notices, so every public page refreshes at that pace; an admin save also
+calls `revalidatePath` for the affected pages, or `revalidatePath("/", "layout")` for the footer, the shipping
+line and the notices. The emails take the notice as an option wired in `services/container.ts`.
+
+### Admin staff and activity (ADR-043)
+
+`src/lib/admin/cognitoStaff.server.ts` is the only code that calls Cognito's admin API (behind the
+`StaffDirectory` port in `staffDirectory.ts`); `features/admin/staff/services/staff.service.ts` holds the rules
+(no self-change, last enabled Owner, audit) and the actions in `staff/actions` are thin Owner-only wrappers.
+`features/admin/activity` reads the audit log (one Query per page, newest first). `requireAdmin` sends an Editor
+who opens an Owner-only page to `/admin/owner-only`, which says so; the admin home summary is
+`features/admin/services/homeSummary.service.ts`.
+
+A price change in the catalog propagates within a minute automatically, or immediately via
 `POST /api/revalidate` with the bearer secret. `revalidatePath` is unchanged under Cache Components,
 so that endpoint survives a future Phase 10 migration untouched.
 
@@ -87,6 +106,30 @@ Two constraints worth knowing before editing these routes:
 - **`dynamicParams = false` is load-bearing.** With `true`, an unknown slug renders on demand, gets
   cached, and returns HTTP 200 for a page that says "not found" — a soft 404. The trade is that a
   product added after a deploy 404s until the next build (ADR-014).
+
+### Discounts (ADR-044)
+
+Discounts live in DynamoDB and are judged by one pure module (`src/features/discounts/utils/evaluate.ts`) that the cart
+preview, the code check and the submit all run. Codes never reach the browser: the cart asks `POST /api/discounts/check`.
+Automatic discounts are public rules, read with the page (`getPublicDiscounts`, shared per request by React's `cache`, empty on
+any failure) and used three ways: the cart preview, the "10% off" badge on product cards and rows, and the top strip.
+
+The strip shows the active discount's announcement instead of the shipping line. There is no timer and no staff step to switch
+back: the layout renders every 60 seconds (`revalidate`), and each render recomputes which announcement, if any, is active
+at that moment, so an end date, Turn off or a used-up limit returns the shipping line within about a minute (CloudFront can add
+up to one more, D39).
+
+The inquiry's limits are conditions inside its own `TransactWriteItems` (section 4): the order, its lines, both notifications,
+the discount's counter update and, for once per customer, the customer's use item commit together or not at all.
+
+### Customers (ADR-045)
+
+A customer is one email address (the discount's normalisation), kept as a random-id item with a lookup guard (`CUSTOMERKEY#<HMAC>`) and
+one small link per order in its own partition. The inquiry's `TransactWriteItems` finds or creates the customer, adds the inquiry
+to its counters and writes the link, so an inquiry and its customer land together. Admin status changes and hide/restore update the
+link and the counters in the same transaction as the order, by the difference between before and after. The list is one Query on the
+sparse `GSI1` partition `CUSTOMERS`; the page is one Query on the customer's partition; no new index. Flow: customer actions
+(`features/admin/customers/actions`) → `CustomerAdminService` → `CustomerAdminRepository`. Export and erase are Owner only.
 
 ### Client boundaries
 
@@ -133,8 +176,13 @@ POST /api/inquiries                          route: 4 checks, then hand over
         ├─ ProductRepository.findByIds()     ← the server reads the real prices
         ├─ priceLines()                      computes every subtotal server-side;
         │                                    a missing product is 409, never a silent trim
-        ├─ create_inquiry(payload) RPC       atomic: order + N items + 2 pending
-        │                                    notification rows, ON CONFLICT DO NOTHING
+        ├─ DiscountService.resolveForInquiry the best automatic discount or the typed code
+        │                                    (D48); an invalid code is dropped with a notice
+        ├─ orders.create(payload)            one TransactWriteItems: guard, order, N lines,
+        │                                    2 pending notifications, plus the discount's
+        │                                    counter update and customer-use item. If a
+        │                                    discount step is refused it retries once without
+        │                                    the discount, under the same order number
         └─ NotificationService.dispatch()    AFTER the commit. Cannot rethrow.
              ├─ EmailService.sendInquiryNotification  → notification_log 'email'
              └─ EmailService.sendCustomerConfirmation → notification_log 'customer_email'

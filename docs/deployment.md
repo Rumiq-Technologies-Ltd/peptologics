@@ -165,7 +165,7 @@ Today these live in **Amplify environment variables**. The Amplify build spec wr
 | `INQUIRY_SES_CONFIGURATION_SET`                               | `peptologics-prod`. Required in production                                                                               |
 | `INQUIRY_NOTIFICATION_FROM`                                   | `PeptoLogics <inquiries@peptologics.com>`: note the space before `<`                                                     |
 | `INQUIRY_NOTIFICATION_TO`                                     | Where inquiries land. Comma-separated for several recipients                                                             |
-| `NEXT_PUBLIC_CONTACT_EMAIL`                                   | Public address shown in the footer and on the contact page                                                               |
+| `NEXT_PUBLIC_CONTACT_EMAIL`                                   | Public address shown in the footer and on the contact page, until the Owner saves one in Settings (D50)                  |
 | `NEXT_PUBLIC_COGNITO_USER_POOL_ID` / `_CLIENT_ID` / `_DOMAIN` | Admin sign-in (ADR-038, [admin.md](./admin.md)). Not secrets. Set all three or none. Production from the Stage 4 cutover |
 | `NEXT_PUBLIC_MEDIA_BUCKET_NAME` / `_BASE_URL`                 | Admin product images (ADR-039). Not secrets. Set both or neither. Base URL is the CloudFront address, no `/` at the end  |
 | `REVALIDATE_SECRET`                                           | 24 random bytes hex. Secret                                                                                              |
@@ -352,6 +352,29 @@ for the site origin (`PUT`), a CloudFront distribution with origin access contro
 `products/*`, and the compute role allowed `s3:PutObject` and `s3:GetObject` on both prefixes and
 `s3:DeleteObject` on `uploads/*`. Then set `NEXT_PUBLIC_MEDIA_BUCKET_NAME` and
 `NEXT_PUBLIC_MEDIA_BASE_URL`. The existing `public/products/*` images keep working.
+
+### Staff management (Cognito permission)
+
+The Staff screen (ADR-043) calls Cognito from the server, with the compute role and no keys; no new variable (the
+pool is `NEXT_PUBLIC_COGNITO_USER_POOL_ID`). The compute role of each branch needs one inline policy, limited to
+**that environment's user pool ARN** (staging pool on staging, production pool at release), allowing exactly:
+
+`cognito-idp:ListUsers`, `cognito-idp:ListUsersInGroup`, `cognito-idp:AdminCreateUser` (also used with
+`MessageAction=RESEND` to send an invitation again), `cognito-idp:AdminAddUserToGroup`,
+`cognito-idp:AdminRemoveUserFromGroup`, `cognito-idp:AdminDisableUser`, `cognito-idp:AdminEnableUser`,
+`cognito-idp:AdminUserGlobalSignOut`.
+
+No delete, password or attribute-update action is used or allowed. Without the policy the Staff screen shows a
+friendly "not allowed to manage staff yet" message and nothing else breaks. Invitation emails come from Cognito's
+default sender (`no-reply@verificationemail.com`, 50 a day), not from SES.
+
+### DynamoDB `DeleteItem` (scoped)
+
+Two admin features delete items: erasing a customer (ADR-045: the customer item, its lookup guard and its order links) and
+changing a discount's code (ADR-044: the old code guard). The compute role of each branch therefore needs a **scoped**
+`dynamodb:DeleteItem` on the one table, only for keys beginning `CUSTOMER#`, `CUSTOMERKEY#` and `DISCOUNTCODE#` (condition
+`dynamodb:LeadingKeys`). No other item can be deleted. Staging: done 2026-12-02. **Production: add it at release**, before the push
+to `main`; without it Erase and a code change fail with "unable to save" and nothing else breaks.
 
 ## Notification channels
 

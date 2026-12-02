@@ -10,7 +10,12 @@ vi.mock("@/lib/env", () => ({
     return flags.isEmailConfigured;
   },
 }));
-vi.mock("@/lib/env.client", () => ({ contactEmail: "hello@peptologics.com" }));
+vi.mock("@/features/settings/services/settings.server", () => ({
+  getPublicSettings: async () => ({
+    contactEmail: "hello@peptologics.com",
+    replyTimeNote: undefined,
+  }),
+}));
 
 async function renderPage() {
   const { default: Page } = await import("@/app/(site)/inquiry/success/page");

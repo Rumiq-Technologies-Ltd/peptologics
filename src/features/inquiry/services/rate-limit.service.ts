@@ -3,6 +3,8 @@ import "server-only";
 import {
   CONTACT_RATE_LIMIT_MAX,
   CONTACT_RATE_LIMIT_WINDOW_SECONDS,
+  DISCOUNT_CHECK_RATE_LIMIT_MAX,
+  DISCOUNT_CHECK_RATE_LIMIT_WINDOW_SECONDS,
   INQUIRY_RATE_LIMIT_MAX,
   INQUIRY_RATE_LIMIT_WINDOW_SECONDS,
 } from "@/constants/business";
@@ -29,6 +31,8 @@ export interface RateLimitService {
   checkInquiry(bucketKey: string): Promise<RateLimitVerdict>;
   /** Records a hit against the contact-form bucket and reports the verdict. */
   checkContact(bucketKey: string): Promise<RateLimitVerdict>;
+  /** Records a hit against the cart's discount-code check bucket (D48). */
+  checkDiscountCode(bucketKey: string): Promise<RateLimitVerdict>;
 }
 
 export interface RateLimitServiceDeps {
@@ -51,6 +55,12 @@ const CONTACT_BUCKET: BucketPolicy = {
   prefix: "contact",
   max: CONTACT_RATE_LIMIT_MAX,
   windowSeconds: CONTACT_RATE_LIMIT_WINDOW_SECONDS,
+};
+
+const DISCOUNT_CODE_BUCKET: BucketPolicy = {
+  prefix: "discount-code",
+  max: DISCOUNT_CHECK_RATE_LIMIT_MAX,
+  windowSeconds: DISCOUNT_CHECK_RATE_LIMIT_WINDOW_SECONDS,
 };
 
 export function createRateLimitService({ repository }: RateLimitServiceDeps): RateLimitService {
@@ -85,5 +95,6 @@ export function createRateLimitService({ repository }: RateLimitServiceDeps): Ra
   return {
     checkInquiry: (bucketKey) => check(INQUIRY_BUCKET, bucketKey),
     checkContact: (bucketKey) => check(CONTACT_BUCKET, bucketKey),
+    checkDiscountCode: (bucketKey) => check(DISCOUNT_CODE_BUCKET, bucketKey),
   };
 }

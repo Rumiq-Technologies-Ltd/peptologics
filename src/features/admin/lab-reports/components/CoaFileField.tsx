@@ -19,7 +19,7 @@ interface CoaFileFieldProps {
   onChange: (url: string | undefined) => void;
   /** False when no media bucket is configured: upload is hidden and the current file is shown. */
   uploadEnabled: boolean;
-  /** PL3 and PL2 reports are link-only (D22, D25): no file at all. */
+  /** PL3, PL2 and Elora reports are link-only (D22, D25): no file at all. */
   linkOnly: boolean;
   error?: string;
 }
@@ -45,8 +45,8 @@ export function CoaFileField({
       <div>
         <p className="text-sm font-medium">File</p>
         <p className="text-ink-600 mt-1 text-sm">
-          PL3 and PL2 reports are link-only: customers are sent to the lab&apos;s own record, so no
-          file is added.
+          PL3, PL2 and Elora reports are link-only: customers are sent to the lab&apos;s own record,
+          so no file is added.
         </p>
       </div>
     );

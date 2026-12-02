@@ -44,18 +44,20 @@ SQL, table names and internal paths never appear in a response.
 | 422  | Validation failed, or the inquiry list was empty         |
 | 429  | Rate limited. Includes a `Retry-After` header in seconds |
 | 500  | Unexpected server error                                  |
+| 503  | Inquiries are paused (`INQUIRIES_PAUSED`, D50)           |
 
 ## Endpoints
 
-| Method | Path               | Purpose                                                                                                                                                   | Auth                                       |
-| ------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `GET`  | `/api/health`      | Liveness plus a database reachability check. No sensitive detail.                                                                                         | none                                       |
-| `GET`  | `/api/products`    | Active catalog.                                                                                                                                           | none                                       |
-| `POST` | `/api/inquiries`   | Create an inquiry.                                                                                                                                        | none, but same-origin + rate limited       |
-| `POST` | `/api/contact`     | Send a message from the contact form (email only, nothing saved).                                                                                         | none, but same-origin + rate limited       |
-| `POST` | `/api/revalidate`  | Purge the catalog cache after a price change.                                                                                                             | `Authorization: Bearer $REVALIDATE_SECRET` |
-| `GET`  | `/api/auth/<slug>` | Admin sign-in and sign-out (`sign-in`, `sign-in-callback`, `sign-out`, `sign-out-callback`). 404 when the admin is off (ADR-038, [admin.md](./admin.md)). | Cognito                                    |
-| `POST` | `/api/vitals`      | Record one real-user speed measurement (ADR-031).                                                                                                         | none, but same-origin                      |
+| Method | Path                   | Purpose                                                                                                                                                   | Auth                                       |
+| ------ | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `GET`  | `/api/health`          | Liveness plus a database reachability check. No sensitive detail.                                                                                         | none                                       |
+| `GET`  | `/api/products`        | Active catalog.                                                                                                                                           | none                                       |
+| `POST` | `/api/inquiries`       | Create an inquiry.                                                                                                                                        | none, but same-origin + rate limited       |
+| `POST` | `/api/discounts/check` | What a typed discount code is worth on this cart. Generic "not valid" for any invalid code (D48).                                                         | none, but same-origin                      |
+| `POST` | `/api/contact`         | Send a message from the contact form (email only, nothing saved).                                                                                         | none, but same-origin + rate limited       |
+| `POST` | `/api/revalidate`      | Purge the catalog cache after a price change.                                                                                                             | `Authorization: Bearer $REVALIDATE_SECRET` |
+| `GET`  | `/api/auth/<slug>`     | Admin sign-in and sign-out (`sign-in`, `sign-in-callback`, `sign-out`, `sign-out-callback`). 404 when the admin is off (ADR-038, [admin.md](./admin.md)). | Cognito                                    |
+| `POST` | `/api/vitals`          | Record one real-user speed measurement (ADR-031).                                                                                                         | none, but same-origin                      |
 
 Detail — request shape, validation rules, every error response — is documented per endpoint below.
 
@@ -207,6 +209,7 @@ deliberately indistinguishable from success over the wire (ADR-021).
 | `409`  | `PRODUCT_UNAVAILABLE` | A requested product is not active — the whole inquiry is refused      |
 | `422`  | `VALIDATION_FAILED`   | Field errors, with `errors[]` keyed by dotted path (`customer.email`) |
 | `429`  | `RATE_LIMITED`        | 6th submission in 15 minutes from one hashed IP; sends `Retry-After`  |
+| `503`  | `INQUIRIES_PAUSED`    | The owner paused inquiries (Settings); `message` is the owner's text  |
 | `500`  | `PERSISTENCE_FAILED`  | The write failed. Nothing partial was stored                          |
 | `500`  | `UNEXPECTED`          | Anything else. Detail goes to the logs, never to the response         |
 
@@ -254,6 +257,38 @@ A replayed `Idempotency-Key` notifies nobody a second time. The order already ex
 dispatched, so a replay would put a duplicate lead in the inbox and a duplicate confirmation in the
 customer's.
 
+## `POST /api/discounts/check`
+
+What a discount code the visitor typed is worth on their cart (D48, ADR-044). Codes are private, so the cart asks here
+instead of holding them. A courtesy preview: `POST /api/inquiries` judges the discount again from its own catalog read.
+
+**Request** (`application/json`, same origin only): `{ "code": "lab10", "items": [{ "productId": "<uuid>", "quantity": 2 }] }`.
+Items are checked like an inquiry's (1 to 25 lines, quantity limits). There are no prices; the server prices the lines from
+the catalog and leaves out a product it no longer has.
+
+**Responses**
+
+| Status | Body                                                                                                     | When                                                                                               |
+| ------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `200`  | `data: { valid: true, label, displayCode, discountCents }`                                               | The code is worth something on this cart. `displayCode` is the promoted spelling (`MO.BIOHACK`)    |
+| `200`  | `data: { valid: false, message: "That code is not valid." }`                                             | Unknown, expired, scheduled, turned off or used up. All the same answer, so codes cannot be probed |
+| `200`  | `data: { valid: false, message: "This code needs a minimum order of $X." }` or `"... at least N items."` | The code is real but the cart is below its minimum (the only reason that is explained)             |
+| `400`  | `VALIDATION_FAILED`                                                                                      | Body is not JSON                                                                                   |
+| `403`  | `FORBIDDEN`                                                                                              | `Origin` is not this site                                                                          |
+| `422`  | `VALIDATION_FAILED`                                                                                      | The body does not match the shape above                                                            |
+| `429`  | `RATE_LIMITED`                                                                                           | The 21st try in 15 minutes from one hashed IP (own bucket); sends `Retry-After`                    |
+| `500`  | `UNEXPECTED`                                                                                             | Anything else. Detail goes to the logs, never to the response                                      |
+
+Not checked here: a once-per-customer limit (the email is not known yet). The submit enforces it, and if a discount is no
+longer valid the inquiry still goes through without it.
+
+### Discount fields on `POST /api/inquiries`
+
+The request still carries only the typed code (`couponCode`). The success `data` adds `discount` (`{ label, amountCents }` or
+`null`) and `discountNotice` (`null`, or one of `dropped`, `code_invalid`, `code_used`, `code_outbid`, `unchecked`), which the
+form turns into a fixed sentence on the confirmation page. The server applies the best automatic discount or the typed code,
+whichever is worth more (one per inquiry; a tie goes to the code).
+
 ## `POST /api/contact`
 
 Sends a message from the form on `/contact` (D33). **Email only: nothing is stored**, so there is no
@@ -287,7 +322,7 @@ The schema is `src/lib/validations/contact.schema.ts`, shared by the form and th
 
 ### Order of checks
 
-Same-origin → parse JSON → validate (`422`) → honeypot and dwell check → rate limit (`429`) → send.
+Same-origin → parse JSON → validate (`422`) → honeypot and dwell check → paused? (`503 INQUIRIES_PAUSED`) → rate limit (`429`) → send.
 A submission that fails the honeypot or dwell check returns `201`, sends nothing and counts nothing,
 and is logged with its reason and no visitor data.
 
@@ -298,14 +333,14 @@ message never uses up an inquiry's allowance. Fails open if the counter is unrea
 
 ### Emails
 
-| Email   | To                                 | Reply-to                 | From                                                    |
-| ------- | ---------------------------------- | ------------------------ | ------------------------------------------------------- |
-| Company | `INQUIRY_NOTIFICATION_TO`          | the visitor              | `INQUIRY_NOTIFICATION_FROM`                             |
-| Visitor | the address the form was sent with | first internal recipient | `CUSTOMER_CONFIRMATION_FROM`, falling back to the above |
+| Email   | To                                                       | Reply-to                                                         | From                                                    |
+| ------- | -------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------- |
+| Company | recipients from Settings, else `INQUIRY_NOTIFICATION_TO` | the visitor                                                      | `INQUIRY_NOTIFICATION_FROM`                             |
+| Visitor | the address the form was sent with                       | the public contact email from Settings, else the first recipient | `CUSTOMER_CONFIRMATION_FROM`, falling back to the above |
 
 - The company email carries the name, email and message, HTML-escaped. Subject: `Website contact: <name>`.
 - The visitor email is **fixed text**: it never repeats the name or the message, so the form cannot be
-  used to send chosen text to an arbitrary address. It promises a reply within `INQUIRY_RESPONSE_HOURS`.
+  used to send chosen text to an arbitrary address. It promises a reply within `INQUIRY_RESPONSE_HOURS`, or says the reply-time line from Settings when one is set.
 - The company email is sent first, with the shared timeout and three-attempt retry. If it fails, nothing
   has been delivered, so the response is an error. If only the confirmation fails, the message was
   delivered, so the response is still `201` and the failure is logged.
@@ -321,6 +356,7 @@ message never uses up an inquiry's allowance. Fails open if the counter is unrea
 | `403`  | Cross-origin request                                                                                        |
 | `422`  | Validation failed. `errors` lists `{ field, message }` for `name`, `email` and `message`                    |
 | `429`  | Rate limited, with a `Retry-After` header in seconds                                                        |
+| `503`  | `INQUIRIES_PAUSED`: the owner paused inquiries. `message` is the owner's text; nothing was sent             |
 | `500`  | The company email could not be sent (or email is not configured). Message: "We couldn't send your message." |
 
 ## `POST /api/revalidate`

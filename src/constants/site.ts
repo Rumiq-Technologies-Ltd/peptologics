@@ -36,15 +36,12 @@ export const SHIPPING_PROMOTION = "Free Ground Shipping on Orders Over $200" as 
 export const COMPLIANCE_NOTICE_LONG =
   "All products are supplied for laboratory research use only. Not for human or animal consumption. Not evaluated by the FDA for therapeutic use." as const;
 
-/** How long an accepted Research-Use-Only acknowledgement is remembered. */
-export const RUO_ACKNOWLEDGEMENT_DAYS = 30 as const;
-
-/** localStorage key for the gate. Versioned so the schema can change safely. */
+/**
+ * localStorage key for the gate. The minimum age, the reminder period and the acknowledgement
+ * version are editable in Settings (D50); their defaults live in
+ * `src/features/settings/constants/defaults.ts`.
+ */
 export const RUO_STORAGE_KEY = "pl_ruo_ack" as const;
-export const RUO_STORAGE_VERSION = 1 as const;
-
-/** Minimum age affirmed in the disclaimer gate. */
-export const MINIMUM_AGE = 21 as const;
 
 /**
  * localStorage key for the persisted inquiry list, and its schema version.

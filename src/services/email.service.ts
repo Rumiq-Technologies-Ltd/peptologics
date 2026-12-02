@@ -39,7 +39,28 @@ function toErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function createEmailService(): EmailService {
+/** What the customer-facing emails take from Settings (D50). */
+export interface EmailReplyContext {
+  /** The public contact email, when set. Named in the email and used as reply-to. */
+  contactEmail?: string;
+  /** The Owner's reply-time line, when set. */
+  replyTimeNote?: string;
+}
+
+export interface EmailServiceDeps {
+  /** The research-use-only notice for customer emails (Owner-editable, D46). */
+  getComplianceNotice?: () => Promise<string | undefined>;
+  /** Who receives the company email: Settings, else the Amplify value. Never throws. */
+  getRecipients?: () => Promise<string[]>;
+  /** The public contact email and reply-time line from Settings. Never throws. */
+  getReplyContext?: () => Promise<EmailReplyContext>;
+}
+
+export function createEmailService({
+  getComplianceNotice,
+  getRecipients = async () => parseRecipients(env.INQUIRY_NOTIFICATION_TO ?? ""),
+  getReplyContext,
+}: EmailServiceDeps = {}): EmailService {
   return {
     async sendInquiryNotification(notification): Promise<NotificationOutcome> {
       if (!isEmailConfigured) {
@@ -55,14 +76,15 @@ export function createEmailService(): EmailService {
       }
 
       const content = buildInternalNotificationEmail(notification);
-      const recipients = parseRecipients(env.INQUIRY_NOTIFICATION_TO ?? "");
+      const recipients = await getRecipients();
 
       if (recipients.length === 0) {
         return {
           channel: "email",
           status: "skipped",
           attempts: 0,
-          errorMessage: "INQUIRY_NOTIFICATION_TO contained no usable address.",
+          errorMessage:
+            "There is no usable recipient address (Settings and INQUIRY_NOTIFICATION_TO).",
         };
       }
 
@@ -140,13 +162,17 @@ export function createEmailService(): EmailService {
        * where a stranger chooses who we send to. What bounds the abuse is the inquiry rate
        * limit, not this function.
        */
-      const internalRecipients = parseRecipients(env.INQUIRY_NOTIFICATION_TO ?? "");
+      const internalRecipients = await getRecipients();
+      const reply = (await getReplyContext?.()) ?? {};
+      // The public contact email when the Owner set one, else the first internal recipient (D50).
+      const replyAddress = reply.contactEmail ?? internalRecipients[0];
 
       const content = buildCustomerConfirmationEmail(notification, {
-        // The first internal recipient, named in the body as a second route back to a
-        // human. Absent rather than empty when nothing is configured; the template drops
-        // the sentence instead of rendering a blank address.
-        replyToAddress: internalRecipients[0],
+        complianceNotice: await getComplianceNotice?.(),
+        // Named in the body as a second route back to a human. Absent rather than empty when
+        // nothing is configured; the template drops the sentence instead of rendering a blank.
+        replyToAddress: replyAddress,
+        replyTimeNote: reply.replyTimeNote,
       });
 
       let attempts = 0;
@@ -168,7 +194,7 @@ export function createEmailService(): EmailService {
                * reply-to is the customer. Falls back to the from address when no
                * internal recipient is configured, so reply always goes somewhere real.
                */
-              replyTo: internalRecipients[0] ?? customerConfirmationFrom,
+              replyTo: replyAddress ?? customerConfirmationFrom,
             });
           },
           {

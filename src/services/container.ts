@@ -18,10 +18,21 @@ import {
   createProductService,
   type ProductService,
 } from "@/features/products/services/product.service";
+import {
+  createDiscountService,
+  type DiscountService,
+} from "@/features/discounts/services/discount.service";
+import { createDynamoDiscountRepository } from "@/features/discounts/services/discount.repository.dynamodb";
+import {
+  createCodeCheckService,
+  type CodeCheckService,
+} from "@/features/discounts/services/codeCheck.service";
 import { NOTIFICATION_RETRY_ATTEMPTS } from "@/constants/business";
 import { parseRecipients, sendEmail } from "@/lib/email";
 import { customerConfirmationFrom, env, isEmailConfigured } from "@/lib/env";
 import { withRetry } from "@/lib/resilience";
+import { getContent } from "@/features/content/services/content.server";
+import { getSettingsService } from "@/features/settings/services/settings.server";
 import { createEmailService } from "@/services/email.service";
 import { createDynamoNotificationRepository } from "@/services/notification.repository.dynamodb";
 import { createNotificationService } from "@/services/notification.service";
@@ -39,6 +50,10 @@ import { createNotificationService } from "@/services/notification.service";
 export interface Container {
   products: ProductService;
   inquiries: InquiryService;
+  /** Public discount reads and the cart's code check (D48). */
+  discounts: DiscountService;
+  /** The cart's typed-code check (D48). */
+  codeCheck: CodeCheckService;
   contact: ContactService;
   /** Where `/lab-testing` reads COAs from: the lab-report items in DynamoDB (D42). */
   coa: CoaRepository;
@@ -66,20 +81,38 @@ function createRepositories() {
   };
 }
 
+/** Settings that the email and form services read on each use (D50). Each call never throws. */
+async function getReplyContext(): Promise<{ contactEmail?: string; replyTimeNote?: string }> {
+  const { contactEmail, replyTimeNote } = await getSettingsService().getPublic();
+  return { contactEmail, replyTimeNote };
+}
+
+/** The Owner-editable research-use-only notice, for emails (D46). Never throws: the default stands in. */
+async function getComplianceNotice(): Promise<string> {
+  return (await getContent("compliance/notices")).long;
+}
+
 function buildContainer(): Container {
   const repositories = createRepositories();
   const productRepository = repositories.products;
 
   const rateLimit = createRateLimitService({ repository: repositories.rateLimit });
+  const discounts = createDiscountService({ repository: createDynamoDiscountRepository() });
 
   const notifications = createNotificationService({
-    email: createEmailService(),
+    email: createEmailService({
+      getComplianceNotice,
+      getRecipients: () => getSettingsService().getRecipients(),
+      getReplyContext,
+    }),
     repository: repositories.notifications,
   });
 
   return {
     products: createProductService({ repository: productRepository }),
     coa: repositories.coa,
+    discounts,
+    codeCheck: createCodeCheckService({ discounts, products: productRepository, rateLimit }),
 
     inquiries: createInquiryService({
       orders: repositories.orders,
@@ -88,6 +121,8 @@ function buildContainer(): Container {
       products: productRepository,
       rateLimit,
       notifications,
+      discounts,
+      getPause: () => getSettingsService().getPause(),
     }),
 
     // Email only, nothing stored (D33). Shares the transport, retry budget and rate-limit
@@ -99,6 +134,10 @@ function buildContainer(): Container {
           attempts: NOTIFICATION_RETRY_ATTEMPTS,
           operationName: "email.sendContact",
         }),
+      getComplianceNotice,
+      getRecipients: () => getSettingsService().getRecipients(),
+      getReplyContext,
+      getPause: () => getSettingsService().getPause(),
       config: {
         configured: isEmailConfigured,
         companyFrom: env.INQUIRY_NOTIFICATION_FROM ?? "",

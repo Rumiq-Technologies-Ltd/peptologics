@@ -1,0 +1,459 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+
+const actions = vi.hoisted(() => ({
+  saveSettingsAction: vi.fn(),
+  sendTestEmailAction: vi.fn(),
+  previewComplianceChangeAction: vi.fn(),
+}));
+vi.mock("@/features/admin/settings/actions/settingsActions", () => actions);
+
+import { ComplianceForm } from "@/features/admin/settings/components/ComplianceForm";
+import { PauseForm } from "@/features/admin/settings/components/PauseForm";
+import { RecipientsForm } from "@/features/admin/settings/components/RecipientsForm";
+import { StoreDetailsForm } from "@/features/admin/settings/components/StoreDetailsForm";
+import type { GroupEdit } from "@/features/admin/settings/types";
+import { SETTINGS_DEFINITIONS, type SettingsGroupId } from "@/features/settings/constants/registry";
+
+function edit<G extends SettingsGroupId>(
+  id: G,
+  overrides: Partial<GroupEdit<G>> = {},
+): GroupEdit<G> {
+  return {
+    id,
+    content: SETTINGS_DEFINITIONS[id].defaults,
+    version: 0,
+    isDefault: true,
+    unreadable: false,
+    updatedAt: null,
+    ...overrides,
+  };
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("StoreDetailsForm", () => {
+  it("starts empty and says an empty field shows nothing", () => {
+    render(<StoreDetailsForm group={edit("store")} fallbackEmail={null} />);
+
+    expect(screen.getByLabelText("Phone number (optional)")).toHaveValue("");
+    expect(screen.getByLabelText("Business address (optional)")).toHaveValue("");
+    expect(screen.getByText(/Anything left empty is simply not shown/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing saved yet/)).toBeInTheDocument();
+  });
+
+  it("explains each problem beside its field and sends nothing", async () => {
+    const user = userEvent.setup();
+    render(<StoreDetailsForm group={edit("store")} fallbackEmail={null} />);
+
+    await user.type(screen.getByLabelText("Contact email shown on the site"), "nope");
+    await user.type(screen.getByLabelText("Phone number (optional)"), "call me");
+    await user.type(
+      screen.getByLabelText("Business address (optional)"),
+      "1{Enter}2{Enter}3{Enter}4{Enter}5",
+    );
+    await user.click(screen.getByRole("button", { name: "Save store details" }));
+
+    expect(
+      await screen.findByText("Enter a valid email address, or leave it empty."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Use digits, spaces, + - and ( ) only.")).toBeInTheDocument();
+    expect(screen.getByText("The address can have at most 4 lines.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Phone number (optional)")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(actions.saveSettingsAction).not.toHaveBeenCalled();
+  });
+
+  it("saves, shows the success message and the new version", async () => {
+    const saved = edit("store", {
+      content: { contact_email: "", phone: "+1 555 0100", address: "", reply_time_note: "" },
+      version: 1,
+      isDefault: false,
+      updatedAt: "2026-12-10T12:00:00.000Z",
+    });
+    actions.saveSettingsAction.mockResolvedValue({
+      success: true,
+      message: "Saved. The site follows within about a minute.",
+      group: saved,
+    });
+    const user = userEvent.setup();
+    render(<StoreDetailsForm group={edit("store")} fallbackEmail={null} />);
+
+    await user.type(screen.getByLabelText("Phone number (optional)"), "+1 555 0100");
+    await user.click(screen.getByRole("button", { name: "Save store details" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved. The site follows");
+    expect(actions.saveSettingsAction).toHaveBeenCalledWith(
+      "store",
+      0,
+      expect.objectContaining({ phone: "+1 555 0100" }),
+      false,
+    );
+    expect(screen.getByText(/Version 1/)).toBeInTheDocument();
+  });
+
+  it("shows the conflict message with a reload button", async () => {
+    actions.saveSettingsAction.mockResolvedValue({
+      success: false,
+      code: "VERSION_CONFLICT",
+      message: "These settings changed since you opened them. Reload.",
+    });
+    const user = userEvent.setup();
+    render(<StoreDetailsForm group={edit("store")} fallbackEmail={null} />);
+
+    await user.type(screen.getByLabelText("Phone number (optional)"), "555 0100");
+    await user.click(screen.getByRole("button", { name: "Save store details" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed since you opened them");
+    await user.click(screen.getByRole("button", { name: "Reload the latest version" }));
+    expect(refresh).toHaveBeenCalled();
+  });
+});
+
+describe("RecipientsForm", () => {
+  const SENT = { status: "sent", message: "Test email accepted for sending to this address." };
+
+  it("cannot be saved before a test email, and says why", async () => {
+    const user = userEvent.setup();
+    render(
+      <RecipientsForm
+        group={edit("recipients")}
+        fallbackRecipients={["env@peptologics.com"]}
+        emailOn
+      />,
+    );
+
+    expect(screen.getByText(/env@peptologics.com/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Addresses, one per line"), "a@peptologics.com");
+
+    expect(screen.getByRole("button", { name: "Save recipients" })).toBeDisabled();
+    expect(
+      screen.getByText(/can only be saved after SES accepted a test email/),
+    ).toBeInTheDocument();
+  });
+
+  it("checks the list before sending a test", async () => {
+    const user = userEvent.setup();
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn />);
+
+    await user.type(screen.getByLabelText("Addresses, one per line"), "not-an-address");
+    await user.click(screen.getByRole("button", { name: "Send test email" }));
+
+    expect(
+      await screen.findByText("Enter valid email addresses, one per line."),
+    ).toBeInTheDocument();
+    expect(actions.sendTestEmailAction).not.toHaveBeenCalled();
+  });
+
+  it("enables saving after a successful test, confirms with the list shown, then saves", async () => {
+    actions.sendTestEmailAction.mockResolvedValue(SENT);
+    actions.saveSettingsAction.mockResolvedValue({
+      success: true,
+      message: "Saved. The site follows within about a minute.",
+      group: edit("recipients", {
+        content: { addresses: ["a@peptologics.com"] },
+        version: 1,
+        isDefault: false,
+      }),
+    });
+    const user = userEvent.setup();
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn />);
+
+    await user.type(screen.getByLabelText("Addresses, one per line"), "a@peptologics.com");
+    await user.click(screen.getByRole("button", { name: "Send test email" }));
+    expect(await screen.findByText(SENT.message)).toBeInTheDocument();
+    expect(actions.sendTestEmailAction).toHaveBeenCalledWith({ addresses: ["a@peptologics.com"] });
+
+    await user.click(screen.getByRole("button", { name: "Save recipients" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Change who receives inquiries?")).toBeInTheDocument();
+    expect(within(dialog).getByText("a@peptologics.com")).toBeInTheDocument();
+    expect(actions.saveSettingsAction).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Save recipients" }));
+    await waitFor(() =>
+      expect(actions.saveSettingsAction).toHaveBeenCalledWith(
+        "recipients",
+        0,
+        { addresses: ["a@peptologics.com"] },
+        true,
+      ),
+    );
+    expect(await screen.findByRole("status", { name: "" })).toBeDefined();
+  });
+
+  it("asks for a new test as soon as the list is edited after a successful one", async () => {
+    actions.sendTestEmailAction.mockResolvedValue(SENT);
+    const user = userEvent.setup();
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn />);
+
+    const field = screen.getByLabelText("Addresses, one per line");
+    await user.type(field, "a@peptologics.com");
+    await user.click(screen.getByRole("button", { name: "Send test email" }));
+    await screen.findByText(SENT.message);
+    expect(screen.getByRole("button", { name: "Save recipients" })).toBeEnabled();
+
+    await user.type(field, "{Enter}b@peptologics.com");
+    expect(screen.getByRole("button", { name: "Save recipients" })).toBeDisabled();
+  });
+
+  it("shows the reason when a test cannot be sent, and stays unsaveable", async () => {
+    actions.sendTestEmailAction.mockResolvedValue({
+      status: "email_off",
+      message: "Email is off on this site, so a test email cannot be sent here. Nothing was saved.",
+    });
+    const user = userEvent.setup();
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn={false} />);
+
+    await user.type(screen.getByLabelText("Addresses, one per line"), "a@peptologics.com");
+    await user.click(screen.getByRole("button", { name: "Send test email" }));
+
+    expect((await screen.findAllByText(/Email is off on this site/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Save recipients" })).toBeDisabled();
+  });
+});
+
+describe("PauseForm", () => {
+  const input = (message: string) => ({ enabled: true, message, ends_at: "" });
+
+  it("requires a message when switched on", async () => {
+    const user = userEvent.setup();
+    render(<PauseForm group={edit("pause")} />);
+
+    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.click(screen.getByRole("button", { name: "Save and pause inquiries" }));
+
+    expect(
+      await screen.findByText("Write the message visitors will see while inquiries are paused."),
+    ).toBeInTheDocument();
+    expect(actions.saveSettingsAction).not.toHaveBeenCalled();
+  });
+
+  it("confirms before turning the pause on, and saves with the confirm", async () => {
+    actions.saveSettingsAction.mockResolvedValue({
+      success: true,
+      message: "Saved. The site follows within about a minute.",
+      group: edit("pause", { content: input("Back on 5 January."), version: 1, isDefault: false }),
+    });
+    const user = userEvent.setup();
+    render(<PauseForm group={edit("pause")} />);
+
+    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.type(screen.getByLabelText("Message visitors see"), "Back on 5 January.");
+    await user.click(screen.getByRole("button", { name: "Save and pause inquiries" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Pause inquiries?")).toBeInTheDocument();
+    expect(actions.saveSettingsAction).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Pause inquiries" }));
+    await waitFor(() =>
+      expect(actions.saveSettingsAction).toHaveBeenCalledWith(
+        "pause",
+        0,
+        input("Back on 5 January."),
+        true,
+      ),
+    );
+    expect(await screen.findByText("Inquiries are paused now.")).toBeInTheDocument();
+  });
+
+  it("sends the end time as UTC, never as a bare local string", async () => {
+    actions.saveSettingsAction.mockResolvedValue({
+      success: true,
+      message: "Saved.",
+      group: edit("pause"),
+    });
+    const user = userEvent.setup();
+    render(<PauseForm group={edit("pause")} />);
+
+    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.type(screen.getByLabelText("Message visitors see"), "Away");
+    await user.type(screen.getByLabelText(/Switch back on by itself/), "2030-01-05T09:00");
+    await user.click(screen.getByRole("button", { name: "Save and pause inquiries" }));
+    await user.click(await screen.findByRole("button", { name: "Pause inquiries" }));
+
+    await waitFor(() => expect(actions.saveSettingsAction).toHaveBeenCalled());
+    const sent = actions.saveSettingsAction.mock.calls[0]?.[2] as { ends_at: string };
+    expect(sent.ends_at).toBe(new Date("2030-01-05T09:00").toISOString());
+    expect(sent.ends_at.endsWith("Z")).toBe(true);
+  });
+
+  it("switching it off needs no confirm", async () => {
+    actions.saveSettingsAction.mockResolvedValue({
+      success: true,
+      message: "Saved.",
+      group: edit("pause", {
+        content: { enabled: false, message: "Away", ends_at: "" },
+        version: 2,
+        isDefault: false,
+      }),
+    });
+    const user = userEvent.setup();
+    render(
+      <PauseForm
+        group={edit("pause", {
+          content: { enabled: true, message: "Away", ends_at: "" },
+          version: 1,
+          isDefault: false,
+        })}
+      />,
+    );
+    expect(screen.getByText("Inquiries are paused now.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(actions.saveSettingsAction).toHaveBeenCalledWith(
+        "pause",
+        1,
+        { enabled: false, message: "Away", ends_at: "" },
+        false,
+      ),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("ComplianceForm", () => {
+  const compliance = edit("compliance");
+
+  it("shows the current values with their limits", () => {
+    render(<ComplianceForm group={compliance} />);
+
+    expect(screen.getByLabelText("Minimum age")).toHaveValue(21);
+    expect(screen.getByLabelText("Research-use reminder, in days")).toHaveValue(30);
+    expect(screen.getByText(/from 18 to 99/)).toBeInTheDocument();
+    expect(screen.getByText(/from 1 to 365/)).toBeInTheDocument();
+  });
+
+  it("refuses values outside the limits", async () => {
+    const user = userEvent.setup();
+    render(<ComplianceForm group={compliance} />);
+
+    const age = screen.getByLabelText("Minimum age");
+    await user.clear(age);
+    await user.type(age, "17");
+    await user.click(screen.getByRole("button", { name: "Review and save" }));
+
+    expect(await screen.findByText("The minimum age must be 18 to 99.")).toBeInTheDocument();
+    expect(actions.previewComplianceChangeAction).not.toHaveBeenCalled();
+  });
+
+  it("opens a warning that names the change, what it affects and the stale legal pages, and saves only on confirm", async () => {
+    actions.previewComplianceChangeAction.mockResolvedValue({
+      success: true,
+      preview: {
+        changes: ["Minimum age 21 → 18"],
+        asksVisitorsAgain: true,
+        staleLegalPages: ["Legal: Terms of Use"],
+      },
+    });
+    actions.saveSettingsAction.mockResolvedValue({
+      success: true,
+      message: "Saved. The site follows within about a minute.",
+      group: edit("compliance", {
+        content: { minimum_age: 18, reminder_days: 30, ack_version: 2 },
+        version: 1,
+        isDefault: false,
+      }),
+    });
+    const user = userEvent.setup();
+    render(<ComplianceForm group={compliance} />);
+
+    const age = screen.getByLabelText("Minimum age");
+    await user.clear(age);
+    await user.type(age, "18");
+    await user.click(screen.getByRole("button", { name: "Review and save" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Minimum age 21 → 18")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/age gate|age and reminder shown to every visitor/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/legal pages/).length).toBeGreaterThan(0);
+    expect(within(dialog).getByText(/compliance decision/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/every visitor confirm again/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/updated by hand: Legal: Terms of Use/)).toBeInTheDocument();
+    expect(actions.saveSettingsAction).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Confirm and save" }));
+    await waitFor(() =>
+      expect(actions.saveSettingsAction).toHaveBeenCalledWith(
+        "compliance",
+        0,
+        { minimum_age: 18, reminder_days: 30 },
+        true,
+      ),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+  });
+
+  it("cancelling saves nothing", async () => {
+    actions.previewComplianceChangeAction.mockResolvedValue({
+      success: true,
+      preview: {
+        changes: ["Research-use reminder 30 → 7 days"],
+        asksVisitorsAgain: false,
+        staleLegalPages: [],
+      },
+    });
+    const user = userEvent.setup();
+    render(<ComplianceForm group={compliance} />);
+
+    const days = screen.getByLabelText("Research-use reminder, in days");
+    await user.clear(days);
+    await user.type(days, "7");
+    await user.click(screen.getByRole("button", { name: "Review and save" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/are not asked again/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(actions.saveSettingsAction).not.toHaveBeenCalled();
+  });
+
+  it("says so, with no pop-up, when nothing changed", async () => {
+    actions.previewComplianceChangeAction.mockResolvedValue({
+      success: true,
+      preview: { changes: [], asksVisitorsAgain: false, staleLegalPages: [] },
+    });
+    const user = userEvent.setup();
+    render(<ComplianceForm group={compliance} />);
+
+    await user.click(screen.getByRole("button", { name: "Review and save" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Nothing to save");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the conflict message when someone saved first", async () => {
+    actions.previewComplianceChangeAction.mockResolvedValue({
+      success: true,
+      preview: { changes: ["Minimum age 21 → 18"], asksVisitorsAgain: true, staleLegalPages: [] },
+    });
+    actions.saveSettingsAction.mockResolvedValue({
+      success: false,
+      code: "VERSION_CONFLICT",
+      message: "These settings changed since you opened them. Reload.",
+    });
+    const user = userEvent.setup();
+    render(<ComplianceForm group={compliance} />);
+
+    const age = screen.getByLabelText("Minimum age");
+    await user.clear(age);
+    await user.type(age, "18");
+    await user.click(screen.getByRole("button", { name: "Review and save" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm and save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed since you opened them");
+  });
+});

@@ -5,15 +5,13 @@ import { ArrowLeftIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
-import { OrderNotes } from "@/features/admin/orders/components/OrderNotes";
+import { OrderActionsColumn } from "@/features/admin/orders/components/OrderActionsColumn";
 import { OrderStatusBadge } from "@/features/admin/orders/components/OrderStatusBadge";
-import { OrderStatusChanger } from "@/features/admin/orders/components/OrderStatusChanger";
 import {
   OrderCustomerCard,
   OrderEmailCard,
   OrderLinesCard,
 } from "@/features/admin/orders/components/OrderSummaryCards";
-import { OrderVisibilityControl } from "@/features/admin/orders/components/OrderVisibilityControl";
 import { getOrderAdmin } from "@/features/admin/orders/services/container.server";
 import { ORDER_NUMBER_PATTERN } from "@/features/admin/orders/validation/order.schema";
 import { recordAudit } from "@/features/admin/services/audit.service";
@@ -40,8 +38,6 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
   });
 
   const { order, lines, notifications, notes } = detail;
-  // A new lock version remounts the status control, so it always starts from what is saved.
-  const lockKey = `${order.id}-${order.version}`;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -67,22 +63,7 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
           <OrderLinesCard order={order} lines={lines} />
           <OrderEmailCard notifications={notifications} />
         </div>
-        <div className="space-y-6">
-          <OrderStatusChanger
-            key={lockKey}
-            orderId={order.id}
-            version={order.version}
-            status={order.status}
-          />
-          <OrderNotes orderId={order.id} notes={notes} />
-          <OrderVisibilityControl
-            key={lockKey}
-            orderId={order.id}
-            orderNumber={order.orderNumber}
-            version={order.version}
-            hidden={order.deletedAt !== null}
-          />
-        </div>
+        <OrderActionsColumn order={order} notes={notes} />
       </div>
     </div>
   );

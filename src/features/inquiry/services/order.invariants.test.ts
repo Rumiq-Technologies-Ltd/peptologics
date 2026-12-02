@@ -87,3 +87,71 @@ describe("findOrderViolations", () => {
     );
   });
 });
+
+describe("discount invariants (D48)", () => {
+  const productId = "11111111-1111-4111-8111-111111111111";
+  const snapshot = {
+    id: "d1",
+    method: "automatic" as const,
+    kind: "order" as const,
+    valueType: "percent" as const,
+    value: 10,
+    label: "10% off",
+    amountCents: 1000,
+    lineDiscounts: { [productId]: 1000 },
+    oncePerCustomer: false,
+  };
+
+  it("accepts a discount whose lines add up to the order's amount", () => {
+    expect(findOrderViolations(validPayload({ discountCents: 1000, discount: snapshot }))).toEqual(
+      [],
+    );
+  });
+
+  it("refuses lines that do not add up exactly", () => {
+    const payload = validPayload({
+      discountCents: 1000,
+      discount: { ...snapshot, lineDiscounts: { [productId]: 999 } },
+    });
+    expect(findOrderViolations(payload)).toContain("order_discount_lines_sum");
+  });
+
+  it("refuses an amount that differs from the discount's own amount", () => {
+    expect(
+      findOrderViolations(
+        validPayload({
+          discountCents: 900,
+          discount: { ...snapshot, lineDiscounts: { [productId]: 900 } },
+        }),
+      ),
+    ).toContain("orders_discount_amount_matches");
+  });
+
+  it("refuses a line discount larger than the line, or for a line that is not on the order", () => {
+    expect(
+      findOrderViolations(
+        validPayload({
+          discountCents: 10_001,
+          discount: { ...snapshot, amountCents: 10_001, lineDiscounts: { [productId]: 10_001 } },
+        }),
+      ),
+    ).toContain("order_discount_line_range");
+    expect(
+      findOrderViolations(
+        validPayload({
+          discountCents: 1000,
+          discount: {
+            ...snapshot,
+            lineDiscounts: { "22222222-2222-4222-8222-222222222222": 1000 },
+          },
+        }),
+      ),
+    ).toContain("order_discount_unknown_line");
+  });
+
+  it("refuses a discount amount with no discount behind it", () => {
+    expect(findOrderViolations(validPayload({ discountCents: 500 }))).toContain(
+      "orders_discount_without_discount",
+    );
+  });
+});

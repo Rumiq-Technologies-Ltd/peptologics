@@ -1,7 +1,6 @@
 import { TruckIcon } from "lucide-react";
 
 import { MarqueePauseButton } from "@/components/motion/MarqueePauseButton";
-import { SHIPPING_PROMOTION } from "@/constants/site";
 
 /**
  * The promotional strip, at the very top of every page.
@@ -31,13 +30,13 @@ import { SHIPPING_PROMOTION } from "@/constants/site";
  */
 const REPEATS_PER_HALF = 4;
 
-function PromotionRun() {
+function PromotionRun({ text }: { text: string }) {
   return (
     <>
       {Array.from({ length: REPEATS_PER_HALF }, (_, index) => (
         <span key={index} className="flex shrink-0 items-center gap-2.5 px-7">
           <TruckIcon className="size-4 shrink-0 text-white" aria-hidden="true" />
-          {SHIPPING_PROMOTION}
+          {text}
           {/* Separator between runs, so the repeats read as a ticker rather than as
               the same sentence accidentally printed twice. */}
           <span className="text-white/40" aria-hidden="true">
@@ -55,7 +54,7 @@ function PromotionRun() {
  * before, which is exactly the band visitors have learned to skip. Solid brand blue
  * reads as a message. White on it measures 6.4:1, comfortably past AA.
  */
-export function ComplianceStrip() {
+export function ComplianceStrip({ promotion }: { promotion: string }) {
   return (
     <div className="bg-brand-600 relative overflow-hidden text-white" data-marquee>
       {/*
@@ -72,7 +71,7 @@ export function ComplianceStrip() {
         without this a screen reader would read the offer eight times; `aria-hidden`
         on the whole strip plus one accessible copy here keeps it to one.
       */}
-      <p className="sr-only">{SHIPPING_PROMOTION}</p>
+      <p className="sr-only">{promotion}</p>
 
       <div className="h-strip relative flex items-center" aria-hidden="true">
         {/*
@@ -84,11 +83,11 @@ export function ComplianceStrip() {
         */}
         <div className="marquee-track text-[0.75rem] font-semibold tracking-[0.14em] uppercase">
           <div className="flex shrink-0 items-center">
-            <PromotionRun />
+            <PromotionRun text={promotion} />
           </div>
           {/* The second half. Identical by construction — see globals.css. */}
           <div className="flex shrink-0 items-center" aria-hidden="true">
-            <PromotionRun />
+            <PromotionRun text={promotion} />
           </div>
         </div>
       </div>

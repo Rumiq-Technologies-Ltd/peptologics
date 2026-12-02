@@ -1124,3 +1124,230 @@ Amplify build, so the owner also wants fewer, larger pushes.
 the `staging` → `main` order: they rely on `npm run verify` and the owner's confirmation. Amplify's build still
 fails on type errors, leaving the previous version live. History has no per-change PR record; commit
 messages carry it. GitHub Actions cost was $0 (public repository), so there is no saving there.
+
+---
+
+## ADR-042 — Site content: fixed sections in DynamoDB, plain text, restore previous
+
+**Status** Accepted (D36, D46, 2026-12-02) · Admin workstream, Phase 5 (Chat 18)
+
+**Context.** Staff need to change the site's words (and one picture) without a developer or a code push, but the
+site is a lead-generation site with fixed layouts, legal pages and compliance wording, so a page builder (D36) or
+free HTML would add risk for no gain.
+
+**Decision.**
+
+- **Fixed sections, one registry.** `src/features/content/constants/registry.ts` lists every editable section: its
+  Zod schema, the text that ships in the code, the role that may edit it and the pages to refresh. Nothing else is
+  editable. The admin form, the server action and the public page all read it.
+- **One item per section** (`CONTENT#<page>` / `SECTION#<section>`) holding the text, a `version` and the last five
+  earlier versions. A save or restore is one `TransactWriteItems` with its audit item, guarded by the version the
+  form was opened with. A save whose item would pass 300 KB is refused.
+- **Plain text only.** Trimmed, cleaned, length- and list-limited, `<` and `>` refused, rendered as text. Legal pages
+  are heading, paragraph and list blocks; five exact phrases link to the pages they name. No Markdown, no HTML.
+- **Defaults live in code.** A section with no item, an unreadable item or an unreadable table renders the shipped
+  text and logs a warning. A page can never go blank and a build never fails because of content.
+- **Live at once, restore in a click.** No drafts or preview (D46). Restore previous makes the version before the
+  current one live as a new version and keeps the text it replaces. The first save keeps the shipped text as
+  version 0.
+- **Owner only for legal text and compliance notices; Owner and Editor for the rest.** Checked on every page and
+  action by the section's own role. The compliance notices are one source for the footer, the product and inquiry
+  pages, both share images, the page tag, the organization data and both confirmation emails.
+- **Rendering.** The `(site)` layout sets `revalidate = 60`, because the footer, shipping line and notices are on
+  every page. About, contact and the legal pages stop being fully static. A save also refreshes the origin's copy of
+  the affected pages; the edge may hold one for up to a minute (D39).
+- **Picture.** The home standards picture uses the product-image upload flow with its own rules (portrait allowed,
+  at most 1600 px) and is stored as `products/content-<uuid>.webp`, so no AWS change is needed.
+- **Audit.** `content_saved`, `content_restored`, `content_image_uploaded`; version numbers only, never text.
+- **Also (D46).** `isLinkOnlySlug` covers `elora-*` as it does `pl3-*` and `pl2-*`.
+
+**Consequences.**
+
+- Pages that were static read one or two small Queries per regeneration (per minute at most), cents a month.
+- A typo is live within a minute; Restore previous, the audit log and Owner-only legal text are the answer.
+- Text built from code constants (the site name, the minimum age) is stored as plain text once edited and no
+  longer follows those constants.
+- Google text (titles, descriptions, share-card text) stays in code; the disclaimer gate and no-JavaScript notice
+  keep their own wording.
+- Staff text is free; there is no word blocklist (D25), so the naming rule is by hand.
+
+## ADR-043 — Staff management through the admin, Cognito from the server, Owner only
+
+**Status** Accepted (D47, 2026-12-02) · Admin workstream, Phase 6 (Chat 19)
+
+**Context.** Until now only the control chat could invite, re-role or remove staff, in the Cognito console. The
+Owner asked for a Staff screen, an activity log screen, a home summary and a clear "Only the Owner" message (D47).
+
+**Decision.**
+
+- **Cognito stays the directory.** No staff table in DynamoDB; the list is read from the pool (email, role, status,
+  created date only). One small client (`src/lib/admin/cognitoStaff.server.ts`) behind a `StaffDirectory` port,
+  one `StaffService` for the rules. Calls use the server's IAM role, limited to one pool per environment
+  (`docs/deployment.md`); the pool ID is the existing public variable.
+- **The site never handles a credential.** Cognito creates the user and emails its own temporary password
+  (3 days); "Send invitation again" is `AdminCreateUser` with `MessageAction=RESEND`.
+- **Owner only, hidden from Editors.** Nav, home card, pages and every action check Owner on the server; an
+  Editor sees "Only the Owner can open this page" (`/admin/owner-only`).
+- **Guards.** Not on yourself; never the last enabled Owner (a person in both groups is an Owner); email validated
+  and lower-cased; confirm step for role change and turn-off.
+- **Sign-out on change.** Role change and turn-off call `AdminUserGlobalSignOut`; the access token already issued
+  lasts up to 30 minutes, so the screen says "within 30 minutes".
+- **No delete** in the admin: turning someone off is reversible.
+- **Audit.** `staff_*` actions; target `<email> (<sub>)` so the line stays readable (staff email is already the one
+  personal datum in the log); role changes record `{from, to}`. The audit write follows the Cognito call and is
+  not transactional with it (Cognito has no transaction); a failed audit write is logged, the action stands.
+- **Activity screen** reads `AUDIT#<month>` only (Query, newest first, filters inside the partition, cursor paging).
+  The home summary reads existing keys and indexes; no new index.
+
+**Consequences.**
+
+- Two Owners acting in the same second could both pass the last-Owner check (no atomic guard in Cognito); the
+  list is re-read before each write and there are few Owners.
+- Invitation email is from Cognito's default sender (50 a day, may land in spam); changing that means setting the
+  pool to send through SES, a separate AWS change.
+- A role change or turn-off is effective within 30 minutes, not instantly.
+- Settings (build settings) and Google text are not part of this phase.
+
+---
+
+## ADR-044 — Discounts in DynamoDB, judged by the server, Owner only (D48)
+
+**Context.** Seven discount codes were written in `src/features/cart/utils/coupon.ts`, which ships to every
+browser: anyone could read every code, and a change needed a developer and a push. The owner asked for
+Shopify-style discounts managed in the admin (D48, Chat 20).
+
+**Decision.**
+
+- **Storage.** One `DISCOUNT#<id>` / `META` item per discount (`GSI1PK=DISCOUNTS`, sparse, so the admin and the
+  public pages read them in one Query), a `DISCOUNTCODE#<CODE>` / `GUARD` item per code (written in the same
+  transaction as the discount, so two discounts can never share a code), and a `DISCOUNT#<id>` / `USE#<hash>` item
+  per customer for once-per-customer limits. No new index. Status (Active, Scheduled, Expired, Used up, Turned off)
+  is computed from the dates, the limit and the Turn off flag when read, so nothing has to run when a date passes.
+- **Methods and types.** Code or automatic; amount off the order or off chosen products (all strengths of a product
+  by name, or one strength); percentage or fixed amount. Minimum spend or item count; total-use limit; one use per
+  customer; start and optional end. No buy X get Y, no free shipping, no customer segments. Turn off, never delete.
+- **One discount per inquiry.** The most valuable applicable one wins: every active automatic discount, plus the
+  typed code. A tie goes to the code. The visitor is told when a valid code lost to a better automatic discount.
+- **Rules in one pure module** (`src/features/discounts/utils/evaluate.ts`): the browser preview, the code check
+  and the submit run the same code. Percent off the order is `round(subtotal x percent / 100)` (the old rule, so the
+  seven codes give the same amounts); products percent rounds per line; a fixed amount off products is per vial,
+  capped at the line; an order-wide amount is split over the lines in proportion to their subtotals, rounded down,
+  with leftover cents to the largest remainders (ties to the earlier line), so the line amounts add up to the
+  order's `discount_cents` exactly. `order.invariants.ts` refuses a write where they do not.
+- **Codes are private.** They leave the bundle. The cart asks `POST /api/discounts/check` (same-origin, 20 tries per
+  15 minutes per hashed IP in its own bucket). An unknown, expired, turned-off, scheduled or used-up code all answer
+  "That code is not valid."; only a missing minimum is explained. Automatic discounts are public by nature and reach
+  the cart and the product cards as rules, never as codes.
+- **Limits inside the order's transaction.** The discount's counter update (conditions: not turned off, within its
+  dates, still the same code, `use_count < max_uses`) and, for once-per-customer, a `Put` of the use item with
+  `attribute_not_exists`, are items of the order's own `TransactWriteItems` (at most 29 + 2 of 100). Two inquiries at
+  once cannot both pass a limit of 1. If a discount step cancels the transaction, the repository retries once
+  without the discount, under the same order id and number (nothing was written, so the number is unused and there
+  is no gap), and the visitor is told plainly.
+- **Customer = normalised email**: lower-case, trimmed, any `+tag` removed from the local part, then an HMAC-SHA256
+  keyed with `RATE_LIMIT_SALT`. No plain email is stored with a discount. Rotating `RATE_LIMIT_SALT` resets every
+  once-per-customer limit. A second address is a second customer: a soft limit, because staff price every inquiry
+  by hand.
+- **Order snapshot.** `discount_id`, `discount_label`, `discount_method`, `discount_kind`, `discount_value_type`,
+  `discount_value` on the order and `discount_cents` on each line. `coupon_code` and `discount_cents` keep their
+  meaning, so older orders read as before. Both emails and the admin order page show the discount.
+- **Top strip.** A discount may carry an announcement. While it is active it replaces the shipping line; when it
+  ends, is turned off or used up the next render (`revalidate = 60`) shows the shipping line again, with no staff
+  action. Several: the most recently started wins, then the lower id. The compliance notices are never replaced.
+  CloudFront can hold a page up to a minute more (D39).
+- **Badges.** "10% off" on a product card or row only for an automatic discount of the products kind that covers the
+  product, with its condition when it has one ("10% off · orders over $100", "10% off · 3+ items"). No crossed-out prices, no price change, no change to Google product data.
+- **Admin.** Owner only (`requireAdmin({ role: "owner", mutating: true })`), hidden from Editors. Every change is
+  one transaction with its audit item (`discount_created`, `discount_updated`, `discount_turned_off`,
+  `discount_turned_on`); changing a code frees the old guard and claims the new one in that transaction. The
+  usage counters are never written by an edit.
+- **The seven codes** are copied by `scripts/seed-discounts.ts` (repeatable, `--dry-run` by default) with fixed ids,
+  the same percent, whole order, no end date, no limit and the same display spelling. The table in `coupon.ts` is
+  gone.
+
+**Consequences.**
+
+- The seed must run on a table **before** the code that no longer has the table goes live there, or the seven codes
+  stop working until it does.
+- A discount that targets **one strength** is stored and matched by the product's id, so renaming the product does not
+  break it; **all strengths** is matched by name (so a strength added later is covered). If a targeted name or id no
+  longer matches any active product, the Discounts list and the discount's page warn "No product named X any more —
+  edit this discount".
+- Per-discount orders cannot be listed without an index nobody needs yet; the report shows counts, the total given
+  and the last use, and each order shows its discount.
+- A once-per-customer limit is soft (a second email address, a changed salt).
+- A scheduled start or end shows within about a minute with no save, because every public page already refreshes
+  at that pace; it is not instant.
+
+---
+
+## ADR-045 — Customers: one per email, totals kept in the order transactions, erase on request (D49)
+
+**Status.** Accepted 2026-12-02. Chat 21.
+
+**Context.** Every inquiry stored its customer on the order, so a repeat customer looked like a stranger each time. The owner wants
+Shopify-style Customers in the admin (list, page, notes, tags, totals), an Owner-only CSV export, and an Owner-only erase on request.
+
+**Decision.**
+
+- **Identity.** One customer per email address, normalised exactly like the discount rule (trim, lower-case, remove `+tag`). The
+  customer's id is a **random UUID** (the URL and every link use it). A **lookup guard** item `CUSTOMERKEY#<HMAC of the normalised
+email>` maps the email to that id, so the email is never a key and the key is not guessable. The HMAC reuses `RATE_LIMIT_SALT`,
+  with its own prefix (no new environment variable). A salt rotation only needs the guards re-keyed
+  (`scripts/backfill-customers.ts --rekey`).
+- **Written with the inquiry.** The inquiry's `TransactWriteItems` puts the guard (new customer) or checks it (existing), updates the
+  customer's counters and contact details with one upsert, and puts the order link. A concurrent first inquiry from the same email,
+  or an erase between the read and the write, cancels the transaction on the guard step and the write runs again.
+- **Totals.** _Inquired_ and _completed_ count **visible** orders only. They change only inside the order change's own transaction,
+  as the difference between the order's contribution before and after (`orderCustomerSteps.ts`); the order's version condition
+  makes that arithmetic safe. The link's `status` follows **every** status change. Recalculation (service and script) rebuilds
+  everything from the orders.
+- **Finding a customer's orders.** One link item per order in the customer's own partition. **No new index.** The list is one Query on
+  `GSI1PK=CUSTOMERS`; search, sort and tag filter run in code (ADR-036).
+- **Roles.** Owner and Editor: list, page, notes, tags. Owner only: export, erase, recalculate (server-enforced; hidden from Editors).
+- **Export.** CSV of the current filter; no notes, no street address; formula-guarded; the audit entry (count only) is written before
+  the file is handed over.
+- **Erase.** Delete the guard first (a later inquiry is a new customer); replace the personal fields of every order with `[erased]`
+  (name, email, phone, address, apartment, city, state, ZIP, country, the customer's own inquiry note), clear notification
+  `error_message`, remove `customer_id`, delete the link; then delete the customer item. Order numbers, lines, totals and staff notes
+  stay. Idempotent: re-run after a failure. The audit entry holds the customer's id and a count.
+- **Audit.** Never a name, email, phone, address, note text or tag text.
+
+**Consequences.**
+
+- The backfill must run on a table before the build goes live there. Until then orders without a customer show no totals.
+- The once-per-customer discount items (HMAC, no address) outlive an erase on purpose.
+- Backups keep erased data for up to 35 days (point-in-time recovery); the confirm step says so.
+- Staff notes on an order are free text and may hold personal details; erase keeps them and warns.
+- Customer contact details cannot be edited by hand: a typo stays until a newer inquiry replaces it.
+- Customer-only discounts are a later phase.
+
+## ADR-046 — Settings: four Owner-only groups in DynamoDB, the code and Amplify as fallbacks (D50)
+
+**Status.** Accepted 2026-12-02. Replaces the earlier "no Settings screen" answer (D47).
+
+**Decision.** `/admin/settings` is Owner only and holds four groups: store details, email recipients, pause inquiries and
+compliance values. Each group is one item (`SETTINGS#site` / `GROUP#<group>`), versioned with optimistic concurrency, read with
+one Query, and saved in one transaction with its audit item, exactly as Content (ADR-042). No new environment variable and no AWS
+change.
+
+- **Fallbacks, never failures.** A missing, unreadable or unreachable group gives the value from the code (compliance, empty
+  store details, not paused) or from Amplify (`NEXT_PUBLIC_CONTACT_EMAIL`, `INQUIRY_NOTIFICATION_TO`). The per-send reads have a
+  1.5 second timeout. A pause that cannot be read means "not paused", so an outage never blocks an inquiry.
+- **Recipients need a test.** A list is saved only after SES accepted a test email for exactly that list, proven by a marker
+  item for the version it was tested against, valid 15 minutes and used up by the save that bumps the version (the app role cannot delete settings items, so nothing is deleted). Test emails are limited to 5 an hour. Accepted is not delivered, and the screen says so.
+- **The pause is enforced on the server**, in both services, with its own error code (`INQUIRIES_PAUSED`, 503), before the rate
+  limit. The end time is compared with the clock at each check.
+- **Compliance changes are confirmed** and the server refuses them without the confirm. A minimum-age change raises an
+  acknowledgement version stored in the visitor's record, so everyone confirms again. The shipped Terms and Research-Use-Only
+  text follow the age; a legal page edited in Content keeps its own number and is named in the pop-up.
+- **Client code gets the values by a provider**, not by a server import; the pre-paint script is built from the same values.
+
+**Consequences.**
+
+- `MINIMUM_AGE`, `RUO_ACKNOWLEDGEMENT_DAYS` and `RUO_STORAGE_VERSION` are gone from `site.ts`; their defaults live in
+  `src/features/settings/constants/defaults.ts`.
+- `NEXT_PUBLIC_CONTACT_EMAIL` is now read only as the fallback, on the server.
+- A new recipient list cannot be saved on a site with email off (staging); real delivery is checked on live.
+- Every public page now reads the settings once per revalidation (one Query).
+- A visitor on a cached page can see the pause or its end up to a minute late; the server check is exact.

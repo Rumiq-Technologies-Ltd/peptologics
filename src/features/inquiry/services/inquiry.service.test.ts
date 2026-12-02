@@ -2,6 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MIN_FORM_DWELL_SECONDS } from "@/constants/business";
 import { createInquiryService } from "@/features/inquiry/services/inquiry.service";
+import { createDiscountService } from "@/features/discounts/services/discount.service";
+import {
+  FakeDiscountRepository,
+  makeDiscountItem,
+} from "@/features/discounts/services/discount.fixtures";
+import {
+  LEGACY_DISCOUNTS,
+  buildLegacyDiscountItems,
+} from "@/features/discounts/seed/legacyDiscounts";
 import type { OrderRepository } from "@/features/inquiry/services/order.repository";
 import type { RateLimitService } from "@/features/inquiry/services/rate-limit.service";
 import type { CreateInquiryPayload } from "@/features/inquiry/types/inquiry";
@@ -21,6 +30,15 @@ import { makeCustomer, makeProduct } from "@/test/factories";
  * The order of the checks is itself behaviour worth pinning: a bot must not reach the
  * rate limiter, and the rate limiter must not reach the catalog.
  */
+
+/** The real hash needs the server env; a stable stand-in keeps this test about the flow. */
+vi.mock("@/features/discounts/services/customerHash", () => ({
+  hashCustomerEmail: (email: string) => `hash:${email.toLowerCase()}`,
+}));
+
+vi.mock("@/features/customers/services/customerIdentity", () => ({
+  hashCustomerIdentity: (email: string) => `customer:${email.toLowerCase()}`,
+}));
 
 const pl3 = makeProduct({ name: "PL3", priceCents: 6000, strengthMg: 10 });
 
@@ -47,7 +65,26 @@ interface Harness {
   findByIds: ReturnType<typeof vi.fn>;
 }
 
-function makeHarness(options: { catalog?: Product[]; created?: boolean } = {}): Harness {
+/** A repository holding the seven migrated codes, exactly as the seed script writes them. */
+function legacyRepository(): FakeDiscountRepository {
+  const built = LEGACY_DISCOUNTS.map((legacy) =>
+    buildLegacyDiscountItems(legacy, "2026-12-01T00:00:00.000Z"),
+  );
+  return new FakeDiscountRepository(
+    built.map((entry) => entry.discount),
+    Object.fromEntries(LEGACY_DISCOUNTS.map((legacy) => [legacy.code, legacy.id])),
+  );
+}
+
+function makeHarness(
+  options: {
+    catalog?: Product[];
+    created?: boolean;
+    discounts?: FakeDiscountRepository;
+    discountDropped?: boolean;
+    pause?: { active: boolean; message: string };
+  } = {},
+): Harness {
   const catalog = options.catalog ?? [pl3];
 
   const findByIds = vi.fn(async (ids: readonly string[]) =>
@@ -58,6 +95,7 @@ function makeHarness(options: { catalog?: Product[]; created?: boolean } = {}): 
     orderId: "order-1",
     orderNumber: "PL-001000",
     created: options.created ?? true,
+    discountDropped: options.discountDropped,
   }));
 
   const checkInquiry = vi.fn(async () => ({
@@ -74,6 +112,10 @@ function makeHarness(options: { catalog?: Product[]; created?: boolean } = {}): 
     products: { findByIds } as unknown as ProductRepository,
     rateLimit: { checkInquiry } as unknown as RateLimitService,
     notifications: { dispatch } as unknown as NotificationService,
+    discounts: createDiscountService({ repository: options.discounts ?? legacyRepository() }),
+    getPause: options.pause
+      ? async () => options.pause as { active: boolean; message: string }
+      : undefined,
   });
 
   return { service, create, dispatch, checkInquiry, findByIds };
@@ -352,5 +394,148 @@ describe("coupons", () => {
       discountCents: 1_800,
       totalCents: 10_200,
     });
+  });
+});
+
+/**
+ * The discount snapshot and what the visitor is told (D48). The server judges; when the write
+ * has to drop the discount the inquiry still goes through, without it, and says so.
+ */
+describe("discounts", () => {
+  const autoRepo = (extra: Record<string, unknown> = {}) =>
+    new FakeDiscountRepository([
+      makeDiscountItem({ id: "a1", value: 10, label: "Launch sale", ...extra }),
+    ]);
+
+  it("snapshots the discount on the order, with lines that add up to the amount", async () => {
+    const { service, create } = makeHarness();
+
+    const result = await service.submit(makeInput({ couponCode: "RESEARCH2026" }), context);
+
+    const payload = create.mock.calls[0]?.[0] as CreateInquiryPayload;
+    expect(payload.discount).toMatchObject({
+      method: "code",
+      code: "RESEARCH2026",
+      label: "15% off your order",
+      amountCents: 1_800,
+    });
+    expect(Object.values(payload.discount?.lineDiscounts ?? {}).reduce((a, b) => a + b, 0)).toBe(
+      payload.discountCents,
+    );
+    expect(result).toMatchObject({
+      success: true,
+      data: { discount: { label: "15% off your order", amountCents: 1_800 }, discountNotice: null },
+    });
+  });
+
+  it("applies an automatic discount with no code typed", async () => {
+    const { service, create, dispatch } = makeHarness({ discounts: autoRepo() });
+
+    await service.submit(makeInput(), context);
+
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      couponCode: undefined,
+      discountCents: 1_200,
+      discount: { method: "automatic", label: "Launch sale" },
+    });
+    expect(dispatch.mock.calls[0]?.[0]).toMatchObject({
+      discountLabel: "Launch sale",
+      totalCents: 10_800,
+    });
+  });
+
+  it("passes the customer's hash only for a once-per-customer discount", async () => {
+    const once = makeHarness({ discounts: autoRepo({ once_per_customer: true }) });
+    await once.service.submit(makeInput(), context);
+    expect((once.create.mock.calls[0]?.[0] as CreateInquiryPayload).discountCustomerHash).toMatch(
+      /^hash:/,
+    );
+
+    const plain = makeHarness({ discounts: autoRepo() });
+    await plain.service.submit(makeInput(), context);
+    expect(
+      (plain.create.mock.calls[0]?.[0] as CreateInquiryPayload).discountCustomerHash,
+    ).toBeUndefined();
+  });
+
+  it("still sends the inquiry, without the discount, when the write dropped it", async () => {
+    const { service, dispatch } = makeHarness({ discountDropped: true });
+
+    const result = await service.submit(makeInput({ couponCode: "RESEARCH2026" }), context);
+
+    expect(result).toMatchObject({
+      success: true,
+      data: { discount: null, discountNotice: "dropped" },
+    });
+    expect(dispatch.mock.calls[0]?.[0]).toMatchObject({
+      discountCents: 0,
+      totalCents: 12_000,
+      discountLabel: undefined,
+    });
+  });
+
+  it("goes through with a plain notice for a code that is no longer valid", async () => {
+    const { service, create } = makeHarness({
+      discounts: new FakeDiscountRepository(
+        [makeDiscountItem({ id: "c1", method: "code", code: "LAB10", turned_off: true })],
+        { LAB10: "c1" },
+      ),
+    });
+
+    const result = await service.submit(makeInput({ couponCode: "LAB10" }), context);
+
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ discountCents: 0, discount: undefined });
+    expect(result).toMatchObject({ success: true, data: { discountNotice: "code_invalid" } });
+  });
+
+  it("does not lose the inquiry when discounts cannot be read", async () => {
+    const repo = autoRepo();
+    repo.listItems = async () => {
+      throw new Error("down");
+    };
+    const { service, create } = makeHarness({ discounts: repo });
+
+    const result = await service.submit(makeInput({ couponCode: "LAB10" }), context);
+
+    expect(result.success).toBe(true);
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ discountCents: 0 });
+    expect(result).toMatchObject({ data: { discountNotice: "unchecked" } });
+  });
+});
+
+describe("paused inquiries (D50)", () => {
+  const paused = { active: true, message: "We are closed until 5 January." };
+
+  it("refuses on the server with the owner's message, and saves, prices and sends nothing", async () => {
+    const { service, create, dispatch, checkInquiry, findByIds } = makeHarness({ pause: paused });
+
+    const result = await service.submit(makeInput(), context);
+
+    expect(result).toMatchObject({
+      success: false,
+      code: "INQUIRIES_PAUSED",
+      message: "We are closed until 5 January.",
+    });
+    expect(create).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(findByIds).not.toHaveBeenCalled();
+    // A refused visitor does not use up their rate-limit allowance.
+    expect(checkInquiry).not.toHaveBeenCalled();
+  });
+
+  it("accepts as usual when the pause is off", async () => {
+    const { service, create } = makeHarness({ pause: { active: false, message: "" } });
+
+    expect((await service.submit(makeInput(), context)).success).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("still gives a bot the same silent success, so a pause does not reveal the filters", async () => {
+    const { service, create } = makeHarness({ pause: paused });
+
+    const result = await service.submit(makeInput({ honeypot: "filled" }), context);
+
+    expect(result.success).toBe(true);
+    expect(create).not.toHaveBeenCalled();
   });
 });

@@ -75,7 +75,7 @@ class FakeRepository implements CoaAdminRepository {
   async commit(steps: readonly CoaWriteStep[]): Promise<void> {
     // All conditions first, then all writes: a transaction is all or nothing.
     for (const step of steps) {
-      if (step.kind === "update") continue;
+      if (step.kind === "update" || step.kind === "delete") continue;
       const target =
         step.kind === "check"
           ? this.items.get(this.key(step.key))
@@ -502,6 +502,17 @@ describe("lists", () => {
     expect(await service.getDetail("nope")).toBeNull();
     expect((await service.getDetail("p2"))?.linkOnly).toBe(true);
     expect((await service.getDetail("p1"))?.linkOnly).toBe(false);
+  });
+
+  it("treats an elora product as link-only: no file, link-only report allowed (D46)", async () => {
+    repo.seedProduct("p5", "elora-5mg");
+
+    const withFile = await service.addReport("p5", { ...AXIOM, file: "/coa/a.pdf" }, ACTOR);
+    expect(withFile).toMatchObject({ success: false, code: "VALIDATION_FAILED" });
+    expect(withFile.success ? [] : withFile.fieldErrors?.file).toHaveLength(1);
+
+    expect((await service.addReport("p5", AXIOM, ACTOR)).success).toBe(true);
+    expect((await service.getDetail("p5"))?.linkOnly).toBe(true);
   });
 
   it("keeps archived products' reports", async () => {

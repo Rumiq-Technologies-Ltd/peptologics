@@ -48,7 +48,10 @@ no per-product code.
   The "Previous certificate" view counts as its own view with its own lab.
 - Axiom opens `https://axiomanalyticslab.com/verify?coa=<id>` (the ID URL-encoded). Bioviridian has no
   per-report link, so it opens its COA search page and the customer pastes the code there.
-- PL3 and PL2 are link-only: no scan, image or PDF is shown or stored.
+- PL3, PL2 and Elora are link-only: no scan, image or PDF is shown or stored. The admin refuses a file on any
+  `pl3-*`, `pl2-*` or `elora-*` product (`isLinkOnlySlug`). Elora joined in D46: its first report (Axiom
+  `AX-2026-4592-ZKSN`) prints the product's old name, so the lab's own record is the report. Live `elora-5mg`
+  has no report today, so nothing changed on the site; the rule only blocks a file being added later.
 
 ## "Previous certificate"
 

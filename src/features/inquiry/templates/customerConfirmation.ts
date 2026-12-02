@@ -38,13 +38,19 @@ export interface CustomerConfirmationOptions {
    * address is then omitted rather than rendering an empty one.
    */
   replyToAddress?: string;
+  /** The research-use-only notice (editable by the Owner, D46). Defaults to the shipped text. */
+  complianceNotice?: string;
+  /** The Owner's reply-time line (Settings, D50). When set it replaces the fixed "within N hours" promise. */
+  replyTimeNote?: string;
 }
 
 export function buildCustomerConfirmationEmail(
   notification: InquiryNotification,
   options: CustomerConfirmationOptions = {},
 ): EmailContent {
-  const { customer, items, subtotalCents, discountCents, totalCents, orderNumber } = notification;
+  const { customer, items, subtotalCents, discountCents, totalCents, orderNumber, discountLabel } =
+    notification;
+  const complianceNotice = options.complianceNotice ?? COMPLIANCE_NOTICE_LONG;
 
   // Same rule as the internal template: a "-$0.00" line on every message is noise, and
   // noise is what teaches a reader to skip the line that one day matters.
@@ -57,7 +63,9 @@ export function buildCustomerConfirmationEmail(
 
   const subject = `We've received your inquiry — ${orderNumber}`;
 
-  const responseLine = `A representative will contact you within ${INQUIRY_RESPONSE_HOURS} hours to confirm availability, lot documentation and the final pricing.`;
+  const responseLine = options.replyTimeNote
+    ? `${options.replyTimeNote} A representative will confirm availability, lot documentation and the final pricing.`
+    : `A representative will contact you within ${INQUIRY_RESPONSE_HOURS} hours to confirm availability, lot documentation and the final pricing.`;
 
   const text = [
     `Hi ${firstName},`,
@@ -79,7 +87,7 @@ export function buildCustomerConfirmationEmail(
     `Estimated subtotal: ${formatCurrencyExact(subtotalCents)}`,
     ...(hasDiscount
       ? [
-          `Discount applied:   -${formatCurrencyExact(discountCents)}`,
+          `Discount applied${discountLabel ? ` (${discountLabel})` : ""}:   -${formatCurrencyExact(discountCents)}`,
           `Estimated total:    ${formatCurrencyExact(totalCents)}`,
         ]
       : []),
@@ -94,7 +102,7 @@ export function buildCustomerConfirmationEmail(
         ]
       : ["", "If you need to add anything, simply reply to this email."]),
     "",
-    COMPLIANCE_NOTICE_LONG,
+    complianceNotice,
     "",
     SITE_NAME,
   ].join("\n");
@@ -144,7 +152,7 @@ export function buildCustomerConfirmationEmail(
           ${
             hasDiscount
               ? `<tr>
-            <td colspan="3" align="right" style="padding:4px 0;color:#0f7b4f;">Discount applied</td>
+            <td colspan="3" align="right" style="padding:4px 0;color:#0f7b4f;">Discount applied${discountLabel ? ` (${escapeHtml(discountLabel)})` : ""}</td>
             <td align="right" style="padding:4px 0;font-weight:600;color:#0f7b4f;">-${formatCurrencyExact(discountCents)}</td>
           </tr>
           <tr>
@@ -169,7 +177,7 @@ export function buildCustomerConfirmationEmail(
       </p>
 
       <p style="margin:0;padding-top:16px;border-top:1px solid #e2e2e4;font-size:12px;line-height:1.6;color:#58585d;">
-        ${escapeHtml(COMPLIANCE_NOTICE_LONG)}<br /><br />
+        ${escapeHtml(complianceNotice)}<br /><br />
         ${escapeHtml(SITE_NAME)}
       </p>
     </div>

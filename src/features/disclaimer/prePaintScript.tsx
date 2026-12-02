@@ -1,4 +1,4 @@
-import { RUO_ACKNOWLEDGEMENT_DAYS, RUO_STORAGE_KEY, RUO_STORAGE_VERSION } from "@/constants/site";
+import { RUO_STORAGE_KEY } from "@/constants/site";
 
 /**
  * Inline script that runs before first paint, so a returning visitor never sees
@@ -21,19 +21,25 @@ import { RUO_ACKNOWLEDGEMENT_DAYS, RUO_STORAGE_KEY, RUO_STORAGE_VERSION } from "
  * would be hidden at crawl time. Content hidden that way is discounted. We accept
  * a brief flash of real content and keep it honestly visible. See ADR-009.
  */
-export function DisclaimerPrePaintScript() {
-  // Values are interpolated from the same constants the runtime module uses, so
-  // the two cannot drift apart.
+export function DisclaimerPrePaintScript({
+  ackVersion,
+  reminderDays,
+}: {
+  ackVersion: number;
+  reminderDays: number;
+}) {
+  // Values come from the same Settings read the runtime module uses, so the two cannot drift
+  // apart. They are coerced to numbers, so nothing but digits can reach the script.
   const script = `
 (function(){
   try {
     var raw = localStorage.getItem(${JSON.stringify(RUO_STORAGE_KEY)});
     if (!raw) return;
     var parsed = JSON.parse(raw);
-    if (!parsed || parsed.v !== ${RUO_STORAGE_VERSION}) return;
+    if (!parsed || parsed.v !== ${Number(ackVersion)}) return;
     if (typeof parsed.at !== 'number') return;
     var age = Date.now() - parsed.at;
-    if (age < 0 || age >= ${RUO_ACKNOWLEDGEMENT_DAYS} * 86400000) return;
+    if (age < 0 || age >= ${Number(reminderDays)} * 86400000) return;
     document.documentElement.setAttribute('data-ruo','ok');
   } catch (e) {
     /* Storage unavailable. Leave the gate in place — failing closed is correct. */

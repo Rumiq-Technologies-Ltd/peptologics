@@ -28,6 +28,11 @@ export const CATALOG_PARTITION = "PRODUCTS";
 export const OPEN_NOTIFICATIONS_PARTITION = "NOTIF_OPEN";
 /** Sparse `GSI1` partition holding every lab report, so `/lab-testing` reads them in one Query (D42). */
 export const COA_REPORTS_PARTITION = "COAS";
+/** Sparse `GSI1` partition holding every discount, so the admin and the public pages read them in one Query (D48). */
+export const DISCOUNTS_PARTITION = "DISCOUNTS";
+
+/** Sparse `GSI1` partition holding every customer, newest inquiry last, so the admin lists them in one Query (D49). */
+export const CUSTOMERS_PARTITION = "CUSTOMERS";
 
 /** The counter is advanced from this value, so a fresh table issues PL-001000 first. */
 export const ORDER_COUNTER_START = 999;
@@ -36,6 +41,12 @@ export const ORDER_COUNTER_START = 999;
 const OPEN_NOTIFICATION_STATUSES: readonly string[] = ["pending", "failed"];
 
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** The partition of the site settings (D50). */
+export const SETTINGS_PARTITION = "SETTINGS#site";
+
+/** Sort-key prefix of a settings group inside `SETTINGS#site`. */
+export const SETTINGS_SK_PREFIX = "GROUP#";
 
 export const keys = {
   product: (productId: string): TableKey => ({ PK: `PRODUCT#${productId}`, SK: "META" }),
@@ -59,6 +70,36 @@ export const keys = {
     PK: `PRODUCT#${productId}`,
     SK: `COA#${reportId}`,
   }),
+  /** One editable site section per item, grouped by page so a page is one Query (D46). */
+  contentSection: (page: string, section: string): TableKey => ({
+    PK: `CONTENT#${page}`,
+    SK: `${CONTENT_SK_PREFIX}${section}`,
+  }),
+  /** One settings group per item, all in one partition so the site reads them with one Query (D50). */
+  settingsGroup: (group: string): TableKey => ({
+    PK: SETTINGS_PARTITION,
+    SK: `${SETTINGS_SK_PREFIX}${group}`,
+  }),
+  /** The marker that says a recipient list had a successful test email (D50). */
+  settingsRecipientsTest: { PK: SETTINGS_PARTITION, SK: "TEST#recipients" } satisfies TableKey,
+  /** A discount, its code guard and its per-customer use items (D48, ADR-044). */
+  discount: (discountId: string): TableKey => ({ PK: `DISCOUNT#${discountId}`, SK: "META" }),
+  /** Guards a code so two discounts can never share it. `code` is the canonical form. */
+  discountCode: (code: string): TableKey => ({ PK: `DISCOUNTCODE#${code}`, SK: "GUARD" }),
+  /** One item per customer (hash of the normalised email) who used a once-per-customer discount. */
+  discountUse: (discountId: string, customerHash: string): TableKey => ({
+    PK: `DISCOUNT#${discountId}`,
+    SK: `USE#${customerHash}`,
+  }),
+  /** A customer (a random id; D49, ADR-045), its order links (same partition) and its lookup guard. */
+  customer: (customerId: string): TableKey => ({ PK: `CUSTOMER#${customerId}`, SK: "META" }),
+  /** Maps the HMAC of a normalised email to its customer id. Deleted when the customer is erased. */
+  customerKey: (emailHash: string): TableKey => ({ PK: `CUSTOMERKEY#${emailHash}`, SK: "GUARD" }),
+  /** One link per order in the customer's partition, oldest first. */
+  customerOrder: (customerId: string, createdAt: string, orderId: string): TableKey => ({
+    PK: `CUSTOMER#${customerId}`,
+    SK: `${CUSTOMER_SK.order}${createdAt}#${orderId}`,
+  }),
   idempotency: (idempotencyKey: string): TableKey => ({
     PK: `IDEMP#${idempotencyKey}`,
     SK: "GUARD",
@@ -78,8 +119,14 @@ export const keys = {
 /** Sort-key prefixes inside an order's partition, for reading one kind of child item. */
 export const ORDER_SK = { item: "ITEM#", notification: "NOTIF#", note: "NOTE#" } as const;
 
+/** Sort-key prefix of an order link inside a customer's partition. */
+export const CUSTOMER_SK = { order: "ORDER#" } as const;
+
 /** Sort-key prefix of a lab report inside its product's partition. */
 export const COA_SK_PREFIX = "COA#";
+
+/** Sort-key prefix of a content section inside its page's partition. */
+export const CONTENT_SK_PREFIX = "SECTION#";
 
 /** GSI2 partition holding one order, so the admin can open an order by its number. */
 export function orderNumberPartition(orderNumber: string): string {
@@ -241,8 +288,17 @@ export interface OrderSource {
   status: string;
   coupon_code?: string | null;
   discount_cents: number;
+  /** Snapshot of the discount applied, so a later edit never changes a past order (D48). */
+  discount_id?: string | null;
+  discount_label?: string | null;
+  discount_method?: string | null;
+  discount_kind?: string | null;
+  discount_value_type?: string | null;
+  discount_value?: number | null;
   total_cents: number;
   ruo_acknowledged_at?: string | null;
+  /** The customer this order belongs to (D49). Absent on orders from before customers existed, and after an erase. */
+  customer_id?: string | null;
   created_at: string;
   updated_at: string;
   deleted_at?: string | null;
@@ -295,6 +351,8 @@ export interface OrderLineSource {
   quantity: number;
   unit_price_cents: number;
   subtotal_cents: number;
+  /** Cents of the order's discount that fall on this line. The lines add up to `discount_cents`. */
+  discount_cents?: number | null;
   created_at: string;
   updated_at?: string | null;
 }
@@ -306,6 +364,79 @@ export function buildOrderLineItem(line: OrderLineSource): Item {
     strength_mg: Number(line.strength_mg),
     updated_at: line.updated_at ?? line.created_at,
     entity: "order_item",
+  });
+}
+
+// --- Discounts (D48, ADR-044) --------------------------------------------------
+
+export interface DiscountTargetSource {
+  product_name: string;
+  /** Set for one strength: the catalog item's id. Absent means every strength, matched by name. */
+  product_id?: string | null;
+  /** Display only; absent for "every strength". */
+  strength_mg?: number | null;
+}
+
+export interface DiscountSource {
+  id: string;
+  method: string;
+  kind: string;
+  value_type: string;
+  value: number;
+  targets: DiscountTargetSource[];
+  min_spend_cents?: number | null;
+  min_items?: number | null;
+  max_uses?: number | null;
+  once_per_customer: boolean;
+  starts_at: string;
+  ends_at?: string | null;
+  turned_off: boolean;
+  label: string;
+  /** Canonical code, for `method = "code"`. */
+  code?: string | null;
+  code_display?: string | null;
+  announcement?: string | null;
+  version: number;
+  use_count: number;
+  total_discount_cents: number;
+  last_used_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The discount item: `GSI1PK=DISCOUNTS`, newest-created sorts last. */
+export function buildDiscountItem(discount: DiscountSource): Item {
+  return compact({
+    ...discount,
+    ...keys.discount(discount.id),
+    GSI1PK: DISCOUNTS_PARTITION,
+    GSI1SK: `${new Date(discount.created_at).toISOString()}#${discount.id}`,
+    entity: "discount",
+  });
+}
+
+/** The guard that gives a code to one discount. */
+export function buildDiscountCodeGuard(code: string, discountId: string, createdAt: string): Item {
+  return compact({
+    ...keys.discountCode(code),
+    entity: "discount_code_guard",
+    discount_id: discountId,
+    created_at: createdAt,
+  });
+}
+
+/** Records that a customer (by hash, never by email) has used a once-per-customer discount. */
+export function buildDiscountUseItem(
+  discountId: string,
+  customerHash: string,
+  orderId: string,
+  usedAt: string,
+): Item {
+  return compact({
+    ...keys.discountUse(discountId, customerHash),
+    entity: "discount_use",
+    order_id: orderId,
+    used_at: usedAt,
   });
 }
 
@@ -346,6 +477,242 @@ export function buildCoaReportItem(report: CoaReportSource): Item {
     updated_at: report.updated_at ?? report.created_at,
   });
 }
+
+// --- Site content (D46) ------------------------------------------------------
+
+/** An earlier version of a section, kept so staff can restore it. */
+export interface ContentHistoryEntry {
+  /** 0 is the text that ships in the code, kept when a section is first edited. */
+  version: number;
+  /** ISO 8601, UTC. Absent for version 0. */
+  saved_at?: string | null;
+  content: unknown;
+}
+
+export interface ContentSectionSource {
+  page: string;
+  section: string;
+  /** The section's text, validated by the section's own schema before it is written. */
+  content: unknown;
+  version: number;
+  /** ISO 8601, UTC. */
+  updated_at: string;
+  /** Newest first, a bounded number of entries. */
+  history: ContentHistoryEntry[];
+}
+
+/** One editable section of the site: its current text and its recent versions. */
+export function buildContentSectionItem(section: ContentSectionSource): Item {
+  return compact({
+    ...section,
+    ...keys.contentSection(section.page, section.section),
+    entity: "content_section",
+  });
+}
+
+// --- Settings (D50) ---------------------------------------------------------------
+
+/** One settings group: its current values and a version for optimistic concurrency. */
+export interface SettingsGroupSource {
+  group: string;
+  content: Record<string, unknown>;
+  version: number;
+  updated_at: string;
+  updated_by: string;
+}
+
+export function buildSettingsGroupItem(source: SettingsGroupSource): Item {
+  return compact({
+    ...source,
+    ...keys.settingsGroup(source.group),
+    entity: "settings_group",
+  });
+}
+
+/** Proof that SES accepted a test email for exactly this list. Replaced by the next test; expires by TTL on `expires_at`. */
+export interface SettingsRecipientsTestSource {
+  /** SHA-256 of the sorted, lower-cased list. */
+  list_hash: string;
+  /**
+   * The version of the recipients group the test was made against. A save only accepts a marker for
+   * the version it replaces, so a marker is used up by the save that bumps the version (the app
+   * role cannot delete settings items).
+   */
+  for_version: number;
+  tested_at: string;
+  /** Epoch seconds; the table's TTL attribute. */
+  expires_at: number;
+}
+
+export function buildSettingsRecipientsTestItem(source: SettingsRecipientsTestSource): Item {
+  return compact({ ...source, ...keys.settingsRecipientsTest, entity: "settings_test" });
+}
+
+// --- Customers (D49, ADR-045) -------------------------------------------------
+
+/** What an inquiry tells us about the person. The customer item keeps the newest copy. */
+export interface CustomerContactSource {
+  name: string;
+  /** As last typed. The lookup key is the HMAC of its normalised form. */
+  email: string;
+  phone: string;
+  address: string;
+  apartment?: string | null;
+  city: string;
+  state: string;
+  zip_code: string;
+  country: string;
+}
+
+export interface CustomerSource extends CustomerContactSource {
+  id: string;
+  /** ISO 8601, UTC. Counts every inquiry, hidden ones included. */
+  first_inquiry_at: string;
+  last_inquiry_at: string;
+  /** Visible (not hidden as test or spam) inquiries and the estimated total of their orders. */
+  inquiry_count: number;
+  inquired_cents: number;
+  /** Visible orders marked `completed`. */
+  completed_count: number;
+  completed_cents: number;
+  tags?: string[];
+  notes?: string | null;
+  version?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** `GSI1SK` of a customer: the last inquiry first-class, the id to keep it unique. */
+export function customerSortKey(lastInquiryAt: string, customerId: string): string {
+  return `${new Date(lastInquiryAt).toISOString()}#${customerId}`;
+}
+
+/** The whole customer item, for the backfill. The live write path upserts with `buildCustomerInquiryUpdate`. */
+export function buildCustomerItem(customer: CustomerSource): Item {
+  return compact({
+    ...customer,
+    tags: customer.tags ?? [],
+    ...keys.customer(customer.id),
+    GSI1PK: CUSTOMERS_PARTITION,
+    GSI1SK: customerSortKey(customer.last_inquiry_at, customer.id),
+    entity: "customer",
+  });
+}
+
+/** The lookup guard: email hash to customer id. */
+export function buildCustomerKeyItem(
+  emailHash: string,
+  customerId: string,
+  createdAt: string,
+): Item {
+  return compact({
+    ...keys.customerKey(emailHash),
+    entity: "customer_key",
+    customer_id: customerId,
+    created_at: createdAt,
+  });
+}
+
+export interface CustomerOrderLinkSource {
+  customer_id: string;
+  order_id: string;
+  order_number: string;
+  /** The order's own `created_at`. */
+  created_at: string;
+  status: string;
+  total_cents: number;
+  /** True while the order is hidden as test or spam. */
+  hidden: boolean;
+}
+
+/** An order as the customer page lists it. No personal data: the order holds that. */
+export function buildCustomerOrderLinkItem(link: CustomerOrderLinkSource): Item {
+  return compact({
+    ...link,
+    ...keys.customerOrder(link.customer_id, link.created_at, link.order_id),
+    entity: "customer_order",
+  });
+}
+
+/**
+ * The `UpdateItem` an inquiry runs on its customer: creates the item the first time and
+ * afterwards refreshes the contact details and adds this inquiry to the counters. It never
+ * touches `tags`, `notes` or `version` once set, so staff edits are never overwritten.
+ */
+export function buildCustomerInquiryUpdate(input: {
+  customerId: string;
+  contact: CustomerContactSource;
+  inquiredCents: number;
+  at: string;
+}): {
+  key: TableKey;
+  update: string;
+  names: Record<string, string>;
+  values: Record<string, unknown>;
+} {
+  const { contact, customerId, at } = input;
+
+  const set: Record<string, unknown> = {
+    name: contact.name,
+    email: contact.email,
+    phone: contact.phone,
+    address: contact.address,
+    city: contact.city,
+    state: contact.state,
+    zip_code: contact.zip_code,
+    country: contact.country,
+    last_inquiry_at: at,
+    updated_at: at,
+    GSI1PK: CUSTOMERS_PARTITION,
+    GSI1SK: customerSortKey(at, customerId),
+  };
+  const setIfAbsent: Record<string, unknown> = {
+    id: customerId,
+    entity: "customer",
+    first_inquiry_at: at,
+    created_at: at,
+    tags: [],
+  };
+
+  const names: Record<string, string> = {};
+  const values: Record<string, unknown> = {
+    ":one": 1,
+    ":zero": 0,
+    ":cents": input.inquiredCents,
+  };
+  const assignments: string[] = [];
+
+  Object.entries(set).forEach(([field, value], index) => {
+    names[`#s${index}`] = field;
+    values[`:s${index}`] = value;
+    assignments.push(`#s${index} = :s${index}`);
+  });
+  Object.entries(setIfAbsent).forEach(([field, value], index) => {
+    names[`#a${index}`] = field;
+    values[`:a${index}`] = value;
+    assignments.push(`#a${index} = if_not_exists(#a${index}, :a${index})`);
+  });
+
+  let update = `SET ${assignments.join(", ")}`;
+  if (contact.apartment) {
+    names["#apt"] = "apartment";
+    values[":apt"] = contact.apartment;
+    update += ", #apt = :apt";
+  } else {
+    names["#apt"] = "apartment";
+    update += " REMOVE #apt";
+  }
+  names["#ic"] = "inquiry_count";
+  names["#iq"] = "inquired_cents";
+  names["#cc"] = "completed_count";
+  names["#cq"] = "completed_cents";
+  update += " ADD #ic :one, #iq :cents, #cc :zero, #cq :zero";
+
+  return { key: keys.customer(customerId), update, names, values };
+}
+
+/** The marker that replaces a customer's personal data when they are erased. */
+export const ERASED_MARKER = "[erased]";
 
 // --- Notifications -----------------------------------------------------------
 

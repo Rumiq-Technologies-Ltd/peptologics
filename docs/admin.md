@@ -2,7 +2,8 @@
 
 The admin is a Shopify-style back office for staff (D35, ADR-038). **Phase 1 is the foundation:**
 sign-in, the layout, roles and the audit log. **Phase 2 is Products** (below, ADR-039). **Phase 3 is Orders**
-(below, D41). Lab reports and content arrive in later phases (4 to 6), each as its own change.
+(below, D41). **Phase 4 is Lab reports** (D42) and **Phase 5 is Content** (D46, ADR-042). The extras arrive in
+phase 6.
 
 It runs on **staging and on developer machines**. The production gate was removed in Stage 4 (ADR-038), so on production it turns on as soon as the control chat sets the three Cognito settings and `INQUIRY_DATA_STORE=dynamodb` on `main` at the cutover (date set by the control chat). Until then live answers `/admin` with a 404.
 
@@ -53,21 +54,70 @@ Strict cookie when Cognito sends the visitor back (ADR-038). Access and ID token
 
 A role is a Cognito **group**, read from the `cognito:groups` claim.
 
-| Group    | Role   | Can                                                                 |
-| -------- | ------ | ------------------------------------------------------------------- |
-| `owner`  | Owner  | Everything, including Settings and staff                            |
-| `editor` | Editor | Products, content and orders. No Settings, no staff, no lab reports |
-| neither  | none   | Signs in, then sees **No access**                                   |
+| Group    | Role   | Can                                                                                                                                      |
+| -------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner`  | Owner  | Everything, including staff, the activity log, lab reports, discounts, settings, legal text and compliance notices                       |
+| `editor` | Editor | Products, orders and the marketing content. No staff, no activity log, no lab reports, no discounts, no legal text or compliance notices |
+| neither  | none   | Signs in, then sees **No access**                                                                                                        |
+
+An Editor who opens an Owner-only page (by link or by typing the address) sees **Only the Owner can open this page**, with a link back to the admin home (`/admin/owner-only`, D47). Someone in neither group sees **No access**.
 
 A person in both groups is an Owner. The sidebar hides what a role cannot use, but **the server
 enforces it**: every page, server action and route calls `requireAdmin({ role })`.
 
 ## How staff are added
 
-For now, by the control chat, in Cognito: create the user (admin-only creation), add them to `owner`
-or `editor`, and they set their password and authenticator app at first sign-in. There is no staff
-screen yet. To remove someone, disable the user in Cognito; their session ends when their access
-token next needs refreshing (within 30 minutes).
+By an Owner, on the **Staff** screen (`/admin/staff`, Phase 6, D47, ADR-043). The control chat no longer needs to
+do it in Cognito, though that still works.
+
+1. **Invite someone:** an email and a role (Owner or Editor). Amazon Cognito creates the user and emails the
+   invitation with its own temporary password. The site never sees or sets a password or an authenticator code.
+   They sign in, set a password and their authenticator app at first sign-in.
+2. The invitation comes from **Amazon Cognito's default sender (`no-reply@verificationemail.com`, 50 a day), not from
+   SES**, so ask the person to check their spam folder. Site emails (inquiries, the contact form) stay on Amazon SES.
+3. The temporary password lasts **3 days** (pool setting). If it has expired, the row shows **Invited**: use
+   **Send invitation again** (Cognito's own `RESEND` option; audited as `staff_invite_sent_again`).
+
+**The list** shows only email, role (Owner / Editor / none), status (Invited / Active / Turned off) and created
+date. Nothing else is read from Cognito into the page or the logs.
+
+**Change role** (Owner ↔ Editor) and **Turn off** ask first. Both also **sign the person out everywhere**, but a
+change takes effect **within 30 minutes**: the access token they already hold stays valid until it expires (the
+confirm step says so). **Turn back on** lets them sign in again. There is no delete in the admin.
+
+**Guards, on the server** (the buttons are a courtesy): an Owner cannot change or turn off **themself**; the **last
+enabled Owner** can never be demoted or turned off (a person in both groups counts as an Owner); the email is
+validated and lower-cased; every call checks Owner and our own origin. Cognito has no transaction, so two Owners
+acting in the same second could both pass the last-Owner check; the list is re-read right before each write.
+
+**Audit** (Owner-readable on the Activity screen): `staff_invited`, `staff_invite_sent_again`, `staff_role_changed`
+(old → new), `staff_disabled`, `staff_enabled`. The target is written as `<email> (<cognito sub>)`: the email keeps the
+line readable after a person is renamed or removed, and staff emails are already the only personal data in the log.
+Passwords and codes never reach the site, so they cannot be logged.
+
+The site calls Cognito through its IAM role (no keys); the exact permissions are in
+[deployment.md](./deployment.md#staff-management-cognito-permission).
+
+## Activity (Phase 6)
+
+`/admin/activity`, **Owner only**. Reads the audit log (below), read only: **when**, **who** (staff email),
+**area** (Products, Orders, Lab reports, Content, Staff, Sign-in) and **what** (the action and the item's name or
+number, linked to its page where one exists; products show their name, staff changes show old → new role).
+
+- **Month picker** (current month first, last 12), **person** filter (email contains) and **area** filter.
+- **Paging:** 25 entries a page, "Older entries" continues where the page ended. The link carries an opaque
+  cursor (the DynamoDB key, no personal data); the server refuses a cursor from another month.
+- Every read is **one Query** on `AUDIT#<yyyy-mm>`, newest first. The filters are applied inside that partition and
+  never cause a Scan. On a busy month a narrow filter may read several batches to fill a page (up to 5 queries,
+  then it shows what it found with an "Older entries" link).
+
+## Home summary (Phase 6)
+
+The admin home shows, for Owner and Editor: **new inquiries in the last 7 days**, **inquiries still marked new**
+(last 12 months), **active products**. The Owner also sees **the last 5 changes** (Editors never read the log).
+Each figure is read on its own: if one read fails, that card says "unavailable" and the page still loads.
+Reads: the order list for this and last month (existing `GSI1` Query), the existing new-order count, the
+catalog Query. No new index and no scan.
 
 ## For developers: protecting a page, action or route
 
@@ -106,7 +156,7 @@ One DynamoDB item per admin action, in the same table as everything else:
 
 Attributes: `actor_email`, `actor_role` (absent if the person has no role), `action`, `target`,
 `request_id`, `timestamp`. **The staff email is the only personal data.** One month is one Query,
-oldest first. Phase 1 records `sign_in`, `sign_out` and `access_denied`; Phase 2 adds the product
+oldest first. Phase 6 reads it back on the Activity screen and adds the `staff_*` actions (target `<email> (<sub>)`, `changes.role` old → new). Phase 1 records `sign_in`, `sign_out` and `access_denied`; Phase 2 adds the product
 actions above, with a `changes` attribute (field to before and after) on each change. The app only ever adds items, never edits or deletes them. A failed audit write is logged
 and does not block a sign-in. For a product change the audit item is part of the transaction, so a change
 cannot happen without its record.
@@ -242,7 +292,7 @@ to it). Archived products are listed too: they can hold reports but do not appea
 lab, code, lot, purity and file.
 
 - **Add report:** laboratory (Axiom, Bioviridian, or another company's report), code, lot, purity and
-  optionally a file. No file means link-only, as PL3 and PL2 are today.
+  optionally a file. No file means link-only, as PL3, PL2 and Elora are.
 - **Edit:** lot, purity and file only. The lab and code never change: add a new report instead.
 - **Archive** (a soft delete, no hard delete, D37 spirit) and **Restore**, each behind a confirm dialog. A
   restored report is a current report again.
@@ -260,7 +310,7 @@ lab, code, lot, purity and file.
   bracketed note, at most 80 characters ("99.78% (mean of the two components)").
 - **No accreditation claims.** The word "accredited" (any form) and ISO/IEC 17025 are refused in the lot,
   purity and previous label. Neither laboratory is accredited.
-- **PL3 and PL2 are link-only.** A file on any `pl3-*` or `pl2-*` product is refused (D22, D25).
+- **PL3, PL2 and Elora are link-only.** A file on any `pl3-*`, `pl2-*` or `elora-*` product is refused (D22, D25, D46).
 - **One report per product per lab code**, archived ones included (restore it instead of adding it again).
 - A verified report needs a code, lot and purity; a report with no lab code must have a file.
 - Reports attach to an existing product by id.
@@ -288,9 +338,249 @@ refreshes the origin's copy straight away). No rebuild webhook (D39).
 **Not here (yet).** Changing what COAs are shown today (D27), the purity claim copy, a lab editor, bulk
 upload, reading PDFs, and COAs on product pages.
 
+## Content (Phase 5)
+
+`/admin/content` lists the editable pages and their sections; `/admin/content/<page>/<section>` is one
+section's form (D46, ADR-042). **Nothing else on the site is editable**: no layout, colours, menus, new
+pages or Google text (titles, descriptions and share-card text stay in code).
+
+**Who can edit what.** The server checks the role for each section, on its page and on every action:
+
+| Sections                                                                                                                                       | Role           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Home (top of page, how it works, analytical standards, FAQ), About, Contact intro, Lab testing intro, the shipping offer line, the footer text | Owner + Editor |
+| The four legal pages (Privacy, Terms, Shipping & Payment, Research-Use-Only) and the compliance notices                                        | **Owner only** |
+
+An Editor does not see the Owner-only sections in the list or on the home card, and an Editor who opens one
+by its address is sent to **No access**.
+
+**Saving.** A save is live at once. Public pages refresh within about a minute (they are cached for up to
+`revalidate = 60`, as products are, D39). There are no drafts and no preview.
+
+**Restore previous.** Each section keeps its last five versions. **Restore previous** (with a confirm step)
+makes the version before the current one live as a new version; the text it replaces is kept, so pressing it
+again swings back. The first save of a section keeps the original text from the code as version 0, so Restore
+previous can always return to it. A version that no longer passes today's rules is refused, not restored.
+
+**Plain text only.** Every field is trimmed and cleaned, has a length limit, and refuses `<` and `>`. Nothing is
+rendered as HTML or Markdown. Lists have limits: the home FAQ keeps 1 to 20 questions; the four "how it works"
+steps and the three standards figures are edit-only (the layout is built for those counts); about groups and
+paragraphs, and legal blocks and items, have limits in `validation/sections.schema.ts`. Staff text is free: there
+is deliberately no word blocklist (D25), so the naming rule (D23, D25) applies to staff by hand.
+
+**Legal pages** are a title and a list of blocks: heading, paragraph (with an optional bold lead-in) and list
+(bulleted or numbered). A few exact phrases link to the page they name when they appear in a paragraph or list
+item: "Terms of Use", "Privacy Policy", "Research-Use-Only Policy", "Shipping & Payment" and "contact page".
+Editing the phrase removes the link; no one can type a URL.
+
+**The picture.** The home analytical-standards block has one picture. Staff pick a JPEG, PNG or WebP of up to
+5 MB, 400 to 4000 pixels a side, not more than twice as wide as tall (or the reverse); the browser sends it to
+S3 by presigned PUT, and the server checks it by content and re-encodes it as a WebP of at most 1600 pixels. It is
+stored as `products/content-<uuid>.webp` (told apart from product photos by the name; CloudFront and the compute
+role already cover `products/*`, so no AWS change). The picture that ships today stays at `/coa/bpc-157-10mg.webp`.
+The home hero stays the 3D scene.
+
+**Two people editing.** Every section has a `version`. A save carries the version it was opened with; if someone
+else saved first it is refused with "This section changed since you opened it. Reload." and a button to reload.
+
+**Size.** A section item holds its text and five earlier versions. A save whose serialized item would pass
+300 KB is refused with a clear message (DynamoDB stops at 400 KB). Normal edits are far below it.
+
+**If the data is missing or unreadable.** The page shows the text that ships in the code
+(`src/features/content/constants/defaults.*.ts`) and a warning is logged. A missing item, an item that no longer
+passes its schema, an unreachable table or a build that cannot read the table never blanks a page or fails a
+build. The admin shows such a section as "saved text unreadable"; saving replaces it.
+
+**Compliance notices** (Owner only) are one source for the footer, the product and inquiry pages, both
+generated share images, the site-wide page tag (`compliance-notice`), the organization data and both
+confirmation emails. The disclaimer gate's own text and the no-JavaScript notice are separate text and stay in
+code.
+
+**The FAQ** also feeds Google's FAQ data on the home page; both come from the same list, so they cannot differ.
+
+**Audit actions.** `content_saved`, `content_restored` and `content_image_uploaded`. `target` is `<page>/<section>`
+(or the stored picture key). A save or restore carries `changes` of version numbers only
+(`version: {from, to}`, and `restored_from_version` for a restore): **no staff text goes into the log**. Each change and its
+audit item are one `TransactWriteItems`, built by the shared commit helper.
+
+**Settings.** None. Same table, same media variables, same prefixes.
+
+## Discounts (Phase 7)
+
+**Owner only** (D48, ADR-044). The sidebar item and every page and action check the Owner on the server; an Editor sees
+**Only the Owner can open this page**.
+
+**What a discount is.** A _method_ (a code the customer types, or automatic), a _type_ (amount off the whole order, or off
+chosen products: every strength of a product, or one strength), a _value_ (percentage or fixed dollars), an optional _minimum_
+(spend or item count, counted on the chosen products for a products discount), optional _limits_ (total uses; one use per
+customer), a _start_ and optional _end_ (typed in your own time zone, stored as exact instants), and an optional _announcement_
+for the top strip. No buy X get Y, no free shipping, no customer segments.
+
+**Status** is worked out, not stored: **Active**, **Scheduled** (before its start), **Expired** (after its end), **Used up**
+(limit reached) or **Turned off**. There is no delete: **Turn off** keeps the discount and its report, and **Turn back on**
+reverses it.
+
+**One discount per inquiry.** The best applicable automatic discount, or the typed code if it is worth more (a tie goes to the
+code). The customer is told which one applied.
+
+**Where customers see it.**
+
+- _Cart and inquiry form:_ a discount line and the new total. Codes are checked with the server; a missing minimum is explained
+  ("This code needs a minimum order of $X"), any other invalid code just says it is not valid.
+- _Top strip:_ while a discount with an announcement is active it replaces the shipping line on every page. When it ends, is
+  turned off or is used up, the shipping line comes back by itself within about a minute, no save needed. If two active discounts
+  have an announcement, the one that **started most recently** shows, then the one with the lower id. The compliance notices are
+  never hidden.
+- _Product cards and rows:_ a "10% off" badge, only for an **automatic** discount of the chosen-products type that covers the
+  product, with its condition when it has one ("10% off · orders over $100", "10% off · 3+ items"). No crossed-out prices, and
+  prices and Google product data never change.
+- _Emails and the admin order page:_ the discount's name and amount.
+
+**The screen.** `/admin/discounts` lists every discount with status, value, uses, amount given and dates; filter by status,
+method and a search of name or code. **Create discount** and each discount's page have the same form: method, code, the name
+customers see, value, what it applies to, minimum, limits, dates and announcement. The edit page also shows the **report**: times
+used, total discount given, last used. A wording reminder sits beside the name, code and announcement fields (the table in the
+Phase 7 plan; applied by hand, there is no blocklist, D25). Changing a code frees the old one and claims the new one in the same
+save; a code another discount already has is refused. A save while someone else saved first shows "changed since you opened
+it. Reload." Every change is in the **Activity** log (`discount_created`, `discount_updated`, `discount_turned_off`,
+`discount_turned_on`; the log holds the staff email and the discount's id and name, no customer data).
+
+**Turn off asks first** ("Turn off RESEARCH2026? Customers can no longer use it."), as on the Staff screen; **Turn back on** is one click.
+**Activity and the home page's Last changes** show a discount by its code (or its name when it is automatic), for example "Turned off
+RESEARCH2026"; the id is only the link. The turn-off entry records `turned_off` false → true. The **admin home** has a Discounts card for the
+Owner ("N active discounts", link to the list).
+
+**Saving goes live in about a minute.** A save or Turn off refreshes the public pages straight away in the origin, and CloudFront
+may hold a page for its own minute (D39). A scheduled start or end appears within about a minute with no save.
+
+**Chosen products.** One strength is matched by the product's stable id (a rename does not break it); "all strengths" is matched
+by name, so a strength added later is covered. If a chosen name or id no longer matches any active product, the list and the
+discount's page show "No product named X any more — edit this discount".
+
+**Customers and "one use per customer".** A customer is an email address, lower-cased with any `+tag` removed, stored only as a
+hash, never as the address. A second address is a second customer, so this is a soft limit; staff still price every inquiry by
+hand. Rotating `RATE_LIMIT_SALT` resets every such limit.
+
+**If a limit is hit as the inquiry is sent** (two people at once, or it was just turned off) the inquiry still goes through, without
+the discount, under the same order number, and the customer is told plainly.
+
+**The seven original codes** were moved from the code into DynamoDB with `scripts/seed-discounts.ts` (see
+[database.md](./database.md)); they behave exactly as before and are managed here now.
+
+## Customers (Phase 8)
+
+`/admin/customers` (**Owner and Editor**; ADR-045, D49). One customer per email address, built from inquiries. Two inquiries
+from `Ada@x.com` and `ada+vip@x.com` are one customer (lower-case, trimmed, `+tag` removed: the discount rule). A second address
+is a second customer.
+
+**List.** One Query, sorted by last inquiry. Search by name or email, sort by last inquiry / number of inquiries / inquired total /
+completed total, filter by tag. The filter is a plain form, so the address bar holds it. Customers whose orders are **all hidden**
+as test or spam are left out unless "Show customers with only hidden orders" is ticked.
+
+**Totals.** _Inquired_ is the count and estimated total of all inquiries; _completed_ is the count and total of orders marked
+`completed`. Orders hidden as test or spam count in **neither**. They stay correct because every change that moves a total is one
+transaction: a new inquiry, **any** status change (the customer's order link follows every status; the completed totals move to
+or from `completed`), and hide or restore. The first and last inquiry dates count every inquiry, hidden ones included.
+**Recalculate totals** (Owner, on the customer page) rebuilds them from the orders themselves.
+
+**Customer page.** Contact details and latest address (from the newest inquiry; read-only: each order keeps its own copy), both
+totals, every order (number, date, status, total, link; hidden ones marked), **tags** and **staff notes**. Each order page links
+to its customer. Each visit is logged as `customer_viewed` with the customer's random id.
+
+**Notes and tags** (Owner and Editor). One plain-text note, up to **2000 characters**, saved as a whole (an empty note clears it).
+Up to **10 tags**, each up to **30 characters**: lower-case letters, digits, spaces, dashes and underscores. Both use the
+customer's version, so two people saving at once get "Reload". The log records that a note or the tags changed (and the tag count),
+never their text.
+
+**Export to CSV** (**Owner only**; hidden from Editors, refused by the server). Asks first, then downloads the **current list filter**
+with: name, email, phone, city, country, tags, inquiries, inquired total, completed orders, completed total, first and last
+inquiry. No notes, no street address. Cells starting with `=`, `+`, `-`, `@` (or a tab or carriage return) get a leading
+apostrophe so a spreadsheet never runs them as a formula; that includes phone numbers that start with `+`. Logged as "Exported
+customers" with the **count only**. The file is only handed over once that entry is written.
+
+**Erase** (**Owner only**). The confirm step names the customer, says it **cannot be undone**, and warns: staff notes on their
+orders are kept (check them for personal details), "Also delete their emails from the company inbox", and "Database backups keep
+data for up to 35 days". Erase:
+
+1. deletes the customer's lookup guard, so a later inquiry from that email is a **new customer** with no history;
+2. on every order of the customer replaces name, email, phone, address, apartment, city, state, ZIP, country and the customer's
+   own inquiry note with `[erased]`, stamps `erased_at`, removes `customer_id`, deletes the order link and clears
+   `error_message` on its notifications (a provider's error text can contain the address);
+3. deletes the customer item and writes `customer_erased` with the customer's id and the number of orders.
+
+Order numbers, lines and totals stay. The once-per-customer discount items (an HMAC of the email, no address) stay, so an
+erased person cannot take a once-per-customer code again. If it stops halfway, run it again: each step only touches what
+still holds data.
+
+**Privacy page.** Not changed by this phase. Suggested lines to add via Admin → Content (Owner decides):
+
+- "We keep your name, contact details and inquiry history so we can follow up on your inquiries and recognise returning customers."
+- "You can ask us to erase your personal data. We will remove it from our records within [30] days; order numbers and totals
+  we need for our own accounts may stay without your details."
+- "Copies in our backups are deleted automatically within 35 days."
+
+**Backfill.** Orders from before this phase get their customer from `scripts/backfill-customers.ts` (see
+[database.md](./database.md)), run once per table before the build goes live there.
+
+## Settings (Phase 9)
+
+`/admin/settings`, **Owner only** (D50, ADR-046): hidden from Editors, who get the Owner-only page, and every action checks
+the role on the server. Four groups, each saved on its own, live at once, refreshed on the public pages within about a minute
+(`revalidate = 60`, D39). Every change is in Activity (setting, old → new; addresses only as staff or company emails, never
+customer data). Where a stored value is missing, unreadable or the table cannot be reached, the site uses the value that ships in
+the code (or Amplify): a setting can never blank a page, fail a build or lose an inquiry.
+
+| Group                | What it holds                                                                                                                         | Falls back to                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Store details**    | Contact email, phone (digits, spaces, `+ - ( )`, max 30), address (plain text, max 4 lines and 200 characters), reply-time line (120) | Contact email: `NEXT_PUBLIC_CONTACT_EMAIL`. Phone, address, reply-time line: nothing |
+| **Email recipients** | 1 to 5 addresses that receive the new-inquiry and contact-form emails                                                                 | `INQUIRY_NOTIFICATION_TO` when the saved list is empty, invalid or unreadable        |
+| **Pause inquiries**  | On or off, the owner's message (max 500), an optional end date-time                                                                   | Not paused                                                                           |
+| **Compliance**       | Minimum age (18 to 99), research-use reminder in days (1 to 365)                                                                      | 21 and 30                                                                            |
+
+**Where store details show** (an empty field shows nothing: no empty labels, no empty row):
+
+- Contact email: footer, contact page, inquiry success page, not-eligible page, the contact form's failure message, and as the
+  address named (and used as reply-to) in both confirmation emails. With no saved email, the confirmation emails keep today's
+  behaviour (the first recipient).
+- Phone: footer (a `tel:` link) and contact page. Address: footer and contact page, as typed. Both also in the Organization
+  structured data (`telephone`, `address`), only when filled, with the same words as the footer. Neither is in emails.
+- Reply-time line: contact page, inquiry page lead, inquiry success page, and both confirmation emails, where it **replaces**
+  the built-in "within 24 hours" sentence. Empty keeps the built-in wording.
+
+**Recipients.** The sending address stays in Amplify. A new list is saved only after a **test email** was accepted by SES for
+exactly that list (order and letter case do not matter): the server writes a marker (`TEST#recipients`, for the version of the list it was made against, valid 15
+minutes, TTL on `expires_at`); the save checks it, and its own version bump uses it up (nothing is deleted: the app role cannot
+delete settings items). At most 5 test emails an hour (a global
+bucket). Saving also asks for a confirm. "Accepted" is not "delivered": the screen tells the Owner to check the inbox. On a site
+with email off (staging) the test answers "Email is off on this site" and writes nothing, so a new list cannot be saved there. On
+every send, the services read the recipients with a 1.5 second timeout and fall back to `INQUIRY_NOTIFICATION_TO` on any error
+(logged as a warning); the inquiry is never failed by it.
+
+**Pause.** Turning it on needs a confirm. While on (and before its end time) the server refuses both forms: `POST /api/inquiries`
+and `POST /api/contact` answer **503 `INQUIRIES_PAUSED`** with the owner's message, before the rate limit and before anything is
+saved or sent (bots still get their silent success). The forms and pages show the owner's message in a calm state of its own.
+Browsing, the cart and the admin keep working, and a banner on every admin page says inquiries are paused. The end time is
+compared with the clock on every check, so it ends by itself with no save (pages follow within the minute). If the settings
+cannot be read the answer is "not paused": an outage never blocks an inquiry.
+
+**Compliance.** Saving shows a confirm pop-up naming the change ("Minimum age 21 → 18"), what it affects (the age gate, the age
+wording on the legal pages and the not-eligible page) and these cautions:
+
+- The Terms of Use and the Research-Use-Only Policy state the age from Settings **while they have not been edited in Content**.
+  If the Owner edited one in Content, its text keeps its own number: the pop-up scans the edited legal pages for the old age and
+  names them, and they must be updated by hand. (The Content screen shows the current age in an unedited legal page, so saving it
+  never writes a stale number.)
+- A change of the minimum age raises the acknowledgement version (`ack_version`), so **every visitor confirms again**; a change of
+  the reminder days alone does not. The gate stores the version in the visitor's `pl_ruo_ack` record (`v`); a record under an older
+  version no longer counts, in the gate and in the pre-paint script alike.
+
+**For developers.** Public reads go through `getPublicSettings()` (cached per request) and `getSettingsService()`
+(`getPause()`, `getRecipients()`, never throw). Client components get the compliance values from `ComplianceConfigProvider`
+in `SiteDocument`, not from the server settings.
+
 ## Limits worth knowing
 
 - Sign-out is a plain GET link, so another site could sign someone out. A nuisance, not a breach.
-- Removing a user in Cognito ends their session at the next token refresh, not instantly.
+- Removing or turning off a user, or changing their role, takes effect at the next token refresh, within 30 minutes: the Staff screen also signs them out everywhere, but a token already issued stays valid until it expires.
 - If Cognito's refresh-token rotation has a grace period, the proxy forwards the refreshed cookies
   into the same request so the refresh token is spent once per request, not twice.

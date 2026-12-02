@@ -3,7 +3,10 @@ import { ShieldCheckIcon } from "lucide-react";
 
 import { Section } from "@/components/layout/Section";
 import { ROUTES } from "@/constants/routes";
-import { COMPLIANCE_NOTICE_LONG } from "@/constants/site";
+import { getPublicDiscounts } from "@/features/discounts/services/discount.server";
+import { getContent } from "@/features/content/services/content.server";
+import { InquiriesPausedNotice } from "@/features/settings/components/InquiriesPausedNotice";
+import { getPublicSettings } from "@/features/settings/services/settings.server";
 import { InquiryForm } from "@/features/inquiry/components/InquiryForm";
 import { InquirySummary } from "@/features/inquiry/components/InquirySummary";
 import { getContainer } from "@/services/container";
@@ -39,7 +42,12 @@ export const metadata: Metadata = {
 };
 
 export default async function InquiryPage() {
-  const result = await getContainer().products.listActive();
+  const [result, notices, discounts, settings] = await Promise.all([
+    getContainer().products.listActive(),
+    getContent("compliance/notices"),
+    getPublicDiscounts(),
+    getPublicSettings(),
+  ]);
 
   // Thrown rather than rendered, for the reason given on the catalog page: a rendered failure
   // would be cached for the hour and replace the last good form.
@@ -57,20 +65,29 @@ export default async function InquiryPage() {
       <p className="text-lead text-ink-600 mt-5 max-w-2xl">
         Tell us where to reach you. A representative confirms availability, lot documentation and
         final pricing — no payment is taken on this website.
+        {settings.replyTimeNote ? ` ${settings.replyTimeNote}` : ""}
       </p>
 
       <div className="mt-12 grid gap-10 lg:grid-cols-[7fr_4fr] lg:gap-12">
         <div className="border-ink-200 shadow-panel rounded-xl border bg-white p-5 sm:p-8">
-          <InquiryForm catalog={result.data} />
+          {settings.pause.active ? (
+            <InquiriesPausedNotice message={settings.pause.message} />
+          ) : (
+            <InquiryForm catalog={result.data} />
+          )}
         </div>
 
         <div className="flex flex-col gap-6">
-          <InquirySummary catalog={result.data} />
+          <InquirySummary
+            catalog={result.data}
+            automatic={discounts.automatic}
+            generatedAt={discounts.generatedAt}
+          />
 
           <div className="border-brand-200 bg-brand-50 rounded-xl border p-5">
             <ShieldCheckIcon className="text-brand-800 size-5" aria-hidden="true" />
             <p className="text-ink-950 mt-2 text-sm font-semibold">Research use only</p>
-            <p className="text-ink-700 mt-2 text-sm">{COMPLIANCE_NOTICE_LONG}</p>
+            <p className="text-ink-700 mt-2 text-sm">{notices.long}</p>
           </div>
         </div>
       </div>

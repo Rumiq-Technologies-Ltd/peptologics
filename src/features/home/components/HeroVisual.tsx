@@ -1,14 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { PauseIcon, PlayIcon } from "lucide-react";
 
-import {
-  getAcknowledgementSnapshot,
-  getServerAcknowledgementSnapshot,
-  subscribeToAcknowledgement,
-} from "@/features/disclaimer/acknowledgement";
+import { useAcknowledged } from "@/features/disclaimer/acknowledgement";
 import { cn } from "@/utils/cn";
 
 /**
@@ -72,11 +68,7 @@ export function HeroVisual({ className }: HeroVisualProps) {
    * The gate's acknowledgement, read through the same external store the gate itself
    * uses. Accepting in another tab releases this one too, for free.
    */
-  const hasAcknowledged = useSyncExternalStore(
-    subscribeToAcknowledgement,
-    getAcknowledgementSnapshot,
-    getServerAcknowledgementSnapshot,
-  );
+  const hasAcknowledged = useAcknowledged();
 
   useEffect(() => {
     const element = containerRef.current;

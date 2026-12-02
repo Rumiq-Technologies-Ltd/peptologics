@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { MailIcon } from "lucide-react";
+import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Container } from "@/components/layout/Container";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ROUTES } from "@/constants/routes";
-import { COMPLIANCE_NOTICE_LONG, SITE_NAME } from "@/constants/site";
-import { contactEmail } from "@/lib/env.client";
+import { SITE_NAME } from "@/constants/site";
+import type { SiteFooterText } from "@/features/content/validation/sections.schema";
 
 /**
  * Site footer.
@@ -59,7 +59,22 @@ const FOOTER_SECTIONS = [
  * One step darker plus the top border reads as a distinct region while staying inside
  * the same neutral ramp the rest of the site uses.
  */
-export function SiteFooter() {
+export interface SiteFooterProps {
+  /** Footer description and legal line (Owner/Editor-editable, D46). */
+  text: SiteFooterText;
+  /** The research-use-only notice (Owner-editable, D46). */
+  complianceNotice: string;
+  /** From Settings (D50). Anything missing is simply not shown: no empty labels. */
+  contact?: { email?: string; phone?: string; address?: string };
+}
+
+/** `tel:` links keep only the characters a dialler needs. */
+function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^0-9+]/g, "")}`;
+}
+
+export function SiteFooter({ text, complianceNotice, contact = {} }: SiteFooterProps) {
+  const { email: contactEmail, phone, address } = contact;
   return (
     <footer className="bg-ink-300 text-ink-900 border-ink-800 mt-auto border-t">
       <Container>
@@ -72,10 +87,7 @@ export function SiteFooter() {
             */}
             <BrandLogo variant="mark" size={50} />
 
-            <p className="mt-5 max-w-xs text-sm text-black">
-              Lyophilized research peptides supplied with lot documentation, for laboratory research
-              use only.
-            </p>
+            <p className="mt-5 max-w-xs text-sm text-black">{text.description}</p>
           </div>
 
           {FOOTER_SECTIONS.map((section) => (
@@ -99,15 +111,32 @@ export function SiteFooter() {
           ))}
         </div>
 
-        {contactEmail ? (
+        {contactEmail || phone || address ? (
           <div className="border-ink-200 flex flex-wrap gap-x-8 gap-y-3 border-t py-6">
-            <a
-              href={`mailto:${contactEmail}`}
-              className="text-ink-700 hover:text-brand-800 inline-flex items-center gap-2 text-sm"
-            >
-              <MailIcon className="size-4" aria-hidden="true" />
-              {contactEmail}
-            </a>
+            {contactEmail ? (
+              <a
+                href={`mailto:${contactEmail}`}
+                className="text-ink-700 hover:text-brand-800 inline-flex items-center gap-2 text-sm"
+              >
+                <MailIcon className="size-4" aria-hidden="true" />
+                {contactEmail}
+              </a>
+            ) : null}
+            {phone ? (
+              <a
+                href={telHref(phone)}
+                className="text-ink-700 hover:text-brand-800 inline-flex items-center gap-2 text-sm"
+              >
+                <PhoneIcon className="size-4" aria-hidden="true" />
+                {phone}
+              </a>
+            ) : null}
+            {address ? (
+              <address className="text-ink-700 inline-flex items-start gap-2 text-sm not-italic">
+                <MapPinIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span className="whitespace-pre-line">{address}</span>
+              </address>
+            ) : null}
           </div>
         ) : null}
 
@@ -118,10 +147,9 @@ export function SiteFooter() {
             against near-black, and inverting the surface without re-picking it would
             have left the compliance notice the least legible text on the page.
           */}
-          <p className="text-tagline text-black uppercase">{COMPLIANCE_NOTICE_LONG}</p>
+          <p className="text-tagline text-black uppercase">{complianceNotice}</p>
           <p className="mt-3 text-xs text-black">
-            © {COPYRIGHT_YEAR} {SITE_NAME}.com. All rights reserved. {SITE_NAME} is not a pharmacy
-            and does not provide medical advice.
+            © {COPYRIGHT_YEAR} {SITE_NAME}.com. {text.legalLine}
           </p>
         </div>
       </Container>

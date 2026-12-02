@@ -2,7 +2,11 @@ import "server-only";
 
 import { MIN_FORM_DWELL_SECONDS } from "@/constants/business";
 import { MESSAGES } from "@/constants/messages";
-import { evaluateCoupon } from "@/features/cart/utils/coupon";
+import type { DiscountNoticeKind } from "@/features/discounts/constants/notices";
+import type { DiscountService } from "@/features/discounts/services/discount.service";
+import { hashCustomerIdentity } from "@/features/customers/services/customerIdentity";
+import { hashCustomerEmail } from "@/features/discounts/services/customerHash";
+import type { AppliedDiscountSnapshot, DiscountApplication } from "@/features/discounts/types";
 import type { OrderRepository } from "@/features/inquiry/services/order.repository";
 import type { RateLimitService } from "@/features/inquiry/services/rate-limit.service";
 import type { InquiryLineItem, InquiryResult } from "@/features/inquiry/types/inquiry";
@@ -50,6 +54,9 @@ export interface InquiryServiceDeps {
   products: ProductRepository;
   rateLimit: RateLimitService;
   notifications: NotificationService;
+  discounts: DiscountService;
+  /** Whether inquiries are paused right now (D50). Unknown must mean not paused. Never throws. */
+  getPause?: () => Promise<{ active: boolean; message: string }>;
 }
 
 /**
@@ -66,6 +73,8 @@ export function createInquiryService({
   products,
   rateLimit,
   notifications,
+  discounts,
+  getPause,
 }: InquiryServiceDeps): InquiryService {
   /**
    * Prices the requested lines from the catalog.
@@ -150,6 +159,10 @@ export function createInquiryService({
         return fail("EMPTY_SELECTION", MESSAGES.inquiry.emptySelection);
       }
 
+      // Refused on the server too, not only hidden in the browser (D50). Nothing is saved or sent.
+      const pause = await getPause?.();
+      if (pause?.active) return fail("INQUIRIES_PAUSED", pause.message);
+
       const verdict = await rateLimit.checkInquiry(context.clientKey);
 
       if (!verdict.allowed) {
@@ -178,21 +191,46 @@ export function createInquiryService({
       }
 
       /*
-       * The discount is computed here, from the subtotal this service just derived
-       * from the catalog — never taken from the request, which cannot express an
-       * amount at all. The browser showed the visitor a figure from the same table
-       * and the same function, so the two agree by construction rather than by trust.
+       * The discount is judged here, from the subtotal and lines this service just derived from
+       * the catalog, never taken from the request, which cannot express an amount at all. The
+       * best applicable automatic discount or the typed code wins; one per inquiry (D48).
        *
-       * An unrecognised code applies nothing and is not an error. It is logged,
-       * because a code the client is advertising that nobody here recognises is worth
-       * knowing about, but it does not fail a submission the visitor has already
-       * filled in.
+       * A code that is no longer valid applies nothing and is not an error: the visitor has
+       * already filled the form in, so the inquiry goes through and they are told plainly.
        */
-      const coupon = evaluateCoupon(priced.subtotalCents, input.couponCode);
+      let application: DiscountApplication | null = null;
+      let customerHash: string | undefined;
+      let notice: DiscountNoticeKind | null = null;
 
-      if (coupon.rejection === "unknown") {
-        logger.warn("inquiry_coupon_unknown", { couponCode: input.couponCode });
+      try {
+        customerHash = hashCustomerEmail(input.customer.email);
+        const resolution = await discounts.resolveForInquiry({
+          rawCode: input.couponCode,
+          lines: priced.lines,
+          customerHash,
+        });
+        application = resolution.application;
+        notice = resolution.notice;
+      } catch (error) {
+        // A failed discount read must never lose the inquiry.
+        logger.error("inquiry_discount_resolve_failed", { error });
+        if (input.couponCode) notice = "unchecked";
       }
+
+      const snapshot: AppliedDiscountSnapshot | undefined = application
+        ? {
+            id: application.discount.id,
+            method: application.discount.method,
+            kind: application.discount.kind,
+            valueType: application.discount.valueType,
+            value: application.discount.value,
+            code: application.discount.code ?? undefined,
+            label: application.discount.label,
+            amountCents: application.amountCents,
+            lineDiscounts: application.lineDiscounts,
+            oncePerCustomer: application.discount.oncePerCustomer,
+          }
+        : undefined;
 
       let receipt;
 
@@ -202,8 +240,11 @@ export function createInquiryService({
           customer: input.customer,
           items: priced.lines,
           subtotalCents: priced.subtotalCents,
-          couponCode: coupon.coupon?.code,
-          discountCents: coupon.discountCents,
+          couponCode: snapshot?.code,
+          discountCents: snapshot?.amountCents ?? 0,
+          discount: snapshot,
+          discountCustomerHash: snapshot?.oncePerCustomer ? customerHash : undefined,
+          customerKey: hashCustomerIdentity(input.customer.email),
           ruoAcknowledgedAt: input.ruoAcknowledgedAt,
         });
       } catch (error) {
@@ -211,14 +252,20 @@ export function createInquiryService({
         return fail("PERSISTENCE_FAILED", MESSAGES.inquiry.failed);
       }
 
+      // The write may have dropped the discount (limit reached in the meantime).
+      const applied = receipt.discountDropped ? undefined : snapshot;
+      if (receipt.discountDropped) notice = "dropped";
+      const discountCents = applied?.amountCents ?? 0;
+      const totalCents = priced.subtotalCents - discountCents;
+
       logger.info("inquiry_created", {
         orderId: receipt.orderId,
         orderNumber: receipt.orderNumber,
         created: receipt.created,
         itemCount: priced.lines.length,
         subtotalCents: priced.subtotalCents,
-        couponCode: coupon.coupon?.code ?? null,
-        discountCents: coupon.discountCents,
+        discountId: applied?.id ?? null,
+        discountCents,
       });
 
       if (!receipt.created) {
@@ -245,11 +292,17 @@ export function createInquiryService({
         customer: input.customer,
         items: priced.lines,
         subtotalCents: priced.subtotalCents,
-        discountCents: coupon.discountCents,
-        totalCents: coupon.totalCents,
+        discountCents,
+        totalCents,
+        discountLabel: applied?.label,
       });
 
-      return ok({ orderNumber: receipt.orderNumber, created: true });
+      return ok({
+        orderNumber: receipt.orderNumber,
+        created: true,
+        discount: applied ? { label: applied.label, amountCents: applied.amountCents } : null,
+        discountNotice: notice,
+      });
     },
   };
 }

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 
 import { getDocumentClient, getTableName } from "@/lib/dynamodb/client.server";
 import { keys, type Item } from "@/lib/dynamodb/entities";
@@ -55,37 +55,40 @@ export function createDynamoActivityRepository(): ActivityRepository {
   };
 }
 
-/** The most keys one BatchGetItem takes. A page shows at most 25 entries, so one call is enough. */
-const BATCH_LIMIT = 100;
+/** A page shows at most 25 entries, so at most 25 reports are looked up. */
+const MAX_REPORTS = 25;
 
 /**
- * Names for the lab-report lines of one page: one BatchGetItem by key (never a scan or a new
- * index). Keys it did not return, such as a report that no longer exists, are left out.
+ * Names for the lab-report lines of one page: one GetItem by key per distinct report, in parallel
+ * (the app role may not call BatchGetItem). Never a scan or a new index. A report that is not
+ * found, such as one that no longer exists, is left out of the map.
  */
 export function createDynamoActivityNameRepository(): ActivityNameRepository {
   return {
     async getReportLabels(reports) {
       const unique = [
         ...new Map(reports.map((r) => [`${r.productId}#${r.reportId}`, r])).values(),
-      ].slice(0, BATCH_LIMIT);
+      ].slice(0, MAX_REPORTS);
       const labels = new Map<string, CoaReportLabel>();
       if (unique.length === 0) return labels;
 
       try {
-        const result = await getDocumentClient().send(
-          new BatchGetCommand({
-            RequestItems: {
-              [getTableName()]: {
-                Keys: unique.map((r) => keys.coaReport(r.productId, r.reportId)),
+        const client = getDocumentClient();
+        const found = await Promise.all(
+          unique.map(async ({ productId, reportId }) => {
+            const result = await client.send(
+              new GetCommand({
+                TableName: getTableName(),
+                Key: keys.coaReport(productId, reportId),
                 ProjectionExpression: "PK, SK, lab_id, report_code",
-              },
-            },
+              }),
+            );
+            return [`${productId}#${reportId}`, result.Item as Item | undefined] as const;
           }),
         );
-        for (const item of (result.Responses?.[getTableName()] ?? []) as Item[]) {
-          const productId = String(item.PK).replace(/^PRODUCT#/, "");
-          const reportId = String(item.SK).replace(/^COA#/, "");
-          labels.set(`${productId}#${reportId}`, {
+        for (const [key, item] of found) {
+          if (!item) continue;
+          labels.set(key, {
             labId: typeof item.lab_id === "string" ? item.lab_id : null,
             reportCode: typeof item.report_code === "string" ? item.report_code : null,
           });

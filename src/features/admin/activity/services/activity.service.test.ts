@@ -75,7 +75,7 @@ describe("list", () => {
     expect(result.data.entries[0]).toMatchObject({
       actorEmail: "owner@example.com",
       areaLabel: "Products",
-      actionLabel: "Product updated",
+      actionLabel: "Changed product",
       subject: "BPC-157 5 mg",
       href: "/admin/products/prod-1",
     });
@@ -140,7 +140,7 @@ describe("latest", () => {
 });
 
 describe("toEntry", () => {
-  it("shows a staff role change as old → new, with the target as written", () => {
+  it("shows a staff role change as old → new, naming the person and never their sign-in id", () => {
     const entry = toEntry(
       audit(1, {
         action: "staff_role_changed",
@@ -153,7 +153,7 @@ describe("toEntry", () => {
     expect(entry).toMatchObject({
       areaLabel: "Staff",
       actionLabel: "Changed the role of",
-      subject: "ed@example.com (sub-ed)",
+      subject: "ed@example.com",
       detail: "Editor → Owner",
       href: null,
     });
@@ -190,16 +190,14 @@ describe("discounts in the log (D48)", () => {
     );
 
     expect(entry).toMatchObject({
-      actionLabel: "Turned off",
+      actionLabel: "Turned off discount",
       subject: "RESEARCH2026",
       href: "/admin/discounts/11111111-1111-4111-8111-111111111111",
     });
   });
 
-  it("falls back to the id when the discount is not known", () => {
-    expect(toEntry(discountEntry(), new Map()).subject).toBe(
-      "11111111-1111-4111-8111-111111111111",
-    );
+  it("falls back to a neutral phrase, never the id, when the discount is not known", () => {
+    expect(toEntry(discountEntry(), new Map()).subject).toBe("a discount");
   });
 
   it("reads the discount names for a page that shows a discount, and only then", async () => {
@@ -223,7 +221,7 @@ describe("discounts in the log (D48)", () => {
     expect(discountNames).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the id when the discount names cannot be read, instead of failing the page", async () => {
+  it("uses the neutral phrase when the discount names cannot be read, instead of failing the page", async () => {
     pages = [{ items: [discountEntry()], lastKey: undefined }];
     const result = await createActivityService({
       repository,
@@ -232,9 +230,7 @@ describe("discounts in the log (D48)", () => {
       },
     }).list({ month: "2026-12" });
 
-    expect(result.success && result.data.entries[0]?.subject).toBe(
-      "11111111-1111-4111-8111-111111111111",
-    );
+    expect(result.success && result.data.entries[0]?.subject).toBe("a discount");
   });
 
   it("names discounts in the home summary's last changes too", async () => {
@@ -244,6 +240,162 @@ describe("discounts in the log (D48)", () => {
       discountNames: async () => new Map([["11111111-1111-4111-8111-111111111111", "MO.BIOHACK"]]),
     }).latest(new Date("2026-12-02T12:00:00.000Z"), 5);
 
-    expect(entries[0]).toMatchObject({ actionLabel: "Turned off", subject: "MO.BIOHACK" });
+    expect(entries[0]).toMatchObject({ actionLabel: "Turned off discount", subject: "MO.BIOHACK" });
+  });
+});
+
+describe("entries in words (Phase 7)", () => {
+  const reports = new Map([["prod-1#rep-1", "Bioviridian COA9401"]]);
+  const names = new Map([["prod-1", "PL3 30 mg"]]);
+
+  it("writes a lab-report line from names, never from the raw ids", () => {
+    const entry = toEntry(
+      audit(1, { action: "coa_report_archived", target: "prod-1#rep-1" }),
+      names,
+      new Map(),
+      reports,
+    );
+
+    expect(entry).toMatchObject({
+      actionLabel: "Archived lab report",
+      subject: "Bioviridian COA9401 on PL3 30 mg",
+      href: "/admin/lab-reports/prod-1",
+    });
+    expect(JSON.stringify(entry.subject)).not.toMatch(/rep-1|prod-1/);
+  });
+
+  it("falls back to neutral phrases for a lab report or product that cannot be found", () => {
+    const entry = toEntry(audit(1, { action: "coa_report_added", target: "gone#gone" }), new Map());
+    expect(entry.subject).toBe("a lab report on a product");
+
+    expect(
+      toEntry(audit(2, { action: "product_updated", target: "gone" }), new Map()).subject,
+    ).toBe("a product");
+  });
+
+  it("says a reorder reordered the list, not 'catalog'", () => {
+    const entry = toEntry(
+      audit(1, {
+        action: "product_reordered",
+        target: "catalog",
+        changes: { order: { from: "a", to: "b" } },
+      }),
+      new Map(),
+    );
+    expect(entry).toMatchObject({
+      actionLabel: "Reordered the product list",
+      subject: null,
+      changes: [],
+      href: "/admin/products",
+    });
+  });
+
+  it("names a content section and its version", () => {
+    const entry = toEntry(
+      audit(1, {
+        action: "content_saved",
+        target: "home/hero",
+        changes: { version: { from: 4, to: 5 } },
+      }),
+      new Map(),
+    );
+    expect(entry).toMatchObject({
+      actionLabel: "Edited",
+      subject: "Home › Top of the page",
+      detail: "version 5",
+      changes: [],
+    });
+  });
+
+  it("writes an order status change", () => {
+    const entry = toEntry(
+      audit(1, {
+        action: "order_status_changed",
+        target: "PL-001032",
+        changes: { status: { from: "new", to: "contacted" } },
+      }),
+      new Map(),
+    );
+    expect(entry).toMatchObject({
+      actionLabel: "Changed order",
+      subject: "PL-001032",
+      changes: [{ label: "status", from: "New", to: "Contacted" }],
+    });
+  });
+
+  it("turns a single settings field into part of the subject: 'Compliance: minimum age'", () => {
+    const entry = toEntry(
+      audit(1, {
+        action: "settings_saved",
+        target: "compliance",
+        changes: { version: { from: 1, to: 2 }, minimum_age: { from: 21, to: 18 } },
+      }),
+      new Map(),
+    );
+    expect(entry).toMatchObject({
+      actionLabel: "Changed the settings",
+      subject: "Compliance",
+      changes: [{ label: "minimum age", from: "21", to: "18" }],
+    });
+  });
+
+  it("shows no personal data in an entry even when a `changes` field holds it", () => {
+    const entry = toEntry(
+      audit(1, {
+        action: "customer_notes_updated",
+        target: "11111111-1111-4111-8111-111111111111",
+        changes: {
+          notes: { from: "call Ada on 555 0100", to: "ada@example.com wants a quote" },
+          email: { from: "ada@example.com", to: "x@example.com" },
+        },
+      }),
+      new Map(),
+    );
+    expect(JSON.stringify(entry)).not.toMatch(/ada@|555|wants a quote/);
+    expect(entry.subject).toBeNull();
+    expect(entry.changes).toEqual([{ label: "note", from: null, to: null }]);
+  });
+
+  it("reads lab-report names for a page that shows one, in one call, and only then", async () => {
+    const reportNames = vi.fn(async () => reports);
+    const withNames = (items: Item[]) => {
+      pages = [{ items, lastKey: undefined }];
+      return createActivityService({
+        repository,
+        productNames: async () => names,
+        reportNames,
+      });
+    };
+
+    const shown = await withNames([
+      audit(1, { action: "coa_report_archived", target: "prod-1#rep-1" }),
+      audit(2, { action: "coa_report_restored", target: "prod-1#rep-1" }),
+    ]).list({ month: "2026-12" });
+    expect(shown.success && shown.data.entries[0]?.subject).toBe(
+      "Bioviridian COA9401 on PL3 30 mg",
+    );
+    expect(reportNames).toHaveBeenCalledTimes(1);
+    expect(reportNames).toHaveBeenCalledWith(["prod-1#rep-1"]);
+
+    await withNames([audit(3)]).list({ month: "2026-12" });
+    expect(reportNames).toHaveBeenCalledTimes(1);
+  });
+
+  it("still renders the page, with neutral phrases, when the report names cannot be read", async () => {
+    pages = [
+      {
+        items: [audit(1, { action: "coa_report_archived", target: "prod-1#rep-1" })],
+        lastKey: undefined,
+      },
+    ];
+    const result = await createActivityService({
+      repository,
+      productNames: async () => names,
+      reportNames: async () => {
+        throw new Error("down");
+      },
+    }).list({ month: "2026-12" });
+
+    expect(result.success && result.data.entries[0]?.subject).toBe("a lab report on PL3 30 mg");
   });
 });

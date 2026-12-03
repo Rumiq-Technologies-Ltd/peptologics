@@ -302,7 +302,6 @@ export function ProductForm({
 
         <Field id="strength" label="Vial size" error={errors.strength?.message}>
           <Input
-            className="bg-white dark:bg-white"
             id="strength"
             type="number"
             inputMode="decimal"
@@ -330,7 +329,6 @@ export function ProductForm({
           hint={`Cost per mg: ${costLabel}. Worked out from the price and vial size.`}
         >
           <Input
-            className="bg-white dark:bg-white"
             id="price"
             type="number"
             inputMode="decimal"
@@ -348,7 +346,6 @@ export function ProductForm({
           hint="Lower numbers come first. You can also reorder from the list."
         >
           <Input
-            className="bg-white dark:bg-white"
             id="sortOrder"
             type="number"
             inputMode="numeric"
@@ -369,7 +366,7 @@ export function ProductForm({
             <div className="flex gap-2">
               <Input
                 id="slug"
-                className="bg-white font-mono dark:bg-white"
+                className="font-mono"
                 aria-invalid={Boolean(errors.slug)}
                 aria-describedby="slug-hint"
                 {...register("slug", {

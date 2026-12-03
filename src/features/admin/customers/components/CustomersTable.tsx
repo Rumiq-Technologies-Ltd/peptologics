@@ -58,13 +58,7 @@ export function CustomersTable({ customers, tags, query, canExport }: CustomersT
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
           Search
-          <Input
-            type="search"
-            name="q"
-            className="bg-white dark:bg-white"
-            defaultValue={query.search}
-            placeholder="Name or email"
-          />
+          <Input type="search" name="q" defaultValue={query.search} placeholder="Name or email" />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
           Sort by

@@ -48,7 +48,6 @@ export function LabReportsTable({ summaries, initialNoCoaOnly = false }: LabRepo
           Search by name
           <Input
             type="search"
-            className="bg-white dark:bg-white"
             value={filters.search}
             onChange={(event) => setFilters((c) => ({ ...c, search: event.target.value }))}
             placeholder="Name or web address"

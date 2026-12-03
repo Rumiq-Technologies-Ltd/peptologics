@@ -106,3 +106,9 @@ export interface AdminActor {
   role: AdminRole;
   requestId: string;
 }
+
+/** A short success or error line shown under an order control. */
+export interface ControlMessage {
+  ok: boolean;
+  text: string;
+}

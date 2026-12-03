@@ -101,7 +101,7 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
           </label>
           <Input
             id={fieldId}
-            className="mt-1 bg-white dark:bg-white"
+            className="mt-1"
             value={draft}
             maxLength={MAX_TAG_LENGTH}
             onChange={(event) => setDraft(event.target.value)}

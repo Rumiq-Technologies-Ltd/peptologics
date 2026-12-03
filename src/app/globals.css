@@ -2,6 +2,15 @@
 @import "tw-animate-css";
 
 /*
+ * The site has no dark theme (D51). Tailwind v4's default `dark:` variant follows the
+ * computer's `prefers-color-scheme`, which turned inputs and outline buttons into grey
+ * translucent "disabled-looking" fills on dark-mode computers. Tie `dark:` to a `.dark`
+ * class instead; nothing sets it, so every `dark:` utility is inert until a real dark
+ * theme is built.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
  * PeptoLogics design tokens.
  *
  * Tailwind v4 is CSS-first: there is no tailwind.config.ts. Anything declared in
@@ -197,6 +206,8 @@
    * a few pixels and eliminates the shift entirely.
    */
   html {
+    /* Keeps native parts (select menus, date pickers, scrollbars, autofill) light too (D51). */
+    color-scheme: light;
     scrollbar-gutter: stable;
     -webkit-text-size-adjust: 100%;
   }

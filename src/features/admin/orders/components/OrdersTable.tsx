@@ -62,7 +62,6 @@ export function OrdersTable({ orders, months, canLoadOlder, initialStatus }: Ord
           Search
           <Input
             type="search"
-            className="bg-white dark:bg-white"
             value={filters.search}
             onChange={(event) => update("search", event.target.value)}
             placeholder="Order number, name or email"

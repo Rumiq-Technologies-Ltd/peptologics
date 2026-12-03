@@ -89,7 +89,6 @@ export function ProductsTable({ products }: ProductsTableProps) {
           Search by name
           <Input
             type="search"
-            className="bg-white dark:bg-white"
             value={filters.search}
             onChange={(event) => update("search", event.target.value)}
             placeholder="Name or web address"

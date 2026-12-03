@@ -51,7 +51,7 @@ export function CustomerNotes({ customerId, version, notes }: CustomerNotesProps
       </label>
       <Textarea
         id={fieldId}
-        className="mt-1 bg-white dark:bg-white"
+        className="mt-1"
         value={body}
         maxLength={MAX_CUSTOMER_NOTES_LENGTH}
         onChange={(event) => setBody(event.target.value)}

@@ -76,7 +76,7 @@ describe("Owner-only areas", () => {
   it.each([
     ["Staff", () => StaffPage()],
     ["Settings", () => SettingsPage()],
-    ["Discounts", () => DiscountsPage()],
+    ["Discounts", () => DiscountsPage({ searchParams: Promise.resolve({}) } as never)],
     ["New discount", () => NewDiscountPage()],
     [
       "Edit discount",

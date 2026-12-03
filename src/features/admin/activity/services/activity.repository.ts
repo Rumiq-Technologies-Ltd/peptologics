@@ -21,3 +21,16 @@ export interface AuditQueryResult {
 export interface ActivityRepository {
   queryMonth(query: AuditQuery): Promise<AuditQueryResult>;
 }
+
+/** What the activity screen needs to name a lab report: its lab and code. Null fields: none. */
+export interface CoaReportLabel {
+  labId: string | null;
+  reportCode: string | null;
+}
+
+export interface ActivityNameRepository {
+  /** One batch read by key. A report that is not found is simply absent from the map. */
+  getReportLabels(
+    reports: readonly { productId: string; reportId: string }[],
+  ): Promise<ReadonlyMap<string, CoaReportLabel>>;
+}

@@ -23,8 +23,14 @@ export function RecentActivity({ entries }: { entries: ActivityEntry[] | null })
             <ul className="divide-ink-200 divide-y text-sm">
               {entries.map((entry) => (
                 <li key={entry.id} className="space-y-0.5 p-4">
-                  <p>
-                    <span className="break-all">{entry.actorEmail}</span> · {entry.actionLabel}
+                  {/* One line per entry: a long line is cut, and the full text is on hover. */}
+                  <p
+                    className="truncate"
+                    title={[entry.actorEmail, entry.actionLabel, entry.subject]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  >
+                    <span>{entry.actorEmail}</span> · {entry.actionLabel}
                     {entry.subject ? <span className="font-medium"> {entry.subject}</span> : null}
                   </p>
                   <p className="admin-hint">

@@ -24,11 +24,6 @@ export default async function EditDiscountPage(props: PageProps<"/admin/discount
 
   return (
     <AdminPage width="form">
-      {saved === "1" ? (
-        <p role="status" className="mb-4 text-sm text-emerald-800">
-          Discount created.
-        </p>
-      ) : null}
       <DiscountForm
         discount={discount}
         catalog={catalog.choices}
@@ -36,6 +31,7 @@ export default async function EditDiscountPage(props: PageProps<"/admin/discount
           discount.kind === "products" ? targetWarnings(discount.targets, catalog.refs) : []
         }
         nowIso={new Date().toISOString()}
+        initialNotice={saved === "1" ? "Discount created." : undefined}
       />
     </AdminPage>
   );

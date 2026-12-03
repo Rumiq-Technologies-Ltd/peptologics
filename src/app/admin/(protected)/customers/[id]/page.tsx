@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 
 import { CustomerNotes } from "@/features/admin/customers/components/CustomerNotes";
-import { CustomerOwnerTools } from "@/features/admin/customers/components/CustomerOwnerTools";
+import {
+  CustomerDangerZone,
+  CustomerHeaderMenu,
+} from "@/features/admin/customers/components/CustomerOwnerTools";
 import { CustomerTags } from "@/features/admin/customers/components/CustomerTags";
 import {
   CustomerDetailsCard,
@@ -53,6 +56,7 @@ export default async function AdminCustomerPage(props: PageProps<"/admin/custome
             Customer since <LocalTime value={customer.firstInquiryAt} />
           </>
         }
+        actions={session.role === "owner" ? <CustomerHeaderMenu customerId={customer.id} /> : null}
       />
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
@@ -74,16 +78,19 @@ export default async function AdminCustomerPage(props: PageProps<"/admin/custome
             version={customer.version}
             notes={customer.notes}
           />
-          {session.role === "owner" ? (
-            <CustomerOwnerTools
-              customerId={customer.id}
-              customerName={customer.name}
-              customerEmail={customer.email}
-              orderCount={orders.length}
-            />
-          ) : null}
         </div>
       </div>
+
+      {session.role === "owner" ? (
+        <div className="mt-8">
+          <CustomerDangerZone
+            customerId={customer.id}
+            customerName={customer.name}
+            customerEmail={customer.email}
+            orderCount={orders.length}
+          />
+        </div>
+      ) : null}
     </AdminPage>
   );
 }

@@ -41,6 +41,7 @@ const SUMMARY: HomeSummary = {
       actionLabel: "Changed",
       subject: "Sample product",
       detail: null,
+      changes: [],
       href: null,
     },
   ],
@@ -179,6 +180,36 @@ describe("DashboardView", () => {
       "href",
       "/admin/orders",
     );
+  });
+
+  it("reads the recent activity as one line per entry, with the new wording and no raw ids", () => {
+    render(
+      <DashboardView
+        role="owner"
+        summary={{
+          ...SUMMARY,
+          recentChanges: [
+            {
+              ...SUMMARY.recentChanges![0]!,
+              id: "a2",
+              action: "coa_report_archived",
+              actionLabel: "Archived lab report",
+              subject: "Bioviridian COA9401 on PL3 30 mg",
+              changes: [],
+            },
+          ],
+        }}
+        withoutLabReport={0}
+        pause={NOT_PAUSED}
+      />,
+    );
+
+    const line = screen.getByText(/Archived lab report/).closest("p")!;
+    expect(line).toHaveTextContent(
+      "owner@example.com · Archived lab report Bioviridian COA9401 on PL3 30 mg",
+    );
+    expect(line.className).toContain("truncate");
+    expect(line.getAttribute("title")).toContain("Bioviridian COA9401");
   });
 
   it("shows an empty state when there are no inquiries", () => {

@@ -1,5 +1,17 @@
 import type { AdminRole } from "@/lib/admin/roles";
 
+/**
+ * One field that moved, in words a person can read. Built from the stored `changes` through a
+ * fixed allow-list (see `activityLabels`): a field that is not on the list never appears.
+ * `from` and `to` are both null when only the fact of a change is shown (the field holds free
+ * text or personal data), and `from` is null when there is no earlier value to show.
+ */
+export interface ActivityChange {
+  label: string;
+  from: string | null;
+  to: string | null;
+}
+
 export interface ActivityEntry {
   id: string;
   /** ISO 8601, UTC. */
@@ -13,8 +25,10 @@ export interface ActivityEntry {
   actionLabel: string;
   /** What it touched: a name or number where we know one. Null when there is none. */
   subject: string | null;
-  /** A short detail, for example "Editor → Owner". Null when there is none. */
+  /** A short detail, for example "Editor → Owner" or "version 5". Null when there is none. */
   detail: string | null;
+  /** The fields that moved and are safe to show. Empty when there are none. */
+  changes: ActivityChange[];
   /** The admin page for the item, when one exists. */
   href: string | null;
 }

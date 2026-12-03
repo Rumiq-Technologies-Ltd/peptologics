@@ -1,18 +1,26 @@
 import type { Metadata } from "next";
 
-import { DiscountsTable } from "@/features/admin/discounts/components/DiscountsTable";
-import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { DiscountsList } from "@/features/admin/discounts/components/DiscountsList";
 import { loadCatalogForDiscounts } from "@/features/admin/discounts/services/catalogChoices.server";
+import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
+import {
+  parseDiscountMethod,
+  parseDiscountStatus,
+} from "@/features/admin/discounts/utils/discountList";
 import { targetWarnings } from "@/features/discounts/utils/evaluate";
 import { requireAdmin } from "@/lib/admin/authorize.server";
-import { AdminPage } from "@/features/admin/components/AdminPage";
-import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Discounts" };
 
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 /** Owner only (D48). An Editor never reaches this page: they see the "Only the Owner" page. */
-export default async function AdminDiscountsPage() {
+export default async function AdminDiscountsPage(props: PageProps<"/admin/discounts">) {
   await requireAdmin({ role: "owner" });
+  const params = await props.searchParams;
   const [discounts, catalog] = await Promise.all([
     getDiscountAdmin().list(),
     loadCatalogForDiscounts(),
@@ -28,11 +36,15 @@ export default async function AdminDiscountsPage() {
 
   return (
     <AdminPage width="list">
-      <PageHeader
-        title="Discounts"
-        description="Discount codes and automatic discounts. One discount applies to each inquiry: the best automatic one, or the typed code if it is worth more. Turn a discount off instead of deleting it."
+      <DiscountsList
+        discounts={discounts}
+        warnings={warnings}
+        filters={{
+          status: parseDiscountStatus(first(params.status)),
+          method: parseDiscountMethod(first(params.method)),
+          search: (first(params.q) ?? "").slice(0, 100),
+        }}
       />
-      <DiscountsTable discounts={discounts} warnings={warnings} />
     </AdminPage>
   );
 }

@@ -5,9 +5,11 @@ import { useId, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Field } from "@/features/admin/components/Field";
 import { saveCustomerNotesAction } from "@/features/admin/customers/actions/customerActions";
 import { MAX_CUSTOMER_NOTES_LENGTH } from "@/features/admin/customers/validation/customer.schema";
-import { cn } from "@/utils/cn";
+import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
+import { notify } from "@/features/admin/utils/notify";
 
 interface CustomerNotesProps {
   customerId: string;
@@ -15,64 +17,59 @@ interface CustomerNotesProps {
   notes: string | null;
 }
 
-/** Staff-only note on a customer: one plain-text note, saved as a whole. Never shown to the customer. */
+/**
+ * Staff-only note on a customer: one plain-text note, saved as a whole with an explicit Save.
+ * Leaving the page with an unsaved note asks first. Never shown to the customer.
+ */
 export function CustomerNotes({ customerId, version, notes }: CustomerNotesProps) {
   const router = useRouter();
   const fieldId = useId();
   const [body, setBody] = useState(notes ?? "");
   const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const changed = useUnsavedChangesGuard(notes ?? "", body);
 
   function save(): void {
-    setMessage(null);
     startTransition(async () => {
       const result = await saveCustomerNotesAction(customerId, version, body);
-      setMessage({ ok: result.success, text: result.message });
-      if (result.success || (!result.success && result.code === "VERSION_CONFLICT")) {
-        router.refresh();
-      }
+      if (result.success) notify.success(result.message);
+      else notify.error(result.message);
+      if (result.success || result.code === "VERSION_CONFLICT") router.refresh();
     });
   }
 
   return (
     <section
-      className="border-ink-200 rounded-lg border bg-white p-5"
+      className="border-ink-200 rounded-xl border bg-white p-5"
       aria-labelledby="customer-notes"
     >
-      <h2 id="customer-notes" className="text-ink-950 text-base font-semibold">
+      <h2 id="customer-notes" className="admin-card-title">
         Staff notes
       </h2>
-      <p className="text-ink-600 mt-1 text-xs">
+      <p className="admin-hint mt-1">
         Only staff can see this. It is never shown to the customer or sent by email. Plain text.
       </p>
 
-      <label htmlFor={fieldId} className="mt-3 block text-sm font-medium">
-        Note
-      </label>
-      <Textarea
-        id={fieldId}
-        className="mt-1"
-        value={body}
-        maxLength={MAX_CUSTOMER_NOTES_LENGTH}
-        onChange={(event) => setBody(event.target.value)}
-        disabled={pending}
-        aria-describedby={`${fieldId}-count`}
-      />
+      <div className="mt-3">
+        <Field id={fieldId} label="Note">
+          <Textarea
+            id={fieldId}
+            value={body}
+            maxLength={MAX_CUSTOMER_NOTES_LENGTH}
+            onChange={(event) => setBody(event.target.value)}
+            disabled={pending}
+            aria-describedby={`${fieldId}-count`}
+          />
+        </Field>
+      </div>
       <div className="mt-2 flex items-center justify-between gap-3">
         <span id={`${fieldId}-count`} className="text-ink-600 text-xs">
           {body.length} / {MAX_CUSTOMER_NOTES_LENGTH}
+          {changed ? <span className="text-warning ml-2 font-medium">Unsaved</span> : null}
         </span>
-        <Button onClick={save} disabled={pending || body === (notes ?? "")}>
+        <Button onClick={save} disabled={pending || !changed}>
           {pending ? "Saving…" : "Save note"}
         </Button>
       </div>
-      <p
-        role="status"
-        aria-live="polite"
-        className={cn("mt-2 min-h-5 text-sm", message && !message.ok && "text-red-700")}
-      >
-        {message?.text}
-      </p>
     </section>
   );
 }

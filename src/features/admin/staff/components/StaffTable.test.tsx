@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
+const notify = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock("@/features/admin/utils/notify", () => ({ notify }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const actions = vi.hoisted(() => ({
@@ -61,38 +63,44 @@ beforeEach(() => {
     fn.mockResolvedValue({ success: true, message: "Done." });
 });
 
+async function openMenu(email: string): Promise<void> {
+  await userEvent.click(within(row(email)).getByRole("button", { name: `Actions for ${email}` }));
+}
+
 describe("StaffTable", () => {
-  it("shows email, role, status and created date, and no actions on your own row", () => {
+  it("shows person, role and status badges and the date, with no menu on your own row", () => {
     render(<StaffTable members={MEMBERS} />);
 
     expect(within(row("me@example.com")).getByText("(you)")).toBeInTheDocument();
     expect(within(row("me@example.com")).queryByRole("button")).not.toBeInTheDocument();
     expect(within(row("ed@example.com")).getByText("Editor")).toBeInTheDocument();
+    expect(within(row("ed@example.com")).getByText("Active")).toBeInTheDocument();
     expect(within(row("inv@example.com")).getByText("Invited")).toBeInTheDocument();
     expect(within(row("off@example.com")).getByText("Turned off")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Added" })).toBeInTheDocument();
   });
 
-  it("offers 'Send invitation again' only to someone still invited, and sends it without asking", async () => {
+  it("offers Resend invitation only to someone still invited, and sends it without asking", async () => {
     render(<StaffTable members={MEMBERS} />);
 
-    expect(
-      within(row("ed@example.com")).queryByRole("button", { name: "Send invitation again" }),
-    ).toBeNull();
-    await userEvent.click(
-      within(row("inv@example.com")).getByRole("button", { name: "Send invitation again" }),
-    );
+    await openMenu("ed@example.com");
+    expect(screen.queryByRole("menuitem", { name: "Resend invitation" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+
+    await openMenu("inv@example.com");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Resend invitation" }));
 
     await waitFor(() => expect(actions.resendInviteAction).toHaveBeenCalledWith("inv"));
-    expect(await screen.findByRole("status")).toHaveTextContent("Done.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Done."));
     expect(refresh).toHaveBeenCalled();
   });
 
   it("asks first before a role change, says it takes 30 minutes, and does nothing on Cancel", async () => {
     render(<StaffTable members={MEMBERS} />);
 
-    await userEvent.click(
-      within(row("ed@example.com")).getByRole("button", { name: "Make Owner" }),
-    );
+    await openMenu("ed@example.com");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Make Owner" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Make ed@example.com Owner?");
     expect(dialog).toHaveTextContent("within 30 minutes");
@@ -102,40 +110,46 @@ describe("StaffTable", () => {
     expect(actions.changeStaffRoleAction).not.toHaveBeenCalled();
   });
 
-  it("changes the role only after Confirm", async () => {
+  it("changes the role only after Confirm, and shows a toast once the server confirms", async () => {
     render(<StaffTable members={MEMBERS} />);
 
-    await userEvent.click(
-      within(row("ed@example.com")).getByRole("button", { name: "Make Owner" }),
-    );
+    await openMenu("ed@example.com");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Make Owner" }));
     await userEvent.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Change role" }),
     );
 
     await waitFor(() => expect(actions.changeStaffRoleAction).toHaveBeenCalledWith("ed", "owner"));
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Done."));
   });
 
-  it("asks first before turning someone off", async () => {
+  it("asks first before turning someone off, with a neutral (not red) confirm", async () => {
     render(<StaffTable members={MEMBERS} />);
 
-    await userEvent.click(within(row("ed@example.com")).getByRole("button", { name: "Turn off" }));
+    await openMenu("ed@example.com");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Turn off…" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Turn off ed@example.com?");
     expect(actions.turnOffStaffAction).not.toHaveBeenCalled();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    const confirm = within(dialog).getByRole("button", { name: "Turn off" });
+    expect(confirm.className).not.toMatch(/(^|\s)bg-(destructive|danger|red)/);
+    await userEvent.click(confirm);
     await waitFor(() => expect(actions.turnOffStaffAction).toHaveBeenCalledWith("ed"));
   });
 
-  it("turns someone back on with one click", async () => {
+  it("turns someone back on with one click and a toast", async () => {
     render(<StaffTable members={MEMBERS} />);
-    await userEvent.click(
-      within(row("off@example.com")).getByRole("button", { name: "Turn back on" }),
-    );
+
+    await openMenu("off@example.com");
+    expect(screen.queryByRole("menuitem", { name: /Make/ })).toBeNull();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Turn back on" }));
+
     await waitFor(() => expect(actions.turnOnStaffAction).toHaveBeenCalledWith("off"));
+    await waitFor(() => expect(notify.success).toHaveBeenCalled());
   });
 
-  it("shows a refusal from the server in an alert and does not refresh", async () => {
+  it("shows a refusal from the server (such as the last Owner guard) as an error toast and does not refresh", async () => {
     actions.turnOffStaffAction.mockResolvedValue({
       success: false,
       code: "VALIDATION_FAILED",
@@ -143,12 +157,21 @@ describe("StaffTable", () => {
     });
     render(<StaffTable members={MEMBERS} />);
 
-    await userEvent.click(within(row("ed@example.com")).getByRole("button", { name: "Turn off" }));
+    await openMenu("ed@example.com");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Turn off…" }));
     await userEvent.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn off" }),
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("at least one active Owner");
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith("There must always be at least one active Owner."),
+    );
+    expect(notify.success).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("says so when there is no staff", () => {
+    render(<StaffTable members={[]} />);
+    expect(screen.getByText("No staff yet")).toBeInTheDocument();
   });
 });

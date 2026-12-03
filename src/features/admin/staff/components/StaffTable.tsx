@@ -2,17 +2,27 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertCircleIcon, CheckCircle2Icon } from "lucide-react";
+import { UsersIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/features/admin/components/ConfirmDialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DataTable,
+  DataTableBody,
+  DataTableCell,
+  DataTableEmpty,
+  DataTableHeadCell,
+  DataTableHeader,
+  DataTableRow,
+  DataTableRowActions,
+} from "@/features/admin/components/DataTable";
+import {
+  RowActionsButton,
+  RowActionsMenu,
+  RowActionsSeparator,
+} from "@/features/admin/components/RowActionsMenu";
+import { StatusBadge } from "@/features/admin/components/StatusBadge";
+import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 import {
   changeStaffRoleAction,
   resendInviteAction,
@@ -20,28 +30,34 @@ import {
   turnOnStaffAction,
 } from "@/features/admin/staff/actions/staffActions";
 import type { StaffActionResult, StaffMember } from "@/features/admin/staff/types";
-import { LocalTime } from "@/features/admin/orders/components/LocalTime";
+import { notify } from "@/features/admin/utils/notify";
 import type { AdminRole } from "@/lib/admin/roles";
 
-import { ROLE_LABEL, STATUS_LABEL, TAKES_EFFECT_NOTE, roleLabel } from "./staffLabels";
+import { ROLE_LABEL, TAKES_EFFECT_NOTE, roleLabel } from "./staffLabels";
 
 type Pending =
   { kind: "role"; member: StaffMember; to: AdminRole } | { kind: "off"; member: StaffMember };
 
-/** The staff list with its row actions. Role changes and turning someone off ask first. */
+/**
+ * The staff list. Resend and turn back on happen at once, with a toast once the server confirms.
+ * A role change and turning someone off ask first, because they sign the person out; neither is
+ * irreversible, so the confirm is neutral, not red.
+ */
 export function StaffTable({ members }: { members: StaffMember[] }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<StaffActionResult | null>(null);
 
   async function run(call: () => Promise<StaffActionResult>): Promise<void> {
     setBusy(true);
-    setResult(null);
     try {
       const outcome = await call();
-      setResult(outcome);
-      if (outcome.success) router.refresh();
+      if (outcome.success) {
+        notify.success(outcome.message);
+        router.refresh();
+      } else {
+        notify.error(outcome.message);
+      }
     } finally {
       setBusy(false);
       setConfirming(null);
@@ -58,160 +74,111 @@ export function StaffTable({ members }: { members: StaffMember[] }) {
   }
 
   return (
-    <section aria-labelledby="staff-heading">
-      <h2 id="staff-heading" className="text-ink-950 text-lg font-semibold">
-        Staff
-      </h2>
-
-      <div aria-live="polite" className="mt-2">
-        {result ? (
-          <p
-            role={result.success ? "status" : "alert"}
-            className={
-              result.success
-                ? "flex items-start gap-2 rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-900"
-                : "flex items-start gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900"
-            }
-          >
-            {result.success ? (
-              <CheckCircle2Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            )}
-            {result.message}
-          </p>
-        ) : null}
-      </div>
-
-      {members.length === 0 ? (
-        <p className="text-ink-700 mt-3 text-sm">No staff yet. Invite someone above.</p>
-      ) : (
-        <div className="border-ink-200 mt-3 overflow-x-auto rounded-lg border bg-white">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Staff accounts</caption>
-            <thead className="bg-ink-50 text-ink-700">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Email
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Role
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Status
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  Created
-                </th>
-                <th scope="col" className="px-4 py-3 font-medium">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-ink-200 divide-y">
-              {members.map((member) => (
-                <tr key={member.id}>
-                  <th scope="row" className="text-ink-950 px-4 py-3 font-medium break-all">
-                    {member.email}
-                    {member.isYou ? <span className="text-ink-600 font-normal"> (you)</span> : null}
-                  </th>
-                  <td className="px-4 py-3">{roleLabel(member.role)}</td>
-                  <td className="px-4 py-3">{STATUS_LABEL[member.status]}</td>
-                  <td className="px-4 py-3">
-                    {member.createdAt ? <LocalTime value={member.createdAt} /> : "—"}
-                  </td>
-                  <td className="px-4 py-3">
-                    {member.isYou ? null : (
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {member.status === "invited" ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
+    <>
+      <DataTable className="min-w-[40rem]">
+        <DataTableHeader>
+          <DataTableHeadCell>Person</DataTableHeadCell>
+          <DataTableHeadCell>Role</DataTableHeadCell>
+          <DataTableHeadCell>Status</DataTableHeadCell>
+          <DataTableHeadCell>Added</DataTableHeadCell>
+          <DataTableHeadCell className="w-12">
+            <span className="sr-only">Actions</span>
+          </DataTableHeadCell>
+        </DataTableHeader>
+        <DataTableBody>
+          {members.length === 0 ? (
+            <DataTableEmpty
+              columns={5}
+              icon={UsersIcon}
+              title="No staff yet"
+              description="Use Invite staff to add the first person."
+            />
+          ) : (
+            members.map((member) => (
+              <DataTableRow key={member.id} aria-label={member.email}>
+                <DataTableCell className="text-ink-950 font-medium break-all">
+                  {member.email}
+                  {member.isYou ? <span className="text-ink-600 font-normal"> (you)</span> : null}
+                </DataTableCell>
+                <DataTableCell>
+                  <Badge variant="outline">{roleLabel(member.role)}</Badge>
+                </DataTableCell>
+                <DataTableCell>
+                  <StatusBadge domain="staff" status={member.status} />
+                </DataTableCell>
+                <DataTableCell className="text-ink-700">
+                  {member.createdAt ? <LocalTime value={member.createdAt} /> : "—"}
+                </DataTableCell>
+                <DataTableRowActions>
+                  {member.isYou ? null : (
+                    <RowActionsMenu label={`Actions for ${member.email}`}>
+                      {member.status === "invited" ? (
+                        <RowActionsButton
+                          disabled={busy}
+                          onSelect={() => void run(() => resendInviteAction(member.id))}
+                        >
+                          Resend invitation
+                        </RowActionsButton>
+                      ) : null}
+                      {member.status !== "off" ? (
+                        <>
+                          <RowActionsButton
                             disabled={busy}
-                            onClick={() => run(() => resendInviteAction(member.id))}
+                            onSelect={() =>
+                              setConfirming({
+                                kind: "role",
+                                member,
+                                to: member.role === "owner" ? "editor" : "owner",
+                              })
+                            }
                           >
-                            Send invitation again
-                          </Button>
-                        ) : null}
-                        {member.status !== "off" ? (
-                          <>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() =>
-                                setConfirming({
-                                  kind: "role",
-                                  member,
-                                  to: member.role === "owner" ? "editor" : "owner",
-                                })
-                              }
-                            >
-                              Make {member.role === "owner" ? "Editor" : "Owner"}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => setConfirming({ kind: "off", member })}
-                            >
-                              Turn off
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
+                            Make {member.role === "owner" ? "Editor" : "Owner"}
+                          </RowActionsButton>
+                          <RowActionsSeparator />
+                          <RowActionsButton
                             disabled={busy}
-                            onClick={() => run(() => turnOnStaffAction(member.id))}
+                            onSelect={() => setConfirming({ kind: "off", member })}
                           >
-                            Turn back on
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+                            Turn off…
+                          </RowActionsButton>
+                        </>
+                      ) : (
+                        <RowActionsButton
+                          disabled={busy}
+                          onSelect={() => void run(() => turnOnStaffAction(member.id))}
+                        >
+                          Turn back on
+                        </RowActionsButton>
+                      )}
+                    </RowActionsMenu>
+                  )}
+                </DataTableRowActions>
+              </DataTableRow>
+            ))
+          )}
+        </DataTableBody>
+      </DataTable>
 
-      <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {confirming?.kind === "role"
-                ? `Make ${confirming.member.email} ${ROLE_LABEL[confirming.to]}?`
-                : `Turn off ${confirming?.member.email ?? ""}?`}
-            </DialogTitle>
-            <DialogDescription>
-              {confirming?.kind === "off"
-                ? "They will not be able to sign in until you turn them back on. "
-                : ""}
-              {TAKES_EFFECT_NOTE}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirming(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant={confirming?.kind === "off" ? "destructive" : "default"}
-              disabled={busy}
-              onClick={() => void confirm()}
-            >
-              {confirming?.kind === "off" ? "Turn off" : "Change role"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </section>
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title={
+          confirming?.kind === "role"
+            ? `Make ${confirming.member.email} ${ROLE_LABEL[confirming.to]}?`
+            : `Turn off ${confirming?.member.email ?? ""}?`
+        }
+        description={
+          <>
+            {confirming?.kind === "off"
+              ? "They will not be able to sign in until you turn them back on. "
+              : ""}
+            {TAKES_EFFECT_NOTE}
+          </>
+        }
+        confirmLabel={confirming?.kind === "off" ? "Turn off" : "Change role"}
+        busy={busy}
+        onConfirm={() => void confirm()}
+      />
+    </>
   );
 }

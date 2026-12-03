@@ -94,8 +94,8 @@ export function ActivityList({ entries, now }: { entries: ActivityEntry[]; now: 
                   <DataTableCell className="text-ink-700 whitespace-nowrap">
                     <RelativeTime value={entry.timestamp} />
                   </DataTableCell>
-                  <DataTableCell>
-                    <span className="break-all">{entry.actorEmail}</span>
+                  <DataTableCell className="whitespace-nowrap">
+                    <span>{entry.actorEmail}</span>
                     {entry.actorRole ? (
                       <Badge variant="outline" className="ml-2 align-middle">
                         {entry.actorRole === "owner" ? "Owner" : "Editor"}

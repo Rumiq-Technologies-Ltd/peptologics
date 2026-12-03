@@ -20,7 +20,6 @@ export default async function AdminStaffPage() {
       <PageHeader
         title="Staff"
         description="Invite people, change their role, or turn them off. A role change or turn-off signs the person out everywhere and takes effect within 30 minutes."
-        className="mb-0"
       />
 
       {!result ? (

@@ -170,7 +170,6 @@ export function DiscountForm({ discount, catalog, warnings = [], nowIso }: Disco
             </span>
           ) : null
         }
-        className="mb-0"
       />
 
       <div id={SUMMARY_ID} tabIndex={-1} aria-live="polite" className="outline-none">

@@ -24,7 +24,6 @@ export default async function AdminUiKitPage() {
       <PageHeader
         title="UI kit"
         description="Every admin primitive and shared component with its states. For review on staging; not available on the live site."
-        className="mb-0"
       />
       <UiKitPrimitives />
       <UiKitComponents />

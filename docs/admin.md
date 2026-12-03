@@ -98,6 +98,45 @@ Passwords and codes never reach the site, so they cannot be logged.
 The site calls Cognito through its IAM role (no keys); the exact permissions are in
 [deployment.md](./deployment.md#staff-management-cognito-permission).
 
+## Design system and shell (D51, Phase 1)
+
+The admin looks and behaves the same everywhere because every page is built from one set of parts. Always
+light: nothing in the admin uses `dark:` (a test enforces it for the shell, the shared components and the new
+primitives).
+
+- **Tokens** (`src/app/globals.css`): the site's tokens plus `disabled`, `info` and `neutral-pill`, and the admin
+  type styles as classes: `admin-page-title`, `admin-section-title`, `admin-card-title`, `admin-label`,
+  `admin-hint`, `admin-table-heading`, `admin-kpi`, `admin-data` (Plex Mono).
+- **Primitives** (`src/components/ui`): `card`, `table`, `select`, `dropdown-menu`, `tabs`, `switch`,
+  `radio-group`, `tooltip`, `alert`, on top of the existing ones.
+- **Shared components** (`src/features/admin/components`): `AdminPage` (`list` = `max-w-6xl`, `form` =
+  `max-w-4xl`) and `PageHeader` on every page; `StatusBadge`; `DataTable`; `FilterBar`, `SearchInput`,
+  `StatusTabs`; `EmptyState`; `MetricCard`; `Field`, `FormSection`, `StickySaveBar`; `ConfirmDialog`;
+  `RowActionsMenu`.
+- **One status map** (`constants/statusTone.ts`): label and tone for every order, product, discount and staff
+  status plus "No COA" and "Hidden". It is typed from the existing status types, so adding a status without
+  giving it a tone is a compile error. Red is for destructive actions only; amber means attention.
+- **`DataTable` is a set of composable server-safe pieces**, with no function props. The main cell holds a real
+  `<Link>` (`DataTableRowLink`) whose `::after` covers the row (the row is `relative`), so the whole row is
+  clickable with no JavaScript and keyboard users get an ordinary link. Anything else clickable in a row goes in
+  `DataTableRowActions` or `DataTableInteractive` (`relative z-10`).
+- **Toasts:** `notify.success / info / error` (`utils/notify.ts`); the admin root layout mounts the `Toaster`.
+- **Reversible single-field choices** (`hooks/useReversibleAction`): the control shows the new value at once, the
+  success toast (with **Undo**) appears only after the server confirms, a failure puts the previous value back
+  with an error toast, and Undo runs the reverse through the same path.
+- **Unsaved changes** (`hooks/useUnsavedChangesGuard`): compares the saved and current values, so it warns only
+  after a real change. It covers the browser prompt and in-app links; the browser's Back button inside the app
+  cannot be intercepted reliably in the App Router.
+- **Shell:** a white 248px sidebar from `lg` (a drawer below it) with the groups Dashboard · Sales · Catalog ·
+  Website · Administration (`constants/adminNav.ts`, role gating by `minRole`; a group with nothing visible
+  hides its label), and a 56px top bar with the section name (taken from the path and the nav data, nothing
+  more), "View site" and the user menu (email, role with one line on what it allows, Sign out). The
+  full title lives in each page's `PageHeader`. "Home" is now **Dashboard** (the URL is still `/admin`).
+- **`/admin/ui-kit`:** Owner only, and a 404 whenever `APP_ENV` is `production`. Not in the sidebar. It lists every
+  primitive and shared component with its states for review on staging.
+
+Pages keep their own tables, filters, forms and badges until their phase; Phase 1 changed their frame only.
+
 ## Activity (Phase 6)
 
 `/admin/activity`, **Owner only**. Reads the audit log (below), read only: **when**, **who** (staff email),

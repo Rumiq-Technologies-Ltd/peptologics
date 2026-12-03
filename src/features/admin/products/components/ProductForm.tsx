@@ -192,7 +192,6 @@ export function ProductForm({
       <PageHeader
         title={current ? current.name : "Add product"}
         back={{ label: "Back to products", href: "/admin/products" }}
-        className="mb-0"
       />
 
       <div id={SUMMARY_ID} tabIndex={-1} aria-live="polite" className="outline-none">

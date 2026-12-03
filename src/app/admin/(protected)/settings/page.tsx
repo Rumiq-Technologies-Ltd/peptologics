@@ -21,7 +21,6 @@ export default async function AdminSettingsPage() {
       <PageHeader
         title="Settings"
         description="Basic settings for the site. Each section saves on its own, is live at once and refreshes on the public pages within about a minute. Every change is recorded in Activity."
-        className="mb-0"
       />
 
       <StoreDetailsForm group={overview.store} fallbackEmail={overview.fallback.contactEmail} />

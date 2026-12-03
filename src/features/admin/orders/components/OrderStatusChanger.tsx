@@ -10,26 +10,42 @@ import {
   ORDER_STATUSES,
   type OrderStatus,
 } from "@/features/admin/orders/types";
+import type { ControlMessage } from "@/features/admin/orders/types";
 import { cn } from "@/utils/cn";
 
 interface OrderStatusChangerProps {
   orderId: string;
   version: number;
   status: OrderStatus;
+  /** Message to show on mount: the parent keeps it across the remount a new version causes. */
+  initialMessage?: ControlMessage | null;
+  /** Reports each message so the parent can hand it back after the remount. */
+  onMessage?: (message: ControlMessage | null) => void;
 }
 
 /** Moves an order to any status (D41). The version makes a stale save fail instead of overwriting. */
-export function OrderStatusChanger({ orderId, version, status }: OrderStatusChangerProps) {
+export function OrderStatusChanger({
+  orderId,
+  version,
+  status,
+  initialMessage = null,
+  onMessage,
+}: OrderStatusChangerProps) {
   const router = useRouter();
   const [selected, setSelected] = useState<OrderStatus>(status);
   const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useState<ControlMessage | null>(initialMessage);
+
+  function report(next: ControlMessage | null): void {
+    setMessage(next);
+    onMessage?.(next);
+  }
 
   function save(): void {
-    setMessage(null);
+    report(null);
     startTransition(async () => {
       const result = await changeOrderStatusAction(orderId, version, selected);
-      setMessage({ ok: result.success, text: result.message });
+      report({ ok: result.success, text: result.message });
       if (result.success || result.code === "VERSION_CONFLICT") router.refresh();
     });
   }

@@ -1332,8 +1332,9 @@ one Query, and saved in one transaction with its audit item, exactly as Content 
 change.
 
 - **Fallbacks, never failures.** A missing, unreadable or unreachable group gives the value from the code (compliance, empty
-  store details, not paused) or from Amplify (`NEXT_PUBLIC_CONTACT_EMAIL`, `INQUIRY_NOTIFICATION_TO`). The per-send reads have a
-  1.5 second timeout. A pause that cannot be read means "not paused", so an outage never blocks an inquiry.
+  store details, not paused) or from Amplify (`NEXT_PUBLIC_CONTACT_EMAIL`, `INQUIRY_NOTIFICATION_TO`). Every read waits 2.5 seconds, then retries
+  once for 1.5 seconds (4 seconds at most), because the first request after a deploy is a cold start; the pause check on
+  submit uses the same retry. A pause that cannot be read means "not paused", so an outage never blocks an inquiry.
 - **Recipients need a test.** A list is saved only after SES accepted a test email for exactly that list, proven by a marker
   item for the version it was tested against, valid 15 minutes and used up by the save that bumps the version (the app role cannot delete settings items, so nothing is deleted). Test emails are limited to 5 an hour. Accepted is not delivered, and the screen says so.
 - **The pause is enforced on the server**, in both services, with its own error code (`INQUIRIES_PAUSED`, 503), before the rate

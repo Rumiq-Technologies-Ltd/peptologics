@@ -27,6 +27,7 @@ function service(listGroups: () => Promise<Item[]>, timeoutMs = 50) {
     envRecipients: ENV_RECIPIENTS,
     now: () => NOW,
     timeoutMs,
+    retryTimeoutMs: timeoutMs,
   });
 }
 
@@ -79,5 +80,45 @@ describe("pause and public values", () => {
       reminderDays: 30,
       ackVersion: 1,
     });
+  });
+});
+
+describe("cold start retry", () => {
+  const slow = () => new Promise<Item[]>(() => undefined);
+
+  it("retries once after a timeout and uses the saved values", async () => {
+    const listGroups = vi
+      .fn<() => Promise<Item[]>>()
+      .mockImplementationOnce(slow)
+      .mockResolvedValueOnce([item("pause", { enabled: true, message: "Away", ends_at: "" })]);
+
+    const s = service(listGroups, 20);
+
+    expect(await s.getPause()).toMatchObject({ active: true, message: "Away" });
+    expect(listGroups).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a failed read too, for recipients and public values", async () => {
+    const listGroups = vi
+      .fn<() => Promise<Item[]>>()
+      .mockRejectedValueOnce(new Error("cold"))
+      .mockResolvedValue([item("recipients", { addresses: ["saved@peptologics.com"] })]);
+
+    expect(await service(listGroups, 20).getRecipients()).toEqual(["saved@peptologics.com"]);
+  });
+
+  it("falls back after one retry only, to not paused and the built-in recipients", async () => {
+    const listGroups = vi.fn<() => Promise<Item[]>>().mockImplementation(slow);
+    const s = service(listGroups, 20);
+
+    expect((await s.getPause()).active).toBe(false);
+    expect(await s.getRecipients()).toEqual(ENV_RECIPIENTS);
+    expect(listGroups).toHaveBeenCalledTimes(4); // two reads, two attempts each
+  });
+
+  it("does not retry a read that succeeds", async () => {
+    const listGroups = vi.fn<() => Promise<Item[]>>().mockResolvedValue([]);
+    await service(listGroups, 20).getPublic();
+    expect(listGroups).toHaveBeenCalledTimes(1);
   });
 });

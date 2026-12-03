@@ -1,11 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { PauseCircleIcon } from "lucide-react";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { SettingsActionResult } from "@/features/admin/settings/actions/actionResult";
 import { saveSettingsAction } from "@/features/admin/settings/actions/settingsActions";
@@ -17,12 +21,15 @@ import { pauseSchema, type PauseSettings } from "@/features/settings/validation/
 import {
   ConfirmDialog,
   focusSoon,
+  reportOutcome,
   ResultNote,
   SavedStatus,
   serverFieldErrors,
   SettingsCard,
 } from "./SettingsParts";
 import { Field } from "@/features/admin/components/Field";
+import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
+import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 
 const SUMMARY_ID = "settings-pause-summary";
 
@@ -52,6 +59,7 @@ function formFrom(content: PauseSettings): PauseSettings {
  */
 export function PauseForm({ group: initial }: { group: GroupEdit<"pause"> }) {
   const [group, setGroup] = useState(initial);
+  const [baseline, setBaseline] = useState(() => formFrom(initial.content));
   const [result, setResult] = useState<SettingsActionResult | null>(null);
   const [pending, setPending] = useState<PauseSettings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -69,7 +77,9 @@ export function PauseForm({ group: initial }: { group: GroupEdit<"pause"> }) {
   } = form;
 
   const active = derivePause(group.content, new Date()).active;
-  const enabled = useWatch({ control, name: "enabled" });
+  const values = useWatch({ control });
+  const enabled = values.enabled;
+  const changed = useUnsavedChangesGuard(baseline, values);
 
   async function send(values: PauseSettings, confirmed: boolean): Promise<void> {
     setSaving(true);
@@ -84,6 +94,7 @@ export function PauseForm({ group: initial }: { group: GroupEdit<"pause"> }) {
       if (outcome.success) {
         const saved = outcome.group as GroupEdit<"pause">;
         setGroup(saved);
+        setBaseline(formFrom(saved.content));
         reset(formFrom(saved.content));
       } else {
         for (const [path, message] of serverFieldErrors(outcome)) {
@@ -91,7 +102,8 @@ export function PauseForm({ group: initial }: { group: GroupEdit<"pause"> }) {
         }
       }
       setResult(outcome);
-      focusSoon(SUMMARY_ID);
+      reportOutcome(outcome);
+      if (!outcome.success) focusSoon(SUMMARY_ID);
     } finally {
       setSaving(false);
     }
@@ -113,18 +125,38 @@ export function PauseForm({ group: initial }: { group: GroupEdit<"pause"> }) {
       title="Pause inquiries"
       description="Use this for holidays or when nobody can answer. The site, the cart and browsing keep working; the inquiry and contact forms show your message and send nothing."
     >
+      {active ? (
+        <Alert tone="warning" role="status">
+          <PauseCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p>
+            <strong>Inquiries are paused</strong>{" "}
+            {group.content.ends_at ? (
+              <>
+                until <LocalTime value={group.content.ends_at} />.
+              </>
+            ) : (
+              "until you switch the pause off."
+            )}
+          </p>
+        </Alert>
+      ) : (
+        <p className="text-sm font-semibold" role="status">
+          Inquiries are on.
+        </p>
+      )}
       <SavedStatus group={group} />
-      <p className="text-sm font-semibold" role="status">
-        {active ? "Inquiries are paused now." : "Inquiries are on."}
-      </p>
       <ResultNote result={result} id={SUMMARY_ID} />
       <form onSubmit={onSubmit} noValidate className="space-y-5">
-        <div className="flex items-center gap-2">
-          <input id="pause-enabled" type="checkbox" className="size-4" {...register("enabled")} />
-          <label htmlFor="pause-enabled" className="text-sm font-medium">
-            Pause inquiries
-          </label>
-        </div>
+        <Controller
+          control={control}
+          name="enabled"
+          render={({ field }) => (
+            <div className="flex items-center gap-3">
+              <Switch id="pause-enabled" checked={field.value} onCheckedChange={field.onChange} />
+              <Label htmlFor="pause-enabled">Pause inquiries</Label>
+            </div>
+          )}
+        />
         <Field
           id="pause-message"
           label="Message visitors see"
@@ -153,9 +185,19 @@ export function PauseForm({ group: initial }: { group: GroupEdit<"pause"> }) {
             {...register("ends_at")}
           />
         </Field>
-        <Button type="submit" disabled={saving}>
-          {saving ? "Saving…" : enabled ? "Save and pause inquiries" : "Save"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={saving}>
+            {saving ? "Saving…" : enabled && !active ? "Save and pause inquiries" : "Save"}
+          </Button>
+          {changed ? (
+            <>
+              <span className="text-warning text-xs font-medium">Unsaved changes</span>
+              <Button type="button" variant="ghost" onClick={() => reset(baseline)}>
+                Discard
+              </Button>
+            </>
+          ) : null}
+        </div>
       </form>
       <ConfirmDialog
         open={pending !== null}

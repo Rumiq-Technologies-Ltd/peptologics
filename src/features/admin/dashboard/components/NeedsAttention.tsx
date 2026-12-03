@@ -95,7 +95,7 @@ export function NeedsAttention({
                 ? "Visitors cannot send inquiries. Open Settings to switch them back on."
                 : "Visitors cannot send inquiries. Ask the Owner to switch them back on."
             }
-            href={isOwner ? "/admin/settings" : undefined}
+            href={isOwner ? "/admin/settings/inquiries" : undefined}
             tone="attention"
           />
         ) : null}

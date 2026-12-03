@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { Badge } from "@/components/ui/badge";
-import { LocalTime } from "@/features/admin/orders/components/LocalTime";
-import { OrderActionsColumn } from "@/features/admin/orders/components/OrderActionsColumn";
-import { OrderStatusBadge } from "@/features/admin/orders/components/OrderStatusBadge";
+import { OrderHeader } from "@/features/admin/orders/components/OrderHeader";
+import { OrderNotes } from "@/features/admin/orders/components/OrderNotes";
 import {
   OrderCustomerCard,
   OrderEmailCard,
@@ -15,7 +13,6 @@ import { ORDER_NUMBER_PATTERN } from "@/features/admin/orders/validation/order.s
 import { recordAudit } from "@/features/admin/services/audit.service";
 import { requestId, requireAdmin } from "@/lib/admin/authorize.server";
 import { AdminPage } from "@/features/admin/components/AdminPage";
-import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -41,29 +38,15 @@ export default async function AdminOrderPage(props: PageProps<"/admin/orders/[or
 
   return (
     <AdminPage width="list">
-      <PageHeader
-        title={order.orderNumber}
-        back={{ label: "All orders", href: "/admin/orders" }}
-        description={
-          <>
-            Received <LocalTime value={order.createdAt} />
-          </>
-        }
-        actions={
-          <>
-            <OrderStatusBadge status={order.status} />
-            {order.deletedAt ? <Badge variant="outline">Hidden as test / spam</Badge> : null}
-          </>
-        }
-      />
+      <OrderHeader order={order} />
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
           <OrderCustomerCard order={order} />
           <OrderLinesCard order={order} lines={lines} />
           <OrderEmailCard notifications={notifications} />
         </div>
-        <OrderActionsColumn order={order} notes={notes} />
+        <OrderNotes orderId={order.id} notes={notes} />
       </div>
     </AdminPage>
   );

@@ -207,7 +207,7 @@ export function OrdersList({ orders, query }: OrdersListProps) {
               visible.map((order) => (
                 <DataTableRow
                   key={order.id}
-                  className={cn(order.deletedAt && "bg-ink-50/70 text-ink-500")}
+                  className={cn(order.deletedAt && "bg-ink-50/70 text-ink-600")}
                 >
                   <DataTableCell mono className="whitespace-nowrap">
                     <div className="flex flex-wrap items-center gap-2">
@@ -219,7 +219,7 @@ export function OrdersList({ orders, query }: OrdersListProps) {
                   </DataTableCell>
                   <DataTableCell label="Customer">
                     <div className="font-medium">{order.customerName}</div>
-                    <div className="text-ink-500 text-xs">{order.email}</div>
+                    <div className="text-ink-600 text-xs">{order.email}</div>
                   </DataTableCell>
                   <DataTableCell label="Items" hideOnPhone align="right" mono>
                     {order.itemCount}

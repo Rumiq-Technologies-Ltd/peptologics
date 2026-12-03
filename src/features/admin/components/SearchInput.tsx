@@ -44,7 +44,7 @@ export function SearchInput({
       </label>
       <SearchIcon
         aria-hidden="true"
-        className="text-ink-500 pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+        className="text-ink-600 pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
       />
       <Input
         id={id}
@@ -60,7 +60,7 @@ export function SearchInput({
           type="button"
           aria-label="Clear search"
           onClick={() => change("")}
-          className="text-ink-500 hover:text-ink-950 focus-visible:ring-ring absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-md outline-none focus-visible:ring-[3px]"
+          className="text-ink-600 hover:text-ink-950 focus-visible:ring-ring absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-md outline-none focus-visible:ring-[3px]"
         >
           <XIcon aria-hidden="true" className="size-4" />
         </button>

@@ -658,7 +658,8 @@ html[data-motion="on"] [data-reveal]:not([data-revealed]) .process-rail {
   .admin-hint {
     font-size: 0.8125rem;
     line-height: 1.4;
-    color: var(--color-ink-500);
+    /* ink-600: ink-500 is under 4.5:1 on the admin's grey page background. */
+    color: var(--color-ink-600);
   }
   .admin-table-heading {
     font-size: 0.75rem;
@@ -678,5 +679,32 @@ html[data-motion="on"] [data-reveal]:not([data-revealed]) .process-rail {
   .admin-data {
     font-family: var(--font-mono);
     font-size: 0.8125rem;
+  }
+}
+
+/*
+ * Phone touch targets in the admin: the main controls are at least 44px tall (and icon buttons
+ * 44px wide), as WCAG 2.2 advises for touch. Scoped to the admin frame, so the public site and
+ * desktop sizes are untouched. Switches keep their drawn size; only the area that reacts grows.
+ */
+@media (max-width: 639px) {
+  #admin-main
+    :is(button, input:not([type="checkbox"], [type="radio"]), select, textarea, [role="combobox"]),
+  #admin-main button[data-size^="icon"],
+  header :is(a, button) {
+    min-height: 2.75rem;
+  }
+  #admin-main button[data-size^="icon"],
+  header button[aria-label] {
+    min-width: 2.75rem;
+  }
+  #admin-main [role="switch"] {
+    position: relative;
+    min-height: 0;
+  }
+  #admin-main [role="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
   }
 }

@@ -82,7 +82,7 @@ function SortableProductRow({
       className={cn(
         "bg-white",
         isDragging && "bg-brand-50 shadow-panel relative z-20",
-        product.status === "archived" && "text-ink-500",
+        product.status === "archived" && "text-ink-600",
       )}
     >
       <DataTableCell className="w-24">
@@ -114,7 +114,7 @@ function SortableProductRow({
         label="Web address"
         hideOnPhone
         mono
-        className="text-ink-500 max-w-48 truncate"
+        className="text-ink-600 max-w-48 truncate"
       >
         {product.slug}
       </DataTableCell>

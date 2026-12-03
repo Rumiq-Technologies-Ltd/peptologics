@@ -209,7 +209,7 @@ export function LabReportsList({ summaries, tab, search }: LabReportsListProps) 
                 return (
                   <DataTableRow
                     key={product.id}
-                    className={cn(product.status === "archived" && "bg-ink-50/70 text-ink-500")}
+                    className={cn(product.status === "archived" && "bg-ink-50/70 text-ink-600")}
                   >
                     <DataTableCell>
                       <DataTableRowLink href={`/admin/lab-reports/${product.id}`}>

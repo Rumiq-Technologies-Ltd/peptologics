@@ -153,7 +153,7 @@ export function OrderHeader({ order }: { order: AdminOrder }) {
               disabled={statusChange.pending}
             >
               <SelectTrigger aria-label="Order status" className="w-44">
-                <span className="text-ink-500">Status:</span>
+                <span className="text-ink-600">Status:</span>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">

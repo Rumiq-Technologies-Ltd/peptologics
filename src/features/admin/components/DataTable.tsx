@@ -83,6 +83,7 @@ export function DataTableCell({
   label,
   hideOnPhone = false,
   className,
+  children,
   ...props
 }: ComponentProps<typeof TableCell> & {
   align?: "left" | "right";
@@ -101,12 +102,19 @@ export function DataTableCell({
         // On a phone every cell is its own line; a labelled one puts its name on the left.
         "max-sm:block max-sm:h-auto max-sm:border-0 max-sm:px-0 max-sm:py-0.5 max-sm:text-left",
         label &&
-          "max-sm:before:text-ink-500 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:text-right max-sm:before:shrink-0 max-sm:before:text-xs max-sm:before:font-normal max-sm:before:content-[attr(data-label)]",
+          "max-sm:before:text-ink-600 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:text-right max-sm:before:shrink-0 max-sm:before:text-xs max-sm:before:font-normal max-sm:before:content-[attr(data-label)]",
         hideOnPhone && "max-sm:hidden",
         className,
       )}
       {...props}
-    />
+    >
+      {/* One block for the value, so a two-line value (a name and an email) stays together in the card. */}
+      {label ? (
+        <span className="contents max-sm:block max-sm:min-w-0 max-sm:text-right">{children}</span>
+      ) : (
+        children
+      )}
+    </TableCell>
   );
 }
 

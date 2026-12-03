@@ -157,7 +157,7 @@ describe("ProductsList: rows", () => {
     expect(within(row).getByText("product-2-10mg")).toBeInTheDocument();
     expect(within(row).getByText("Active")).toBeInTheDocument();
     expect(within(rowOf("Product 4")).getByText("Archived")).toBeInTheDocument();
-    expect(rowOf("Product 4").className).toContain("text-ink-500");
+    expect(rowOf("Product 4").className).toContain("text-ink-600");
   });
 
   it("keeps the home-page line as an info alert with the same wording", () => {

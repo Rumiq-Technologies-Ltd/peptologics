@@ -34,7 +34,7 @@ function NavRow({
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       <span>{item.label}</span>
       {!item.available && (
-        <span className="text-ink-500 ml-auto text-xs font-normal whitespace-nowrap">
+        <span className="text-ink-600 ml-auto text-xs font-normal whitespace-nowrap">
           Coming soon
         </span>
       )}
@@ -59,7 +59,7 @@ function NavRow({
         </Link>
       ) : (
         // Not a link: a disabled item is not focusable and says why to a screen reader.
-        <span aria-disabled="true" className={cn(ROW, "text-ink-500 cursor-not-allowed")}>
+        <span aria-disabled="true" className={cn(ROW, "text-ink-600 cursor-not-allowed")}>
           {content}
         </span>
       )}
@@ -93,7 +93,7 @@ export function AdminNav({ role, onNavigate }: AdminNavProps) {
             {group.label ? (
               <p
                 id={labelId}
-                className="text-ink-500 mb-1 px-3 text-[0.6875rem] font-semibold tracking-wider uppercase"
+                className="text-ink-600 mb-1 px-3 text-[0.6875rem] font-semibold tracking-wider uppercase"
               >
                 {group.label}
               </p>

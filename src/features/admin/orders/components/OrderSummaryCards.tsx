@@ -131,25 +131,25 @@ export function OrderLinesCard({ order, lines }: { order: AdminOrder; lines: Adm
                 </th>
                 <td
                   data-label="Strength"
-                  className="max-sm:before:text-ink-500 py-2 pr-3 max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                  className="max-sm:before:text-ink-600 py-2 pr-3 max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
                 >
                   {line.strengthMg} mg
                 </td>
                 <td
                   data-label="Qty"
-                  className="max-sm:before:text-ink-500 py-2 pr-3 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                  className="max-sm:before:text-ink-600 py-2 pr-3 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
                 >
                   {line.quantity}
                 </td>
                 <td
                   data-label="Unit price"
-                  className="max-sm:before:text-ink-500 py-2 pr-3 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                  className="max-sm:before:text-ink-600 py-2 pr-3 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
                 >
                   {formatCurrencyExact(line.unitPriceCents)}
                 </td>
                 <td
                   data-label="Line total"
-                  className="max-sm:before:text-ink-500 py-2 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                  className="max-sm:before:text-ink-600 py-2 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
                 >
                   {formatCurrencyExact(line.subtotalCents)}
                 </td>

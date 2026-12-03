@@ -34,7 +34,7 @@ export function ProductRow({ product, role }: { product: AdminProduct; role: Adm
   const featuredLabel = `${current.featured ? "Remove" : "Mark"} ${current.name} ${current.featured ? "from" : "as"} featured`;
 
   return (
-    <DataTableRow className={cn(archived && "bg-ink-50/70 text-ink-500")} aria-busy={pending}>
+    <DataTableRow className={cn(archived && "bg-ink-50/70 text-ink-600")} aria-busy={pending}>
       <DataTableCell>
         <div className="flex items-center gap-3">
           <ProductThumb src={current.imageUrl} name={current.name} />
@@ -45,7 +45,7 @@ export function ProductRow({ product, role }: { product: AdminProduct; role: Adm
         label="Web address"
         hideOnPhone
         mono
-        className="text-ink-500 max-w-48 truncate"
+        className="text-ink-600 max-w-48 truncate"
       >
         {current.slug}
       </DataTableCell>
@@ -89,7 +89,7 @@ export function ProductRow({ product, role }: { product: AdminProduct; role: Adm
           <Loader2Icon
             role="status"
             aria-label={`Saving ${current.name}`}
-            className="text-ink-500 mx-auto size-4 animate-spin"
+            className="text-ink-600 mx-auto size-4 animate-spin"
           />
         ) : (
           <RowActionsMenu label={`Actions for ${current.name}`}>

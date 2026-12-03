@@ -11,7 +11,7 @@ function RowStatus({ row }: { row: OverviewRow }) {
   return (
     <div className="shrink-0 text-right text-sm">
       {row.isDefault ? (
-        <span className="text-ink-500">Original text</span>
+        <span className="text-ink-600">Original text</span>
       ) : row.updatedAt ? (
         <span className="text-ink-700">
           <EditedDate value={row.updatedAt} />

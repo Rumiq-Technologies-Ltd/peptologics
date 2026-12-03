@@ -149,12 +149,12 @@ export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }:
                 <CommandItem key={entry.id} value={entry.id} onSelect={() => go(entry)}>
                   {name === "Actions" ? (
                     entry.external ? (
-                      <ExternalLinkIcon aria-hidden="true" className="text-ink-500 size-4" />
+                      <ExternalLinkIcon aria-hidden="true" className="text-ink-600 size-4" />
                     ) : (
-                      <PlusIcon aria-hidden="true" className="text-ink-500 size-4" />
+                      <PlusIcon aria-hidden="true" className="text-ink-600 size-4" />
                     )
                   ) : (
-                    <ArrowRightIcon aria-hidden="true" className="text-ink-500 size-4" />
+                    <ArrowRightIcon aria-hidden="true" className="text-ink-600 size-4" />
                   )}
                   <span>{name === "Go to" ? `Go to ${entry.label}` : entry.label}</span>
                   {entry.external ? <span className="sr-only"> (opens in a new tab)</span> : null}

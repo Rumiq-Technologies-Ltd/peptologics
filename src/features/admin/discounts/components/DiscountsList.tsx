@@ -210,7 +210,7 @@ export function DiscountsList({ discounts, warnings = {}, filters }: DiscountsLi
               visible.map((discount) => (
                 <DataTableRow
                   key={discount.id}
-                  className={cn(discount.status === "turned_off" && "text-ink-500")}
+                  className={cn(discount.status === "turned_off" && "text-ink-600")}
                 >
                   <DataTableCell>
                     <DataTableRowLink href={`/admin/discounts/${discount.id}`}>

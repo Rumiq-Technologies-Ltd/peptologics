@@ -17,6 +17,6 @@ describe("the legal layout", () => {
 
     expect(publicPage).toBe(shared);
     expect(publicPage).toContain("max-w-prose");
-    expect(publicPage).toContain("[&_ol]:list-decimal");
+    expect(publicPage).toContain("[&amp;_ol]:list-decimal");
   });
 });

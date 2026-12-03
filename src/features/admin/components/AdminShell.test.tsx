@@ -1,0 +1,53 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+const path = vi.hoisted(() => ({ current: "/admin/orders/PL-001036" }));
+vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
+
+import { AdminShell } from "./AdminShell";
+
+describe("AdminShell", () => {
+  it("shows the section name from the path in the top bar, and View site in a new tab", () => {
+    render(
+      <AdminShell email="owner@example.com" role="owner">
+        <p>Page body</p>
+      </AdminShell>,
+    );
+
+    const topBar = screen.getByRole("banner");
+    expect(topBar).toHaveTextContent("Orders");
+    const viewSite = screen.getByRole("link", { name: /View site/ });
+    expect(viewSite).toHaveAttribute("target", "_blank");
+    expect(viewSite).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(screen.getByRole("main")).toHaveTextContent("Page body");
+  });
+
+  it("no longer shows the email, a role pill or a permanent Sign out in the bar", () => {
+    render(
+      <AdminShell email="owner@example.com" role="owner">
+        <p>x</p>
+      </AdminShell>,
+    );
+    expect(screen.queryByText("owner@example.com")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign out" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
+  it("opens the drawer from the menu button and closes it with Escape", async () => {
+    const user = userEvent.setup();
+    render(
+      <AdminShell email="editor@example.com" role="editor">
+        <p>x</p>
+      </AdminShell>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Orders");
+    expect(dialog).not.toHaveTextContent("Administration");
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});

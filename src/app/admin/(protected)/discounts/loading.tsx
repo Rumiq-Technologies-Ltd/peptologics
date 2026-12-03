@@ -1,8 +1,9 @@
+import { AdminPage } from "@/features/admin/components/AdminPage";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function DiscountsLoading() {
   return (
-    <div className="mx-auto max-w-6xl" aria-busy="true" aria-label="Loading discounts">
+    <AdminPage width="list" aria-busy="true" aria-label="Loading discounts">
       <Skeleton className="h-8 w-40" />
       <Skeleton className="mt-6 h-6 w-64" />
       <div className="mt-4 space-y-2">
@@ -10,6 +11,6 @@ export default function DiscountsLoading() {
           <Skeleton key={index} className="h-16 w-full" />
         ))}
       </div>
-    </div>
+    </AdminPage>
   );
 }

@@ -5,7 +5,9 @@ import { get, useFormContext } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-import { FieldShell, fieldId } from "./FieldShell";
+import { Field } from "@/features/admin/components/Field";
+
+import { fieldId } from "./FieldShell";
 
 /** The error message at a path, if any. */
 export function useFieldError(path: string): string | undefined {
@@ -40,8 +42,8 @@ export function TextField({
   };
 
   return (
-    <FieldShell id={id} label={label} hint={hint} error={error}>
+    <Field id={id} label={label} hint={hint} error={error}>
       {multiline ? <Textarea rows={3} {...props} /> : <Input {...props} />}
-    </FieldShell>
+    </Field>
   );
 }

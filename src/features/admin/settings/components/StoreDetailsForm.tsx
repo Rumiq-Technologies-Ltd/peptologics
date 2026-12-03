@@ -18,13 +18,13 @@ import {
 import { storeSchema, type StoreSettings } from "@/features/settings/validation/settings.schema";
 
 import {
-  Field,
   focusSoon,
   ResultNote,
   SavedStatus,
   serverFieldErrors,
   SettingsCard,
 } from "./SettingsParts";
+import { Field } from "@/features/admin/components/Field";
 
 const SUMMARY_ID = "settings-store-summary";
 

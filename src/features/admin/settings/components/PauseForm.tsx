@@ -16,13 +16,13 @@ import { pauseSchema, type PauseSettings } from "@/features/settings/validation/
 
 import {
   ConfirmDialog,
-  Field,
   focusSoon,
   ResultNote,
   SavedStatus,
   serverFieldErrors,
   SettingsCard,
 } from "./SettingsParts";
+import { Field } from "@/features/admin/components/Field";
 
 const SUMMARY_ID = "settings-pause-summary";
 

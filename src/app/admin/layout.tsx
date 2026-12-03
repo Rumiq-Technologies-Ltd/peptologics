@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { Toaster } from "@/components/ui/sonner";
 import { displaySans, plexMono } from "@/components/layout/fonts";
 import { adminEnabled } from "@/lib/env";
 
@@ -37,6 +38,7 @@ export default function AdminRootLayout({ children }: LayoutProps<"/admin">) {
           Skip to content
         </a>
         {children}
+        <Toaster position="bottom-right" />
       </body>
     </html>
   );

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { LabReportsTable } from "@/features/admin/lab-reports/components/LabReportsTable";
 import { getCoaAdmin } from "@/features/admin/lab-reports/services/container.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
 
 export const metadata: Metadata = { title: "Lab reports" };
 
@@ -15,8 +16,8 @@ export default async function AdminLabReportsPage(props: PageProps<"/admin/lab-r
   const summaries = await getCoaAdmin().reports.listProducts();
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <AdminPage width="list">
       <LabReportsTable summaries={summaries} initialNoCoaOnly={filter === "none"} />
-    </div>
+    </AdminPage>
   );
 }

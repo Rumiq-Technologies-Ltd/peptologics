@@ -1,8 +1,9 @@
+import { AdminPage } from "@/features/admin/components/AdminPage";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function StaffLoading() {
   return (
-    <div className="mx-auto max-w-4xl" aria-busy="true" aria-label="Loading staff">
+    <AdminPage width="list" aria-busy="true" aria-label="Loading staff">
       <Skeleton className="h-8 w-40" />
       <Skeleton className="mt-6 h-6 w-64" />
       <div className="mt-4 space-y-2">
@@ -10,6 +11,6 @@ export default function StaffLoading() {
           <Skeleton key={index} className="h-16 w-full" />
         ))}
       </div>
-    </div>
+    </AdminPage>
   );
 }

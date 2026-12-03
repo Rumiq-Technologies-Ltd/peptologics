@@ -23,6 +23,7 @@ import { formatCurrency } from "@/utils/formatCurrency";
 
 import { LocalTime } from "./LocalTime";
 import { OrderStatusBadge } from "./OrderStatusBadge";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 interface OrdersTableProps {
   orders: AdminOrderSummary[];
@@ -55,7 +56,7 @@ export function OrdersTable({ orders, months, canLoadOlder, initialStatus }: Ord
 
   return (
     <div>
-      <h1 className="text-ink-950 text-2xl font-bold">Orders</h1>
+      <PageHeader title="Orders" />
 
       <div className="mt-6 flex flex-wrap items-end gap-3">
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">

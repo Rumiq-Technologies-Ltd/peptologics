@@ -11,6 +11,8 @@ import { getProductAdmin } from "@/features/admin/products/services/container.se
 import { loadHomeSummary } from "@/features/admin/services/homeSummary.service";
 import { requireAdmin } from "@/lib/admin/authorize.server";
 import { logger } from "@/lib/logger";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -83,11 +85,10 @@ export default async function AdminHomePage() {
   ]);
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="text-ink-950 text-2xl font-bold">Welcome</h1>
-      <p className="text-ink-700 mt-2">You are signed in as {session.email}.</p>
+    <AdminPage width="list">
+      <PageHeader title="Dashboard" description={`You are signed in as ${session.email}.`} />
 
-      <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Stat
           title="New inquiries"
           value={summary.inquiriesLast7Days}
@@ -199,6 +200,6 @@ export default async function AdminHomePage() {
           </Link>
         </section>
       ) : null}
-    </div>
+    </AdminPage>
   );
 }

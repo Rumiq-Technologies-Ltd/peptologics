@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm, useWatch, type DefaultValues } from "react-hook-form";
@@ -9,7 +8,6 @@ import { AlertCircleIcon, CheckCircle2Icon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProductActionResult } from "@/features/admin/products/actions/actionResult";
 import {
@@ -29,6 +27,8 @@ import { computeCostPerMg } from "@/lib/dynamodb/entities";
 import { formatCostPerMg } from "@/utils/formatCurrency";
 
 import { ProductImageField } from "./ProductImageField";
+import { PageHeader } from "@/features/admin/components/PageHeader";
+import { Field } from "@/features/admin/components/Field";
 
 interface ProductFormProps {
   /** Absent when adding a product. */
@@ -78,37 +78,6 @@ function toValues(
     sortOrder: product.sortOrder,
     imageUrl: product.imageUrl ?? undefined,
   };
-}
-
-function Field({
-  id,
-  label,
-  error,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {hint ? (
-        <p id={`${id}-hint`} className="text-ink-600 text-xs">
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
 }
 
 /**
@@ -219,15 +188,12 @@ export function ProductForm({
   const slugChanging = Boolean(current && slug !== current.slug);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-3xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-ink-950 text-2xl font-bold">
-          {current ? current.name : "Add product"}
-        </h1>
-        <Link href="/admin/products" className="text-ink-700 text-sm underline underline-offset-4">
-          Back to products
-        </Link>
-      </div>
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
+      <PageHeader
+        title={current ? current.name : "Add product"}
+        back={{ label: "Back to products", href: "/admin/products" }}
+        className="mb-0"
+      />
 
       <div id={SUMMARY_ID} tabIndex={-1} aria-live="polite" className="outline-none">
         {result && !result.success ? (

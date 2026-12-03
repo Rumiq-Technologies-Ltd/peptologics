@@ -1,10 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { AdminNav } from "@/features/admin/components/AdminNav";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin" }));
+const path = vi.hoisted(() => ({ current: "/admin" }));
+vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
+
+function labelsOf(): string[] {
+  return screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
+}
 
 describe("AdminNav", () => {
   it("shows Settings to an owner and hides it from an editor", () => {
@@ -15,70 +20,77 @@ describe("AdminNav", () => {
     expect(screen.queryByText("Settings")).not.toBeInTheDocument();
   });
 
-  it("shows Lab reports to an owner and hides it from an editor", () => {
+  it("shows Lab reports, Staff, Activity and Discounts to an owner only", () => {
     const { rerender } = render(<AdminNav role="owner" />);
-    expect(screen.getByRole("link", { name: "Lab reports" })).toBeInTheDocument();
+    for (const name of ["Lab reports", "Staff", "Activity", "Discounts"]) {
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    }
 
     rerender(<AdminNav role="editor" />);
-    expect(screen.queryByText("Lab reports")).not.toBeInTheDocument();
+    for (const name of ["Lab reports", "Staff", "Activity", "Discounts"]) {
+      expect(screen.queryByText(name)).not.toBeInTheDocument();
+    }
   });
 
-  it("shows Staff and Activity to an owner and hides them from an editor completely", () => {
-    const { rerender } = render(<AdminNav role="owner" />);
-    expect(screen.getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/admin/staff");
-    expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute(
-      "href",
-      "/admin/activity",
-    );
-
-    rerender(<AdminNav role="editor" />);
-    expect(screen.queryByText("Staff")).not.toBeInTheDocument();
-    expect(screen.queryByText("Activity")).not.toBeInTheDocument();
-  });
-
-  it("lists every other item for an editor, in order", () => {
-    render(<AdminNav role="editor" />);
-    const labels = screen.getAllByRole("listitem").map((item) => item.textContent);
-
-    // Lab reports (D42) and Discounts (D48) are Owner only, so an editor never sees them.
-    expect(labels.map((label) => label?.replace("Coming soon", ""))).toEqual([
-      "Home",
-      "Products",
+  it("lists the owner's items in the grouped order", () => {
+    render(<AdminNav role="owner" />);
+    expect(labelsOf()).toEqual([
+      "Dashboard",
       "Orders",
-      "Content",
       "Customers",
+      "Discounts",
+      "Products",
+      "Lab reports",
+      "Content",
+      "Staff",
+      "Activity",
+      "Settings",
     ]);
   });
 
-  it("makes Home a current-page link and every built item a link", () => {
+  it("shows the owner every group label", () => {
+    render(<AdminNav role="owner" />);
+    for (const name of ["Sales", "Catalog", "Website", "Administration"]) {
+      expect(screen.getByRole("group", { name })).toBeInTheDocument();
+    }
+  });
+
+  it("hides an editor's empty Administration group, label included", () => {
+    render(<AdminNav role="editor" />);
+
+    expect(screen.queryByText("Administration")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Administration" })).not.toBeInTheDocument();
+    expect(labelsOf()).toEqual(["Dashboard", "Orders", "Customers", "Products", "Content"]);
+
+    // Sales keeps its label for an editor even though Discounts is hidden inside it.
+    const sales = screen.getByRole("group", { name: "Sales" });
+    expect(
+      within(sales)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Orders", "Customers"]);
+  });
+
+  it("marks Dashboard as the current page on /admin and only there", () => {
+    path.current = "/admin";
     render(<AdminNav role="owner" />);
 
-    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-    // Home, Products, Orders, Lab reports, Content, Activity, Staff, Discounts, Customers and Settings.
-    expect(screen.getAllByRole("link")).toHaveLength(10);
-    expect(screen.getByRole("link", { name: "Products" })).toHaveAttribute(
-      "href",
-      "/admin/products",
-    );
-    expect(screen.getByRole("link", { name: "Orders" })).toHaveAttribute("href", "/admin/orders");
-    expect(screen.getByRole("link", { name: "Lab reports" })).toHaveAttribute(
-      "href",
-      "/admin/lab-reports",
-    );
-    expect(screen.getByRole("link", { name: "Content" })).toHaveAttribute("href", "/admin/content");
-    expect(screen.getByRole("link", { name: "Discounts" })).toHaveAttribute(
-      "href",
-      "/admin/discounts",
-    );
-    expect(screen.getByRole("link", { name: "Customers" })).toHaveAttribute(
-      "href",
-      "/admin/customers",
-    );
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
-      "href",
-      "/admin/settings",
-    );
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/admin");
+    expect(screen.getByRole("link", { name: "Orders" })).not.toHaveAttribute("aria-current");
     expect(screen.queryByText("Coming soon")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(10);
+  });
+
+  it("marks the section of a nested path as current, with the selected fill", () => {
+    path.current = "/admin/orders/PL-001036";
+    render(<AdminNav role="owner" />);
+
+    const orders = screen.getByRole("link", { name: "Orders" });
+    expect(orders).toHaveAttribute("aria-current", "page");
+    expect(orders.className).toContain("bg-brand-800");
+    expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
+    path.current = "/admin";
   });
 
   it("closes the drawer through onNavigate and is reachable by keyboard", async () => {
@@ -87,7 +99,7 @@ describe("AdminNav", () => {
     render(<AdminNav role="editor" onNavigate={onNavigate} />);
 
     await user.tab();
-    expect(screen.getByRole("link", { name: "Home" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveFocus();
 
     await user.keyboard("{Enter}");
     expect(onNavigate).toHaveBeenCalledTimes(1);

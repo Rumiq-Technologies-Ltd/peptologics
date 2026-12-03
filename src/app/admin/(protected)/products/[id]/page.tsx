@@ -9,7 +9,7 @@ import { AdminPage } from "@/features/admin/components/AdminPage";
 export const metadata: Metadata = { title: "Edit product" };
 
 export default async function EditProductPage(props: PageProps<"/admin/products/[id]">) {
-  await requireAdmin({ role: "editor" });
+  const session = await requireAdmin({ role: "editor" });
 
   const { id } = await props.params;
   const { saved } = await props.searchParams;
@@ -24,6 +24,7 @@ export default async function EditProductPage(props: PageProps<"/admin/products/
         product={product}
         defaultSortOrder={product.sortOrder}
         uploadEnabled={images !== null}
+        role={session.role}
         initialNotice={saved === "1" ? "Product added." : undefined}
       />
     </AdminPage>

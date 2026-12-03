@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { AdminProduct } from "@/features/admin/products/types";
 import {
   DEFAULT_FILTERS,
+  buildProductsHref,
   canReorder,
+  countByStatus,
+  moveToEdge,
+  parseProductQuery,
   filterAndSortProducts,
   homePageProducts,
 } from "@/features/admin/products/utils/productList";
@@ -99,5 +103,45 @@ describe("canReorder", () => {
     expect(canReorder({ ...DEFAULT_FILTERS, search: "a" })).toBe(false);
     expect(canReorder({ ...DEFAULT_FILTERS, status: "active" })).toBe(false);
     expect(canReorder({ ...DEFAULT_FILTERS, sort: "name" })).toBe(false);
+  });
+});
+
+describe("parseProductQuery and buildProductsHref", () => {
+  it("reads filters from the address and ignores what it does not know", () => {
+    expect(
+      parseProductQuery({ status: "active", category: "blend", q: "bpc", sort: "name" }),
+    ).toEqual({ status: "active", category: "blend", search: "bpc", sort: "name" });
+    expect(
+      parseProductQuery({ status: "bogus", sort: "x", category: ["blend", "peptide"] }),
+    ).toEqual({ ...DEFAULT_FILTERS, category: "blend" });
+    expect(parseProductQuery({})).toEqual(DEFAULT_FILTERS);
+  });
+
+  it("builds an address without the defaults, and round-trips", () => {
+    expect(buildProductsHref(DEFAULT_FILTERS)).toBe("/admin/products");
+    const filters = {
+      status: "archived",
+      category: "all",
+      search: " a b ",
+      sort: "price-asc",
+    } as const;
+    const href = buildProductsHref(filters);
+    expect(href).toBe("/admin/products?status=archived&q=a+b&sort=price-asc");
+    expect(parseProductQuery(Object.fromEntries(new URL(href, "http://x").searchParams))).toEqual({
+      ...filters,
+      search: "a b",
+    });
+  });
+});
+
+describe("countByStatus and moveToEdge", () => {
+  it("counts every status and the total", () => {
+    const list = [{ status: "active" }, { status: "active" }, { status: "archived" }] as never[];
+    expect(countByStatus(list)).toEqual({ all: 3, active: 2, out_of_stock: 0, archived: 1 });
+  });
+
+  it("moves an id to the top or bottom", () => {
+    expect(moveToEdge(["a", "b", "c"], "c", "top")).toEqual(["c", "a", "b"]);
+    expect(moveToEdge(["a", "b", "c"], "a", "bottom")).toEqual(["b", "c", "a"]);
   });
 });

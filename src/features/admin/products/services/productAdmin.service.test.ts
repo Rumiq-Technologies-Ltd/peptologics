@@ -7,6 +7,7 @@ vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 import {
   createProductAdminService,
   diffProduct,
+  summariseOrder,
   type ProductAdminService,
 } from "@/features/admin/products/services/productAdmin.service";
 import {
@@ -322,49 +323,123 @@ describe("archive and restore (D37: nothing is deleted)", () => {
   });
 });
 
-describe("reorder", () => {
+describe("setProductOrder", () => {
   beforeEach(() => {
     repo.seed(source("1", { sort_order: 10 }));
     repo.seed(source("2", { sort_order: 20 }));
     repo.seed(source("3", { sort_order: 30 }));
   });
 
-  it("swaps a product with its neighbour and writes only what moved", async () => {
-    const result = await service.reorder("3", "up", ACTOR);
+  it("saves the whole new order in one transaction and writes only what moved", async () => {
+    const result = await service.setProductOrder(["3", "1", "2"], ACTOR);
 
-    expect(result).toMatchObject({ success: true, data: { moved: true } });
-    expect(repo.items.get("PRODUCT#3|META")?.sort_order).toBe(20);
+    expect(result).toEqual({ success: true, data: { changed: 3 } });
+    expect(repo.items.get("PRODUCT#3|META")?.sort_order).toBe(10);
+    expect(repo.items.get("PRODUCT#1|META")?.sort_order).toBe(20);
     expect(repo.items.get("PRODUCT#2|META")?.sort_order).toBe(30);
-    expect(repo.items.get("PRODUCT#1|META")?.sort_order).toBe(10);
-    // The catalog index key follows the order.
-    expect(String(repo.items.get("PRODUCT#3|META")?.GSI1SK).startsWith("000020#")).toBe(true);
-    expect(repo.auditItems()[0]).toMatchObject({ action: "product_reordered", target: "3" });
+    // The catalog index key follows the order, and each product's version moves on.
+    expect(String(repo.items.get("PRODUCT#3|META")?.GSI1SK).startsWith("000010#")).toBe(true);
+    expect(repo.items.get("PRODUCT#3|META")?.version).toBe(2);
+    expect(repo.commits).toHaveLength(1);
   });
 
-  it("does nothing at either end of the list", async () => {
-    expect(await service.reorder("1", "up", ACTOR)).toMatchObject({ data: { moved: false } });
-    expect(await service.reorder("3", "down", ACTOR)).toMatchObject({ data: { moved: false } });
+  it("writes only the products whose number changes", async () => {
+    // 1 stays first; 2 and 3 swap.
+    const result = await service.setProductOrder(["1", "3", "2"], ACTOR);
+
+    expect(result).toEqual({ success: true, data: { changed: 2 } });
+    expect(repo.items.get("PRODUCT#1|META")?.version).toBe(1);
+    expect(repo.commits[0]).toHaveLength(3); // two products and one audit item
+  });
+
+  it("writes one product_reordered audit entry that names the products that moved", async () => {
+    await service.setProductOrder(["1", "3", "2"], ACTOR);
+
+    const entries = repo.auditItems();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      action: "product_reordered",
+      target: "catalog",
+      changes: { order: { from: "Product 2, Product 3", to: "Product 3, Product 2" } },
+    });
+  });
+
+  it("does not write anything when the order is unchanged", async () => {
+    const result = await service.setProductOrder(["1", "2", "3"], ACTOR);
+
+    expect(result).toEqual({ success: true, data: { changed: 0 } });
     expect(repo.commits).toHaveLength(0);
   });
 
-  it("repairs tied orders instead of swapping equal numbers", async () => {
+  it("repairs tied or gapped numbers while saving", async () => {
     repo.items.clear();
     repo.seed(source("1", { sort_order: 10 }));
     repo.seed(source("2", { sort_order: 10 }));
 
-    await service.reorder("2", "up", ACTOR);
+    await service.setProductOrder(["2", "1"], ACTOR);
 
-    const first = repo.items.get("PRODUCT#2|META")?.sort_order as number;
-    const second = repo.items.get("PRODUCT#1|META")?.sort_order as number;
-    expect(first).toBeLessThan(second);
+    expect(repo.items.get("PRODUCT#2|META")?.sort_order).toBe(10);
+    expect(repo.items.get("PRODUCT#1|META")?.sort_order).toBe(20);
   });
 
-  it("refuses when a product changed during the move", async () => {
+  it.each([
+    ["a product is missing", ["1", "2"]],
+    ["an unknown id is added", ["1", "2", "3", "9"]],
+    ["an id is repeated", ["1", "1", "2"]],
+    ["an unknown id replaces one", ["1", "2", "9"]],
+  ])("refuses with LIST_CHANGED when %s", async (_name, ids) => {
+    const result = await service.setProductOrder(ids, ACTOR);
+
+    expect(result).toMatchObject({ success: false, code: "LIST_CHANGED" });
+    expect(repo.commits).toHaveLength(0);
+  });
+
+  it("includes archived products in the list it expects", async () => {
+    repo.seed(source("4", { sort_order: 40, status: "archived" }));
+
+    expect(await service.setProductOrder(["1", "2", "3"], ACTOR)).toMatchObject({
+      code: "LIST_CHANGED",
+    });
+    expect(await service.setProductOrder(["4", "1", "2", "3"], ACTOR)).toMatchObject({
+      success: true,
+      data: { changed: 4 },
+    });
+  });
+
+  it("refuses when too many products would change for one transaction", async () => {
+    repo.items.clear();
+    const ids = Array.from({ length: 100 }, (_, index) => String(index + 1));
+    ids.forEach((id) => repo.seed(source(id, { sort_order: Number(id) * 10 })));
+
+    const result = await service.setProductOrder([...ids].reverse(), ACTOR);
+
+    expect(result).toMatchObject({ success: false, code: "PERSISTENCE_FAILED" });
+    expect(result.success ? "" : result.message).toContain("too many products");
+    expect(repo.commits).toHaveLength(0);
+  });
+
+  it("refuses when a product changed during the save", async () => {
     repo.failNextWith = new ProductWriteConflict("version");
-    expect(await service.reorder("3", "up", ACTOR)).toMatchObject({
+
+    expect(await service.setProductOrder(["3", "2", "1"], ACTOR)).toMatchObject({
       success: false,
       code: "VERSION_CONFLICT",
     });
+  });
+});
+
+describe("summariseOrder", () => {
+  const products = Array.from({ length: 14 }, (_, index) => ({
+    id: String(index + 1),
+    name: `P${index + 1}`,
+  })) as never[];
+
+  it("lists at most 10 moved names and then an ellipsis", () => {
+    const reversed = products.map((p: { id: string }) => p.id).reverse();
+    const summary = summariseOrder(products, reversed);
+
+    expect(summary.from.endsWith("…")).toBe(true);
+    expect(summary.from.split(", ")).toHaveLength(10);
   });
 });
 

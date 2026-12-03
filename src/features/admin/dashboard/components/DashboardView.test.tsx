@@ -84,6 +84,25 @@ describe("DashboardView", () => {
     expect(screen.getByText("orders in the last 2 months")).toBeInTheDocument();
   });
 
+  it("lays the attention cards in one row: 3 columns, 4 while paused, above the two-column grid", () => {
+    const { rerender } = render(
+      <DashboardView role="owner" summary={SUMMARY} withoutLabReport={0} pause={NOT_PAUSED} />,
+    );
+    const grid = () => screen.getByText("Waiting for a reply").closest("a")!.parentElement!;
+    expect(grid().className).toContain("lg:grid-cols-3");
+    expect(grid().className).toContain("sm:grid-cols-2");
+
+    rerender(<DashboardView role="owner" summary={SUMMARY} withoutLabReport={0} pause={PAUSED} />);
+    expect(grid().className).toContain("lg:grid-cols-4");
+
+    // The section sits before the two-column grid in the page.
+    const attention = screen.getByRole("heading", { name: "Needs attention" });
+    const recent = screen.getByRole("heading", { name: "Recent inquiries" });
+    expect(
+      attention.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("shows an Owner every card, action and the activity", () => {
     render(
       <DashboardView role="owner" summary={SUMMARY} withoutLabReport={0} pause={NOT_PAUSED} />,

@@ -1,3 +1,4 @@
+import { cn } from "@/utils/cn";
 import { MetricCard } from "@/features/admin/components/MetricCard";
 import type { PauseState } from "@/features/settings/utils/resolveSettings";
 import type { AdminRole } from "@/lib/admin/roles";
@@ -33,13 +34,20 @@ export function NeedsAttention({
   pause,
 }: NeedsAttentionProps) {
   const isOwner = role === "owner";
+  // One row from `lg`: three cards, or four while the paused card shows. An Editor has two.
+  const cards = 2 + (isOwner ? 1 : 0) + (pause.active ? 1 : 0);
 
   return (
     <section aria-labelledby="needs-attention" className="space-y-3">
       <h2 id="needs-attention" className="admin-section-title">
         Needs attention
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div
+        className={cn(
+          "grid gap-4 sm:grid-cols-2",
+          cards === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3",
+        )}
+      >
         <MetricCard
           label="Waiting for a reply"
           value={figure(waitingForReply)}

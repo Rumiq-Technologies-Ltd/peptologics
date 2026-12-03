@@ -10,6 +10,12 @@ export type ProductActionResult =
   | {
       success: false;
       message: string;
-      code: "VALIDATION_FAILED" | "VERSION_CONFLICT" | "SLUG_TAKEN" | "NOT_FOUND" | "ERROR";
+      code:
+        | "VALIDATION_FAILED"
+        | "VERSION_CONFLICT"
+        | "SLUG_TAKEN"
+        | "NOT_FOUND"
+        | "LIST_CHANGED"
+        | "ERROR";
       fieldErrors?: Record<string, string[]>;
     };

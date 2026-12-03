@@ -16,6 +16,7 @@ export type ServiceErrorCode =
   | "PERSISTENCE_FAILED"
   | "VERSION_CONFLICT"
   | "SLUG_TAKEN"
+  | "LIST_CHANGED"
   | "INQUIRIES_PAUSED"
   | "UNEXPECTED";
 

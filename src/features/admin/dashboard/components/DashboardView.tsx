@@ -39,17 +39,16 @@ export function DashboardView({ role, summary, withoutLabReport, pause }: Dashbo
         }
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="space-y-8">
-          <NeedsAttention
-            role={role}
-            waitingForReply={summary.inquiriesNew}
-            emailProblems={summary.emailProblems}
-            withoutLabReport={withoutLabReport}
-            pause={pause}
-          />
-          <RecentInquiries orders={summary.recentOrders} />
-        </div>
+      <NeedsAttention
+        role={role}
+        waitingForReply={summary.inquiriesNew}
+        emailProblems={summary.emailProblems}
+        withoutLabReport={withoutLabReport}
+        pause={pause}
+      />
+
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <RecentInquiries orders={summary.recentOrders} />
         <div className="space-y-8">
           <QuickActions role={role} />
           {role === "owner" ? <RecentActivity entries={summary.recentChanges} /> : null}

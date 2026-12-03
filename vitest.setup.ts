@@ -18,3 +18,21 @@ import { afterEach } from "vitest";
  * "multiple elements found" from the *previous* test.
  */
 afterEach(cleanup);
+
+/*
+ * jsdom lacks a few browser APIs that Radix UI (Select, Switch, Tooltip, Dropdown) and
+ * dnd-kit call. Minimal stand-ins, so component tests can render them.
+ */
+class ResizeObserverStub {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = ResizeObserverStub;
+}
+if (typeof window !== "undefined") {
+  window.HTMLElement.prototype.scrollIntoView ??= () => undefined;
+  window.HTMLElement.prototype.hasPointerCapture ??= () => false;
+  window.HTMLElement.prototype.releasePointerCapture ??= () => undefined;
+}

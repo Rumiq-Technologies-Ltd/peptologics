@@ -22,8 +22,15 @@ export const ADDRESS_MAX_LINES = 4;
 export const REPLY_TIME_MAX_LENGTH = 120;
 export const PAUSE_MESSAGE_MAX_LENGTH = 500;
 
-/** A read of settings on a customer's request waits this long, then the defaults apply. */
-export const SETTINGS_READ_TIMEOUT_MS = 1500;
+/**
+ * A read of settings on a customer's request waits this long. The first read is the longer one
+ * because the first request after a deploy is a cold start (new connection, credentials).
+ */
+export const SETTINGS_READ_TIMEOUT_MS = 2500;
+
+/** After a timeout the read is tried once more; the warm retry gets a shorter wait. */
+export const SETTINGS_RETRY_TIMEOUT_MS = 1500;
+// Worst case is 2500 + 1500 = 4 s, then the defaults apply.
 
 /** A successful test email stays valid for saving the same list this long. */
 export const RECIPIENT_TEST_VALID_MINUTES = 15;

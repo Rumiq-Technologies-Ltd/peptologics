@@ -66,6 +66,10 @@ export function StoreDetailsForm({
     focusSoon(SUMMARY_ID);
   });
 
+  // What visitors see now: the saved address, else the one set up for this site.
+  const savedEmail = group.content.contact_email?.trim() ?? "";
+  const emailInUse = savedEmail || fallbackEmail;
+
   const invalid = (name: keyof StoreSettings) => (errors[name] ? true : undefined);
 
   return (
@@ -80,17 +84,21 @@ export function StoreDetailsForm({
         <Field
           id="store-contact-email"
           label="Contact email shown on the site"
-          hint={
+          hint={[
+            emailInUse ? `Currently used on the site: ${emailInUse}.` : null,
             fallbackEmail
               ? "Leave empty to keep using the address set up for this site."
-              : "Shown in the footer, on the contact page and as the reply address in confirmation emails."
-          }
+              : "Shown in the footer, on the contact page and as the reply address in confirmation emails.",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           error={errors.contact_email?.message}
         >
           <Input
             id="store-contact-email"
             type="email"
             autoComplete="off"
+            placeholder={emailInUse ?? undefined}
             aria-invalid={invalid("contact_email")}
             aria-describedby="store-contact-email-hint"
             {...register("contact_email")}

@@ -1,4 +1,7 @@
-import { SETTINGS_READ_TIMEOUT_MS } from "@/features/settings/constants/defaults";
+import {
+  SETTINGS_READ_TIMEOUT_MS,
+  SETTINGS_RETRY_TIMEOUT_MS,
+} from "@/features/settings/constants/defaults";
 import {
   defaultPublicSettings,
   resolvePublicSettings,
@@ -14,7 +17,8 @@ import type { SettingsRepository } from "./settings.repository";
 /**
  * The site's way to read settings (D50). Every method has a short timeout and falls back to the
  * code defaults or the Amplify value on any error, so a slow or unreachable table can never fail
- * an inquiry, blank a page or break a build. The fallback is logged.
+ * an inquiry, blank a page or break a build. A timeout is retried once (a cold start can be slow);
+ * the fallback is logged.
  */
 
 export interface SettingsService {
@@ -33,7 +37,10 @@ export interface SettingsServiceDeps {
   /** `INQUIRY_NOTIFICATION_TO`, already split. */
   envRecipients: readonly string[];
   now?: () => Date;
+  /** Wait for the first read. */
   timeoutMs?: number;
+  /** Wait for the single retry after a timeout. */
+  retryTimeoutMs?: number;
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -50,14 +57,17 @@ export function createSettingsService({
   envRecipients,
   now = () => new Date(),
   timeoutMs = SETTINGS_READ_TIMEOUT_MS,
+  retryTimeoutMs = SETTINGS_RETRY_TIMEOUT_MS,
 }: SettingsServiceDeps): SettingsService {
   async function read(purpose: string): Promise<Item[] | null> {
-    try {
-      return await withTimeout(repository.listGroups(), timeoutMs);
-    } catch (error) {
-      logger.warn("settings_read_failed", { purpose, error });
-      return null;
+    for (const [attempt, waitMs] of [timeoutMs, retryTimeoutMs].entries()) {
+      try {
+        return await withTimeout(repository.listGroups(), waitMs);
+      } catch (error) {
+        logger.warn("settings_read_failed", { purpose, attempt: attempt + 1, error });
+      }
     }
+    return null;
   }
 
   return {

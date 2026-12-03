@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { hideOrderAction, restoreOrderAction } from "@/features/admin/orders/actions/orderActions";
+import type { ControlMessage } from "@/features/admin/orders/types";
 import { cn } from "@/utils/cn";
 
 interface OrderVisibilityControlProps {
@@ -20,6 +21,10 @@ interface OrderVisibilityControlProps {
   orderNumber: string;
   version: number;
   hidden: boolean;
+  /** Message to show on mount: the parent keeps it across the remount a new version causes. */
+  initialMessage?: ControlMessage | null;
+  /** Reports each message so the parent can hand it back after the remount. */
+  onMessage?: (message: ControlMessage | null) => void;
 }
 
 /**
@@ -31,18 +36,22 @@ export function OrderVisibilityControl({
   orderNumber,
   version,
   hidden,
+  initialMessage = null,
+  onMessage,
 }: OrderVisibilityControlProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [message, setMessage] = useState<ControlMessage | null>(initialMessage);
 
   function confirm(): void {
     startTransition(async () => {
       const result = hidden
         ? await restoreOrderAction(orderId, version)
         : await hideOrderAction(orderId, version);
-      setMessage({ ok: result.success, text: result.message });
+      const next = { ok: result.success, text: result.message };
+      setMessage(next);
+      onMessage?.(next);
       setOpen(false);
       if (result.success || result.code === "VERSION_CONFLICT") router.refresh();
     });

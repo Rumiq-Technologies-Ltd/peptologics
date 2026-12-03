@@ -46,6 +46,31 @@ describe("StoreDetailsForm", () => {
     expect(screen.getByText(/Nothing saved yet/)).toBeInTheDocument();
   });
 
+  it("shows the address in use as placeholder and hint when nothing is saved, and saves nothing new", async () => {
+    const user = userEvent.setup();
+    render(<StoreDetailsForm group={edit("store")} fallbackEmail="hello@example.com" />);
+
+    const field = screen.getByLabelText("Contact email shown on the site");
+    expect(field).toHaveValue("");
+    expect(field).toHaveAttribute("placeholder", "hello@example.com");
+    expect(screen.getByText(/Currently used on the site: hello@example\.com\./)).toBeVisible();
+
+    actions.saveSettingsAction.mockResolvedValue({ success: false, message: "x", code: "ERROR" });
+    await user.click(screen.getByRole("button", { name: "Save store details" }));
+    expect(actions.saveSettingsAction.mock.calls[0]?.[2]).toMatchObject({ contact_email: "" });
+  });
+
+  it("shows the saved address as the one in use", () => {
+    render(
+      <StoreDetailsForm
+        group={edit("store", { content: { contact_email: "saved@example.com" } as never })}
+        fallbackEmail="hello@example.com"
+      />,
+    );
+
+    expect(screen.getByText(/Currently used on the site: saved@example\.com\./)).toBeVisible();
+  });
+
   it("explains each problem beside its field and sends nothing", async () => {
     const user = userEvent.setup();
     render(<StoreDetailsForm group={edit("store")} fallbackEmail={null} />);

@@ -537,6 +537,8 @@ the code (or Amplify): a setting can never blank a page, fail a build or lose an
 | **Pause inquiries**  | On or off, the owner's message (max 500), an optional end date-time                                                                   | Not paused                                                                           |
 | **Compliance**       | Minimum age (18 to 99), research-use reminder in days (1 to 365)                                                                      | 21 and 30                                                                            |
 
+On the Store details form, the contact email field shows the address in use (the saved one, else the Amplify one) as its placeholder and in a "Currently used on the site" line. It is not prefilled, so an untouched field saves nothing and the site keeps following Amplify.
+
 **Where store details show** (an empty field shows nothing: no empty labels, no empty row):
 
 - Contact email: footer, contact page, inquiry success page, not-eligible page, the contact form's failure message, and as the
@@ -553,7 +555,7 @@ minutes, TTL on `expires_at`); the save checks it, and its own version bump uses
 delete settings items). At most 5 test emails an hour (a global
 bucket). Saving also asks for a confirm. "Accepted" is not "delivered": the screen tells the Owner to check the inbox. On a site
 with email off (staging) the test answers "Email is off on this site" and writes nothing, so a new list cannot be saved there. On
-every send, the services read the recipients with a 1.5 second timeout and fall back to `INQUIRY_NOTIFICATION_TO` on any error
+every send, the services read the recipients (2.5 second timeout, then one retry of 1.5 seconds, so a cold start does not lose them) and fall back to `INQUIRY_NOTIFICATION_TO` on any error
 (logged as a warning); the inquiry is never failed by it.
 
 **Pause.** Turning it on needs a confirm. While on (and before its end time) the server refuses both forms: `POST /api/inquiries`

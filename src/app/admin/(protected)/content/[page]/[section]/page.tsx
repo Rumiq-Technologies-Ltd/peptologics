@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { AdminPage } from "@/features/admin/components/AdminPage";
 import { SectionForm } from "@/features/admin/content/components/SectionForm";
 import { getContentAdmin } from "@/features/admin/content/services/container.server";
-import { CONTENT_PAGES, SECTIONS, sectionIdOf } from "@/features/content/constants/registry";
+import { SECTIONS, sectionIdOf } from "@/features/content/constants/registry";
 import { requireAdmin } from "@/lib/admin/authorize.server";
-import { AdminPage } from "@/features/admin/components/AdminPage";
-import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Edit content" };
 
@@ -28,20 +27,11 @@ export default async function AdminContentSectionPage(
 
   const { content, images } = getContentAdmin();
   const edit = await content.getForEdit(id);
-  const pageLabel = CONTENT_PAGES.find((candidate) => candidate.id === page)?.label ?? page;
 
   return (
     <AdminPage width="form">
-      <PageHeader
-        title={edit.label}
-        description={edit.description}
-        back={{ label: `Content / ${pageLabel}`, href: "/admin/content" }}
-      />
-
-      <div>
-        {/* Keyed by version, so "Reload the latest version" remounts the form with fresh text. */}
-        <SectionForm key={edit.version} edit={edit} uploadEnabled={images !== null} />
-      </div>
+      {/* Keyed by version, so "Reload the latest version" remounts the form with fresh text. */}
+      <SectionForm key={edit.version} edit={edit} uploadEnabled={images !== null} />
     </AdminPage>
   );
 }

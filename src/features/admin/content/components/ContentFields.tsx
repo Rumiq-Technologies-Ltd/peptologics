@@ -57,7 +57,7 @@ function StringListField({
         </div>
       ))}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-danger text-sm">
           {error}
         </p>
       ) : null}
@@ -115,7 +115,7 @@ function ObjectListField({
         </div>
       ))}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-danger text-sm">
           {error}
         </p>
       ) : null}

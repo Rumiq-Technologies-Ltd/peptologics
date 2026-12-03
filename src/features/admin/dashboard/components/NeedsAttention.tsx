@@ -1,7 +1,12 @@
 import { cn } from "@/utils/cn";
 import { MetricCard } from "@/features/admin/components/MetricCard";
+import { buildOrdersHref } from "@/features/admin/orders/utils/orderList";
+import { NEW_ORDER_COUNT_MONTHS } from "@/features/admin/orders/utils/orderMonths";
 import type { PauseState } from "@/features/settings/utils/resolveSettings";
 import type { AdminRole } from "@/lib/admin/roles";
+
+/** The period the email-problem figure counts (2 months), as the nearest period the list offers. */
+const EMAIL_PROBLEM_LIST_MONTHS = 3;
 
 const UNAVAILABLE = "This figure is unavailable right now.";
 
@@ -52,14 +57,24 @@ export function NeedsAttention({
           label="Waiting for a reply"
           value={figure(waitingForReply)}
           hint={waitingForReply === null ? UNAVAILABLE : "still marked new (last 12 months)"}
-          href="/admin/orders?status=new"
+          href={buildOrdersHref({
+            status: "new",
+            search: "",
+            showHidden: false,
+            months: NEW_ORDER_COUNT_MONTHS,
+          })}
           tone={toneFor(waitingForReply)}
         />
         <MetricCard
           label="Email problems"
           value={figure(emailProblems)}
           hint={emailProblems === null ? UNAVAILABLE : "orders in the last 2 months"}
-          href="/admin/orders"
+          href={buildOrdersHref({
+            status: "all",
+            search: "",
+            showHidden: false,
+            months: EMAIL_PROBLEM_LIST_MONTHS,
+          })}
           tone={toneFor(emailProblems)}
         />
         {isOwner ? (

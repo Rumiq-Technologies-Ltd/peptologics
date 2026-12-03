@@ -76,7 +76,11 @@ describe("DashboardView", () => {
     expect(card("Waiting for a reply").className).toContain("border-amber-400");
     expect(card("Products without a lab report").className).toContain("border-amber-400");
     expect(card("Email problems").className).not.toContain("amber");
-    expect(card("Waiting for a reply")).toHaveAttribute("href", "/admin/orders?status=new");
+    expect(card("Email problems")).toHaveAttribute("href", "/admin/orders?months=3");
+    expect(card("Waiting for a reply")).toHaveAttribute(
+      "href",
+      "/admin/orders?status=new&months=12",
+    );
     expect(card("Products without a lab report")).toHaveAttribute(
       "href",
       "/admin/lab-reports?filter=none",

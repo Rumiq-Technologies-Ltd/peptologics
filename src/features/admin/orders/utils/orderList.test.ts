@@ -3,8 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { AdminOrderSummary } from "@/features/admin/orders/types";
 import {
   DEFAULT_ORDER_FILTERS,
+  buildOrdersHref,
+  countByStatus,
   filterOrders,
+  parseMonths,
   parseStatusFilter,
+  periodPhrase,
   typedOrderNumber,
 } from "@/features/admin/orders/utils/orderList";
 
@@ -67,5 +71,35 @@ describe("parseStatusFilter and typedOrderNumber", () => {
     expect(typedOrderNumber(" pl-001032 ")).toBe("PL-001032");
     expect(typedOrderNumber("PL-12")).toBeNull();
     expect(typedOrderNumber("Ada")).toBeNull();
+  });
+});
+
+describe("orders address", () => {
+  it("rounds months up to a period the selector offers", () => {
+    expect(parseMonths(undefined)).toBe(1);
+    expect(parseMonths("abc")).toBe(1);
+    expect(parseMonths("2")).toBe(3);
+    expect(parseMonths("7")).toBe(12);
+    expect(parseMonths("999")).toBe(60);
+  });
+
+  it("leaves defaults out of the address and keeps the rest", () => {
+    expect(buildOrdersHref({ ...DEFAULT_ORDER_FILTERS, months: 1 })).toBe("/admin/orders");
+    expect(buildOrdersHref({ status: "new", search: " ada ", showHidden: true, months: 6 })).toBe(
+      "/admin/orders?status=new&q=ada&months=6&hidden=1",
+    );
+  });
+
+  it("counts statuses among the orders that pass search and the hidden switch", () => {
+    const counts = countByStatus(ORDERS, { search: "", showHidden: false });
+    expect(counts).toMatchObject({ all: 2, new: 1, contacted: 1, completed: 0 });
+    expect(countByStatus(ORDERS, { search: "", showHidden: true }).all).toBe(3);
+    expect(countByStatus(ORDERS, { search: "grace", showHidden: false }).all).toBe(1);
+  });
+
+  it("words the period", () => {
+    expect(periodPhrase(1)).toBe("this month");
+    expect(periodPhrase(3)).toBe("the last 3 months");
+    expect(periodPhrase(60)).toBe("the last 5 years");
   });
 });

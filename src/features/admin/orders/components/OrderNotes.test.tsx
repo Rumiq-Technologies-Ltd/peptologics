@@ -1,14 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const notify = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock("@/features/admin/utils/notify", () => ({ notify }));
 
 const actions = vi.hoisted(() => ({ addOrderNoteAction: vi.fn() }));
 vi.mock("@/features/admin/orders/actions/orderActions", () => actions);
 
-import { OrderNotes } from "@/features/admin/orders/components/OrderNotes";
+import { OrderNotes, initialsOf } from "@/features/admin/orders/components/OrderNotes";
 import type { AdminOrderNote } from "@/features/admin/orders/types";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -29,7 +31,9 @@ describe("OrderNotes", () => {
     render(<OrderNotes orderId={ID} notes={NOTES} />);
 
     expect(screen.getByText("Called, left a voicemail.")).toBeInTheDocument();
-    expect(screen.getByText(/owner@example.com/)).toBeInTheDocument();
+    expect(screen.getByText("owner@example.com")).toBeInTheDocument();
+    expect(screen.getByText(/Owner/)).toBeInTheDocument();
+    expect(screen.getByText("OW")).toBeInTheDocument();
     expect(document.querySelector("time")).toHaveAttribute("datetime", "2026-11-21T09:30:00.000Z");
     expect(screen.queryByRole("button", { name: /edit|delete|remove/i })).toBeNull();
   });
@@ -61,7 +65,7 @@ describe("OrderNotes", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add note" }));
 
     expect(actions.addOrderNoteAction).toHaveBeenCalledWith(ID, "Spoke to them");
-    expect(await screen.findByRole("status")).toHaveTextContent("Note added.");
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Note added."));
     expect(box).toHaveValue("");
     expect(refresh).toHaveBeenCalled();
   });
@@ -83,8 +87,29 @@ describe("OrderNotes", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("lists notes oldest first so the newest sits just above the composer", () => {
+    const newer: AdminOrderNote = {
+      ...NOTES[0]!,
+      id: "n2",
+      body: "Second",
+      createdAt: "2026-11-22T09:30:00.000Z",
+    };
+    render(<OrderNotes orderId={ID} notes={[newer, NOTES[0]!]} />);
+    const items = screen.getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("Called, left a voicemail.");
+    expect(items[1]).toHaveTextContent("Second");
+  });
+
   it("limits the box to the maximum length", () => {
     render(<OrderNotes orderId={ID} notes={[]} />);
     expect(screen.getByLabelText("Add a note")).toHaveAttribute("maxlength", "2000");
+  });
+});
+
+describe("initialsOf", () => {
+  it("takes letters from the part before the @", () => {
+    expect(initialsOf("ada.lovelace@example.com")).toBe("AL");
+    expect(initialsOf("owner@example.com")).toBe("OW");
+    expect(initialsOf("@example.com")).toBe("?");
   });
 });

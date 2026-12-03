@@ -68,7 +68,7 @@ export function SectionEditorBar({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Button asChild variant="ghost">
           <a href={liveHref} target="_blank" rel="noopener noreferrer">
             <ExternalLinkIcon aria-hidden="true" />
@@ -84,7 +84,8 @@ export function SectionEditorBar({
             onClick={onTogglePreview}
             className={cn(previewOpen && "bg-brand-50 border-brand-200")}
           >
-            <EyeIcon aria-hidden="true" /> Preview
+            <EyeIcon aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">Preview</span>
           </Button>
         ) : null}
         <RowActionsMenu label="More actions">

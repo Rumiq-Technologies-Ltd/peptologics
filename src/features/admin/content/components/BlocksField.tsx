@@ -146,7 +146,7 @@ export function BlocksField({ path }: { path: string }) {
   }
 
   return (
-    <fieldset className="space-y-4">
+    <fieldset className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <legend className="text-sm font-medium">Page text</legend>
         {fields.length > 0 ? (
@@ -165,7 +165,8 @@ export function BlocksField({ path }: { path: string }) {
           const block = watched[index];
           const type = block?.type ?? "paragraph";
           const expanded = isOpen(field.id, index);
-          const bodyId = `${baseId}-block-${field.id}`;
+          // By position, not by field id: the id is random, which would differ between server and browser.
+          const bodyId = `${baseId}-block-${index}`;
           return (
             <li key={field.id} className="border-ink-200 rounded-lg border bg-white">
               <div className="flex items-center gap-2 pr-2">

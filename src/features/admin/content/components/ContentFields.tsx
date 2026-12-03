@@ -32,7 +32,7 @@ function StringListField({
   }
 
   return (
-    <fieldset className="space-y-3">
+    <fieldset className="min-w-0 space-y-3">
       <legend className="text-sm font-medium">{label}</legend>
       {values.map((_, index) => (
         <div key={index} className="flex items-start gap-2">
@@ -86,7 +86,7 @@ function ObjectListField({
   const error = useFieldError(path);
 
   return (
-    <fieldset className="space-y-4">
+    <fieldset className="min-w-0 space-y-4">
       <legend className="text-sm font-medium">{spec.label}</legend>
       {fields.map((field, index) => (
         <div key={field.id} className="border-ink-200 space-y-3 rounded-lg border bg-white p-4">

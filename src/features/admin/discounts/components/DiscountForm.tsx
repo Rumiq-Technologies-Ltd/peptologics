@@ -9,7 +9,6 @@ import { AlertCircleIcon, CheckCircle2Icon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { DiscountActionResult } from "@/features/admin/discounts/actions/actionResult";
 import {
   createDiscountAction,
@@ -37,6 +36,8 @@ import { cn } from "@/utils/cn";
 import { TurnOffDiscountDialog } from "./TurnOffDiscountDialog";
 import { ProductTargetsField } from "./ProductTargetsField";
 import { WordingReminder } from "./WordingReminder";
+import { PageHeader } from "@/features/admin/components/PageHeader";
+import { Field } from "@/features/admin/components/Field";
 
 interface DiscountFormProps {
   /** Absent when creating a discount. */
@@ -56,37 +57,6 @@ const SELECT_CLASS =
 /** Empty box means "not set"; anything else is a number the schema then checks. */
 const optionalNumber = (raw: unknown): number | undefined =>
   raw === "" || raw === null || raw === undefined ? undefined : Number(raw);
-
-function Field({
-  id,
-  label,
-  error,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {hint ? (
-        <p id={`${id}-hint`} className="text-ink-600 text-xs">
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -184,13 +154,12 @@ export function DiscountForm({ discount, catalog, warnings = [], nowIso }: Disco
   const showsMinimum = minimum !== "none";
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="max-w-3xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-ink-950 text-2xl font-bold">
-            {current ? current.label : "Create discount"}
-          </h1>
-          {current ? (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
+      <PageHeader
+        title={current ? current.label : "Create discount"}
+        back={{ label: "Back to discounts", href: "/admin/discounts" }}
+        actions={
+          current ? (
             <span
               className={cn(
                 "rounded-full px-2 py-0.5 text-xs font-medium",
@@ -199,12 +168,9 @@ export function DiscountForm({ discount, catalog, warnings = [], nowIso }: Disco
             >
               {STATUS_LABELS[current.status]}
             </span>
-          ) : null}
-        </div>
-        <Link href="/admin/discounts" className="text-ink-700 text-sm underline underline-offset-4">
-          Back to discounts
-        </Link>
-      </div>
+          ) : null
+        }
+      />
 
       <div id={SUMMARY_ID} tabIndex={-1} aria-live="polite" className="outline-none">
         {result && !result.success ? (

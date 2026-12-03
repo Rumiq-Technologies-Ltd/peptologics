@@ -14,6 +14,7 @@ import {
 } from "@/features/admin/lab-reports/utils/coaProductList";
 import { COA_LABS } from "@/features/coa/constants/labs";
 import { formatStrength } from "@/utils/formatStrength";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 interface LabReportsTableProps {
   summaries: CoaProductSummary[];
@@ -36,12 +37,14 @@ export function LabReportsTable({ summaries, initialNoCoaOnly = false }: LabRepo
 
   return (
     <div>
-      <h1 className="text-ink-950 text-2xl font-bold">Lab reports</h1>
-      <p className="text-ink-700 mt-2 text-sm">
-        {withoutCoa === 0
-          ? "Every active product has a lab report."
-          : `${withoutCoa} active ${withoutCoa === 1 ? "product has" : "products have"} no lab report.`}
-      </p>
+      <PageHeader
+        title="Lab reports"
+        description={
+          withoutCoa === 0
+            ? "Every active product has a lab report."
+            : `${withoutCoa} active ${withoutCoa === 1 ? "product has" : "products have"} no lab report.`
+        }
+      />
 
       <div className="mt-6 flex flex-wrap items-end gap-4">
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">

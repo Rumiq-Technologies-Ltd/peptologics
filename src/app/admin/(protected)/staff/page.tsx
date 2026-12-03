@@ -4,6 +4,8 @@ import { InviteStaffForm } from "@/features/admin/staff/components/InviteStaffFo
 import { StaffTable } from "@/features/admin/staff/components/StaffTable";
 import { getStaffService } from "@/features/admin/staff/services/container.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Staff" };
 
@@ -14,14 +16,11 @@ export default async function AdminStaffPage() {
   const result = service ? await service.list({ sub: session.sub }) : null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
-      <div>
-        <h1 className="text-ink-950 text-2xl font-bold">Staff</h1>
-        <p className="text-ink-700 mt-2 text-sm">
-          Invite people, change their role, or turn them off. A role change or turn-off signs the
-          person out everywhere and takes effect within 30 minutes.
-        </p>
-      </div>
+    <AdminPage width="list" className="space-y-8">
+      <PageHeader
+        title="Staff"
+        description="Invite people, change their role, or turn them off. A role change or turn-off signs the person out everywhere and takes effect within 30 minutes."
+      />
 
       {!result ? (
         <p role="alert" className="text-ink-700 text-sm">
@@ -42,6 +41,6 @@ export default async function AdminStaffPage() {
           )}
         </>
       )}
-    </div>
+    </AdminPage>
   );
 }

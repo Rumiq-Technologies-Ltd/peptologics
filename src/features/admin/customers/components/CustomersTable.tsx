@@ -14,6 +14,7 @@ import { DEFAULT_CUSTOMER_QUERY } from "@/features/admin/customers/utils/custome
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 
 import { ExportCustomersButton } from "./ExportCustomersButton";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 interface CustomersTableProps {
   customers: AdminCustomerSummary[];
@@ -44,16 +45,15 @@ export function CustomersTable({ customers, tags, query, canExport }: CustomersT
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-ink-950 text-2xl font-bold">Customers</h1>
-        {canExport ? (
-          <ExportCustomersButton filter={exportFilter} count={customers.length} />
-        ) : null}
-      </div>
-      <p className="text-ink-700 mt-2 text-sm">
-        One customer per email address, built from inquiries. Totals count only visible orders:
-        “inquired” is every inquiry, “completed” is orders marked completed.
-      </p>
+      <PageHeader
+        title="Customers"
+        description="One customer per email address, built from inquiries. Totals count only visible orders: “inquired” is every inquiry, “completed” is orders marked completed."
+        actions={
+          canExport ? (
+            <ExportCustomersButton filter={exportFilter} count={customers.length} />
+          ) : null
+        }
+      />
 
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">

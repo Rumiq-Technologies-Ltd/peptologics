@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { ArrowLeftIcon, ExternalLinkIcon, PlusIcon } from "lucide-react";
+import { ExternalLinkIcon, PlusIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +19,7 @@ import { cn } from "@/utils/cn";
 
 import { ArchiveReportDialog, RestoreReportDialog, SetPreviousDialog } from "./CoaConfirmDialogs";
 import { CoaReportDialog } from "./CoaReportDialog";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 interface ProductReportsManagerProps {
   detail: CoaProductDetail;
@@ -69,25 +69,21 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
 
   return (
     <div>
-      <Link
-        href="/admin/lab-reports"
-        className="text-ink-700 inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
-      >
-        <ArrowLeftIcon className="size-4" aria-hidden="true" /> All lab reports
-      </Link>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-ink-950 text-2xl font-bold">{product.name}</h1>
-          <p className="text-ink-600 font-mono text-xs">
+      <PageHeader
+        title={product.name}
+        back={{ label: "All lab reports", href: "/admin/lab-reports" }}
+        description={
+          <span className="admin-data">
             {product.slug}
             {product.status === "archived" ? " · archived (not shown on Lab Testing)" : ""}
-          </p>
-        </div>
-        <Button onClick={() => setDialog({ kind: "add" })}>
-          <PlusIcon aria-hidden="true" /> Add report
-        </Button>
-      </div>
+          </span>
+        }
+        actions={
+          <Button onClick={() => setDialog({ kind: "add" })}>
+            <PlusIcon aria-hidden="true" /> Add report
+          </Button>
+        }
+      />
 
       {linkOnly ? (
         <p className="text-ink-700 mt-3 text-sm">

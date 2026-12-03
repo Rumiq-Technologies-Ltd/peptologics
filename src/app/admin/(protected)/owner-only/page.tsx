@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { LockIcon } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { EmptyState } from "@/features/admin/components/EmptyState";
 import { requireAdmin } from "@/lib/admin/authorize.server";
 import { ADMIN_PATHS } from "@/lib/admin/paths";
-import Link from "next/link";
 
 export const metadata: Metadata = { title: "Owner only" };
 
@@ -17,15 +21,20 @@ export default async function OwnerOnlyPage() {
   if (session.role === "owner") redirect(ADMIN_PATHS.home);
 
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="text-ink-950 text-2xl font-bold">Only the Owner can open this page</h1>
-      <p className="text-ink-700 mt-3">
-        Your account can work on products, orders and the marketing content. Ask the site owner if
-        you need something on this page.
-      </p>
-      <Link href={ADMIN_PATHS.home} className={buttonVariants({ className: "mt-6" })}>
-        Back to admin home
-      </Link>
-    </div>
+    <AdminPage width="form">
+      <Card>
+        <EmptyState
+          icon={LockIcon}
+          titleAs="h1"
+          title="Only the Owner can open this page"
+          description="Your account can work on products, orders and the marketing content. Ask the site owner if you need something on this page."
+          action={
+            <Link href={ADMIN_PATHS.home} className={buttonVariants()}>
+              Back to admin home
+            </Link>
+          }
+        />
+      </Card>
+    </AdminPage>
   );
 }

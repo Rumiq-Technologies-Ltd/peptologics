@@ -1,15 +1,29 @@
 import Link from "next/link";
+import { SearchXIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { EmptyState } from "@/features/admin/components/EmptyState";
 
 export default function AdminNotFound() {
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <h1 className="text-ink-950 text-2xl font-bold">Page not found</h1>
-      <p className="text-ink-700 mt-3">That admin page does not exist.</p>
-      <Button asChild className="mt-6">
-        <Link href="/admin">Back to admin home</Link>
-      </Button>
+    <main id="admin-main" className="p-4 sm:p-8">
+      <AdminPage width="form">
+        <Card>
+          <EmptyState
+            icon={SearchXIcon}
+            titleAs="h1"
+            title="Page not found"
+            description="That admin page does not exist."
+            action={
+              <Link href="/admin" className={buttonVariants()}>
+                Back to admin home
+              </Link>
+            }
+          />
+        </Card>
+      </AdminPage>
     </main>
   );
 }

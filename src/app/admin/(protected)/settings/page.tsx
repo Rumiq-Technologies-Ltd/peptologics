@@ -6,6 +6,8 @@ import { RecipientsForm } from "@/features/admin/settings/components/RecipientsF
 import { StoreDetailsForm } from "@/features/admin/settings/components/StoreDetailsForm";
 import { getSettingsAdmin } from "@/features/admin/settings/services/container.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -15,14 +17,11 @@ export default async function AdminSettingsPage() {
   const overview = await getSettingsAdmin().getOverview();
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <div>
-        <h1 className="text-ink-950 text-2xl font-bold">Settings</h1>
-        <p className="text-ink-700 mt-2 text-sm">
-          Basic settings for the site. Each section saves on its own, is live at once and refreshes
-          on the public pages within about a minute. Every change is recorded in Activity.
-        </p>
-      </div>
+    <AdminPage width="form" className="space-y-8">
+      <PageHeader
+        title="Settings"
+        description="Basic settings for the site. Each section saves on its own, is live at once and refreshes on the public pages within about a minute. Every change is recorded in Activity."
+      />
 
       <StoreDetailsForm group={overview.store} fallbackEmail={overview.fallback.contactEmail} />
       <RecipientsForm
@@ -32,6 +31,6 @@ export default async function AdminSettingsPage() {
       />
       <PauseForm group={overview.pause} />
       <ComplianceForm group={overview.compliance} />
-    </div>
+    </AdminPage>
   );
 }

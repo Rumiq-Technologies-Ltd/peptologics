@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon } from "lucide-react";
 import { z } from "zod";
 
 import { CustomerNotes } from "@/features/admin/customers/components/CustomerNotes";
@@ -16,6 +14,8 @@ import { getCustomerAdmin } from "@/features/admin/customers/services/container.
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 import { recordAudit } from "@/features/admin/services/audit.service";
 import { requestId, requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -44,18 +44,16 @@ export default async function AdminCustomerPage(props: PageProps<"/admin/custome
   const lockKey = `${customer.id}-${customer.version}`;
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <Link
-        href="/admin/customers"
-        className="text-ink-700 inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
-      >
-        <ArrowLeftIcon className="size-4" aria-hidden="true" /> All customers
-      </Link>
-
-      <h1 className="text-ink-950 mt-3 text-2xl font-bold">{customer.name}</h1>
-      <p className="text-ink-700 mt-1 text-sm">
-        Customer since <LocalTime value={customer.firstInquiryAt} />
-      </p>
+    <AdminPage width="list">
+      <PageHeader
+        title={customer.name}
+        back={{ label: "All customers", href: "/admin/customers" }}
+        description={
+          <>
+            Customer since <LocalTime value={customer.firstInquiryAt} />
+          </>
+        }
+      />
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-6">
@@ -86,6 +84,6 @@ export default async function AdminCustomerPage(props: PageProps<"/admin/custome
           ) : null}
         </div>
       </div>
-    </div>
+    </AdminPage>
   );
 }

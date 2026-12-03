@@ -4,6 +4,7 @@ import { CustomersTable } from "@/features/admin/customers/components/CustomersT
 import { getCustomerAdmin } from "@/features/admin/customers/services/container.server";
 import { parseCustomerQuery } from "@/features/admin/customers/utils/customerList";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -15,13 +16,13 @@ export default async function AdminCustomersPage(props: PageProps<"/admin/custom
   const { customers, tags } = await getCustomerAdmin().list(query);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <AdminPage width="list">
       <CustomersTable
         customers={customers}
         tags={tags}
         query={query}
         canExport={session.role === "owner"}
       />
-    </div>
+    </AdminPage>
   );
 }

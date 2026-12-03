@@ -5,6 +5,7 @@ import { getOrderAdmin } from "@/features/admin/orders/services/container.server
 import { MAX_MONTHS } from "@/features/admin/orders/utils/orderMonths";
 import { parseStatusFilter } from "@/features/admin/orders/utils/orderList";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
 
 export const metadata: Metadata = { title: "Orders" };
 
@@ -23,13 +24,13 @@ export default async function AdminOrdersPage(props: PageProps<"/admin/orders">)
   const orders = await getOrderAdmin().listRecent(months);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <AdminPage width="list">
       <OrdersTable
         orders={orders}
         months={months}
         canLoadOlder={months < MAX_MONTHS}
         initialStatus={status}
       />
-    </div>
+    </AdminPage>
   );
 }

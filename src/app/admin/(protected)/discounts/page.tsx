@@ -5,6 +5,8 @@ import { getDiscountAdmin } from "@/features/admin/discounts/services/container.
 import { loadCatalogForDiscounts } from "@/features/admin/discounts/services/catalogChoices.server";
 import { targetWarnings } from "@/features/discounts/utils/evaluate";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Discounts" };
 
@@ -25,16 +27,12 @@ export default async function AdminDiscountsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-ink-950 text-2xl font-bold">Discounts</h1>
-        <p className="text-ink-700 mt-2 text-sm">
-          Discount codes and automatic discounts. One discount applies to each inquiry: the best
-          automatic one, or the typed code if it is worth more. Turn a discount off instead of
-          deleting it.
-        </p>
-      </div>
+    <AdminPage width="list">
+      <PageHeader
+        title="Discounts"
+        description="Discount codes and automatic discounts. One discount applies to each inquiry: the best automatic one, or the typed code if it is worth more. Turn a discount off instead of deleting it."
+      />
       <DiscountsTable discounts={discounts} warnings={warnings} />
-    </div>
+    </AdminPage>
   );
 }

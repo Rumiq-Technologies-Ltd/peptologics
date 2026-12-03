@@ -7,6 +7,8 @@ import { getActivityService } from "@/features/admin/activity/services/container
 import { ACTIVITY_AREAS } from "@/features/admin/activity/utils/areas";
 import { recentMonths } from "@/features/admin/orders/utils/orderMonths";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Activity" };
 
@@ -41,11 +43,11 @@ export default async function AdminActivityPage(props: PageProps<"/admin/activit
     `?${new URLSearchParams({ month, ...(person ? { person } : {}), ...(area ? { area } : {}), ...extra })}`;
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="text-ink-950 text-2xl font-bold">Activity</h1>
-      <p className="text-ink-700 mt-2 text-sm">
-        Who changed what, and when. Newest first, one month at a time. This is a record only.
-      </p>
+    <AdminPage width="list">
+      <PageHeader
+        title="Activity"
+        description="Who changed what, and when. Newest first, one month at a time. This is a record only."
+      />
 
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
         <div className="space-y-1">
@@ -121,6 +123,6 @@ export default async function AdminActivityPage(props: PageProps<"/admin/activit
           </p>
         )}
       </div>
-    </div>
+    </AdminPage>
   );
 }

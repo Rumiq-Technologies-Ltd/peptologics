@@ -16,14 +16,8 @@ import {
 } from "@/features/settings/constants/defaults";
 import { recipientsSchema } from "@/features/settings/validation/settings.schema";
 
-import {
-  ConfirmDialog,
-  Field,
-  focusSoon,
-  ResultNote,
-  SavedStatus,
-  SettingsCard,
-} from "./SettingsParts";
+import { ConfirmDialog, focusSoon, ResultNote, SavedStatus, SettingsCard } from "./SettingsParts";
+import { Field } from "@/features/admin/components/Field";
 
 const SUMMARY_ID = "settings-recipients-summary";
 

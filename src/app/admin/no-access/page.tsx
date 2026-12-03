@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { LockIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { EmptyState } from "@/features/admin/components/EmptyState";
 import { ADMIN_PATHS } from "@/lib/admin/paths";
 import { getAdminSession } from "@/lib/admin/session.server";
 
@@ -18,15 +23,22 @@ export default async function NoAccessPage() {
   if (session.role) redirect(ADMIN_PATHS.home);
 
   return (
-    <main id="admin-main" className="mx-auto max-w-xl p-8">
-      <h1 className="text-ink-950 text-2xl font-bold">No access</h1>
-      <p className="text-ink-700 mt-3">
-        {session.email} is signed in, but this account has not been given a role. Ask the site owner
-        to add you, then sign in again.
-      </p>
-      <Button asChild className="mt-6">
-        <a href={ADMIN_PATHS.signOut}>Sign out</a>
-      </Button>
+    <main id="admin-main" className="p-4 sm:p-8">
+      <AdminPage width="form">
+        <Card>
+          <EmptyState
+            icon={LockIcon}
+            titleAs="h1"
+            title="No access"
+            description={`${session.email} is signed in, but this account has not been given a role. Ask the site owner to add you, then sign in again.`}
+            action={
+              <Button asChild>
+                <a href={ADMIN_PATHS.signOut}>Sign out</a>
+              </Button>
+            }
+          />
+        </Card>
+      </AdminPage>
     </main>
   );
 }

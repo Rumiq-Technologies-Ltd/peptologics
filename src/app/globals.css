@@ -77,6 +77,14 @@
   --color-danger: #b42318;
   --color-danger-bg: #fdeceb;
 
+  /* Admin semantic additions (D51). No new hues: aliases of the brand and ink ramps. */
+  --color-disabled: var(--color-ink-100);
+  --color-disabled-foreground: var(--color-ink-400);
+  --color-info: var(--color-brand-800);
+  --color-info-bg: var(--color-brand-50);
+  --color-neutral-pill: var(--color-ink-100);
+  --color-neutral-pill-foreground: var(--color-ink-800);
+
   /* ---------------------------------------------------------------------
    * Type. Plus Jakarta Sans standing in for General Sans (see layout.tsx);
    * IBM Plex Mono for numeric data only — product codes, vial sizes, prices —
@@ -614,5 +622,61 @@ html[data-motion="on"] [data-reveal]:not([data-revealed]) .process-rail {
     opacity: 1;
     transform: none;
     transition: none;
+  }
+}
+
+/*
+ * Admin type styles (D51, plan C3). Plus Jakarta Sans for text, Plex Mono for data.
+ * Component classes so pages never repeat the numbers.
+ */
+@layer components {
+  .admin-page-title {
+    font-size: 1.5rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-ink-950);
+  }
+  .admin-section-title {
+    font-size: 1.125rem;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--color-ink-950);
+  }
+  .admin-card-title {
+    font-size: 1rem;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--color-ink-950);
+  }
+  .admin-label {
+    font-size: 0.875rem;
+    line-height: 1.4;
+    font-weight: 500;
+    color: var(--color-ink-950);
+  }
+  .admin-hint {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--color-ink-500);
+  }
+  .admin-table-heading {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-ink-600);
+  }
+  .admin-kpi {
+    font-size: 1.75rem;
+    line-height: 1.1;
+    font-weight: 700;
+    color: var(--color-ink-950);
+    font-variant-numeric: tabular-nums;
+  }
+  .admin-data {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
   }
 }

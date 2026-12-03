@@ -4,6 +4,8 @@ import Link from "next/link";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 import { getContentAdmin } from "@/features/admin/content/services/container.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
 
 export const metadata: Metadata = { title: "Content" };
 
@@ -16,14 +18,13 @@ export default async function AdminContentPage() {
   const pages = await getContentAdmin().content.listPages(session.role);
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <h1 className="text-ink-950 text-2xl font-bold">Content</h1>
-      <p className="text-ink-700 mt-2 text-sm">
-        Change the words on the site. A save is live at once; pages refresh within about a minute.
-        Every section keeps its earlier versions, so Restore previous is one click away.
-      </p>
+    <AdminPage width="form">
+      <PageHeader
+        title="Content"
+        description="Change the words on the site. A save is live at once; pages refresh within about a minute. Every section keeps its earlier versions, so Restore previous is one click away."
+      />
 
-      <div className="mt-8 space-y-8">
+      <div className="space-y-8">
         {pages.map((page) => (
           <section key={page.id} aria-labelledby={`page-${page.id}`}>
             <h2 id={`page-${page.id}`} className="text-ink-950 text-lg font-semibold">
@@ -68,6 +69,6 @@ export default async function AdminContentPage() {
           </section>
         ))}
       </div>
-    </div>
+    </AdminPage>
   );
 }

@@ -41,7 +41,7 @@ export function PageHeader({
           </Link>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className={cn("admin-page-title", titleMono && "admin-data")}>{title}</h1>
+          <h1 className={cn("admin-page-title", titleMono && "font-mono")}>{title}</h1>
           {titleSuffix}
         </div>
         {description ? <div className="text-ink-600 mt-1 text-sm">{description}</div> : null}

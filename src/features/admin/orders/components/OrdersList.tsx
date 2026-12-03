@@ -209,7 +209,7 @@ export function OrdersList({ orders, query }: OrdersListProps) {
                   key={order.id}
                   className={cn(order.deletedAt && "bg-ink-50/70 text-ink-500")}
                 >
-                  <DataTableCell mono>
+                  <DataTableCell mono className="whitespace-nowrap">
                     <div className="flex flex-wrap items-center gap-2">
                       <DataTableRowLink href={`/admin/orders/${order.orderNumber}`}>
                         {order.orderNumber}

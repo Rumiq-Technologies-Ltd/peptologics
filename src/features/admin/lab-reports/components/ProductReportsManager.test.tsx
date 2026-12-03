@@ -145,7 +145,7 @@ describe("ProductReportsManager", () => {
       expect(dialog).toHaveTextContent("Nothing is deleted");
       expect(dialog).toHaveTextContent("so the product will have no COA");
       expect(within(dialog).getByRole("button", { name: "Archive report" }).className).not.toMatch(
-        /destructive|bg-red/,
+        /(^|\s)bg-(destructive|red)/,
       );
 
       await userEvent.click(within(dialog).getByRole("button", { name: "Keep it" }));

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { CustomersTable } from "@/features/admin/customers/components/CustomersTable";
+import { CustomersList } from "@/features/admin/customers/components/CustomersList";
 import { getCustomerAdmin } from "@/features/admin/customers/services/container.server";
 import { parseCustomerQuery } from "@/features/admin/customers/utils/customerList";
 import { requireAdmin } from "@/lib/admin/authorize.server";
@@ -17,7 +17,7 @@ export default async function AdminCustomersPage(props: PageProps<"/admin/custom
 
   return (
     <AdminPage width="list">
-      <CustomersTable
+      <CustomersList
         customers={customers}
         tags={tags}
         query={query}

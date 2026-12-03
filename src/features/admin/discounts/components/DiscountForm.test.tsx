@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push }) }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
+const notify = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock("@/features/admin/utils/notify", () => ({ notify }));
 
 const actions = vi.hoisted(() => ({
   createDiscountAction: vi.fn(),
@@ -60,6 +63,19 @@ const EXISTING: AdminDiscount = {
 
 beforeEach(() => vi.clearAllMocks());
 
+async function openHeaderMenu(
+  user: ReturnType<typeof userEvent.setup>,
+  item: string,
+): Promise<void> {
+  await user.click(screen.getByRole("button", { name: /^More actions for/ }));
+  await user.click(screen.getByRole("menuitem", { name: item }));
+}
+
+const NOW = "2026-12-10T12:00:00.000Z";
+function section(title: string): HTMLElement {
+  return screen.getByRole("button", { name: new RegExp(`^${title}`) });
+}
+
 describe("DiscountForm (create)", () => {
   it("explains what is missing instead of submitting", async () => {
     const user = userEvent.setup();
@@ -86,15 +102,24 @@ describe("DiscountForm (create)", () => {
     expect(await screen.findByText("Choose at least one product.")).toBeInTheDocument();
   });
 
-  it("hides the code field for an automatic discount and shows the wording reminder", async () => {
+  it("hides the code field for an automatic discount", async () => {
     const user = userEvent.setup();
     render(<DiscountForm catalog={CATALOG} nowIso="2026-12-10T12:00:00.000Z" />);
 
     expect(screen.getByLabelText("Code")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Automatic discount" }));
     expect(screen.queryByLabelText("Code")).not.toBeInTheDocument();
-    expect(screen.getByText(/Wording reminder/)).toBeInTheDocument();
     expect(screen.getByText(/shipping line/)).toBeInTheDocument();
+  });
+
+  it("keeps the wording reminder one click away, in a popover", async () => {
+    const user = userEvent.setup();
+    render(<DiscountForm catalog={CATALOG} nowIso="2026-12-10T12:00:00.000Z" />);
+
+    expect(screen.queryByText(/Limited-time offer/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Wording reminder" }));
+    expect(await screen.findByText(/Limited-time offer/)).toBeInTheDocument();
+    expect(screen.getByText(/never hidden by a discount/)).toBeInTheDocument();
   });
 
   it("sends the typed values, with the dates as exact instants, and goes to the new discount", async () => {
@@ -212,7 +237,7 @@ describe("DiscountForm (edit)", () => {
     await waitFor(() => expect(actions.updateDiscountAction).toHaveBeenCalledTimes(1));
     expect(actions.updateDiscountAction.mock.calls[0]?.[0]).toBe(EXISTING.id);
     expect(actions.updateDiscountAction.mock.calls[0]?.[1]).toBe(3);
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Saved."));
   });
 
   it("offers Reload when someone else saved first", async () => {
@@ -244,16 +269,21 @@ describe("DiscountForm (edit)", () => {
       <DiscountForm discount={EXISTING} catalog={CATALOG} nowIso="2026-12-10T12:00:00.000Z" />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    await openHeaderMenu(user, "Turn off…");
 
     expect(actions.setDiscountTurnedOffAction).not.toHaveBeenCalled();
     expect(await screen.findByText("Turn off LAB15?")).toBeInTheDocument();
     expect(screen.getByText(/Customers can no longer use it/)).toBeInTheDocument();
 
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off" }));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off" });
+    expect(confirm.className).not.toMatch(/(^|\s)bg-(destructive|danger|red)/);
+    await user.click(confirm);
 
-    expect(actions.setDiscountTurnedOffAction).toHaveBeenCalledWith(EXISTING.id, 3, true);
-    expect(await screen.findByRole("button", { name: "Turn back on" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(actions.setDiscountTurnedOffAction).toHaveBeenCalledWith(EXISTING.id, 3, true),
+    );
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Turned off."));
+    expect(await screen.findByText("Turned off")).toBeInTheDocument();
   });
 
   it("leaves the discount on when the confirm is cancelled", async () => {
@@ -262,8 +292,10 @@ describe("DiscountForm (edit)", () => {
       <DiscountForm discount={EXISTING} catalog={CATALOG} nowIso="2026-12-10T12:00:00.000Z" />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Turn off" }));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await openHeaderMenu(user, "Turn off…");
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }),
+    );
 
     expect(actions.setDiscountTurnedOffAction).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -284,9 +316,156 @@ describe("DiscountForm (edit)", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Turn back on" }));
+    await openHeaderMenu(user, "Turn back on");
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(actions.setDiscountTurnedOffAction).toHaveBeenCalledWith(EXISTING.id, 3, false);
+    await waitFor(() =>
+      expect(actions.setDiscountTurnedOffAction).toHaveBeenCalledWith(EXISTING.id, 3, false),
+    );
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Turned back on."));
+  });
+});
+
+describe("DiscountForm layout", () => {
+  it("keeps method, value and applies-to open, and the optional sections closed with a summary", () => {
+    render(<DiscountForm catalog={CATALOG} nowIso={NOW} />);
+
+    expect(screen.getByRole("heading", { name: "Method" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Value" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Applies to" })).toBeInTheDocument();
+
+    expect(section("Minimum requirement")).toHaveAttribute("aria-expanded", "false");
+    expect(section("Minimum requirement")).toHaveTextContent("No minimum");
+    expect(section("Usage limits")).toHaveAttribute("aria-expanded", "false");
+    expect(section("Usage limits")).toHaveTextContent("No limit");
+    expect(section("Active dates")).toHaveAttribute("aria-expanded", "false");
+    expect(section("Active dates")).toHaveTextContent("Starts now · no end date");
+    expect(section("Top strip announcement")).toHaveAttribute("aria-expanded", "false");
+    expect(section("Top strip announcement")).toHaveTextContent("Not shown");
+  });
+
+  it("opens by itself the sections that already hold a value", () => {
+    render(
+      <DiscountForm
+        discount={{
+          ...EXISTING,
+          minSpendCents: 20000,
+          maxUses: 10,
+          endsAt: "2026-12-31T00:00:00.000Z",
+          announcement: "Save 15% this week",
+        }}
+        catalog={CATALOG}
+        nowIso={NOW}
+      />,
+    );
+
+    for (const title of [
+      "Minimum requirement",
+      "Usage limits",
+      "Active dates",
+      "Top strip announcement",
+    ]) {
+      expect(section(title)).toHaveAttribute("aria-expanded", "true");
+    }
+    expect(section("Minimum requirement")).toHaveTextContent("$200.00 minimum spend");
+    expect(section("Usage limits")).toHaveTextContent("Up to 10 uses");
+    expect(section("Top strip announcement")).toHaveTextContent("Shown in the top strip");
+  });
+
+  it("leaves the sections of a discount with no extra rules closed, and opens one on click", async () => {
+    const user = userEvent.setup();
+    render(
+      <DiscountForm discount={{ ...EXISTING, maxUses: null }} catalog={CATALOG} nowIso={NOW} />,
+    );
+
+    expect(section("Usage limits")).toHaveAttribute("aria-expanded", "false");
+    await user.click(section("Usage limits"));
+    expect(section("Usage limits")).toHaveAttribute("aria-expanded", "true");
+    await user.click(section("Usage limits"));
+    expect(section("Usage limits")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens a closed section when Save finds a problem inside it", async () => {
+    const user = userEvent.setup();
+    render(<DiscountForm catalog={CATALOG} nowIso={NOW} />);
+
+    await user.type(screen.getByLabelText("Code"), "LAB15");
+    await user.type(screen.getByLabelText("Name customers see"), "15% off");
+    await user.type(screen.getByLabelText("Percent off"), "15");
+    await user.click(section("Minimum requirement"));
+    await user.click(screen.getByRole("combobox", { name: "Minimum" }));
+    await user.click(await screen.findByRole("option", { name: "Minimum spend" }));
+    await user.click(section("Minimum requirement"));
+    expect(section("Minimum requirement")).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(screen.getByRole("button", { name: "Create discount" }));
+
+    await waitFor(() =>
+      expect(section("Minimum requirement")).toHaveAttribute("aria-expanded", "true"),
+    );
+    expect(actions.createDiscountAction).not.toHaveBeenCalled();
+  });
+
+  it("writes a live summary as the discount is typed", async () => {
+    const user = userEvent.setup();
+    render(<DiscountForm catalog={CATALOG} nowIso={NOW} />);
+
+    const summary = screen.getByRole("region", { name: "Summary" });
+    expect(summary).toHaveTextContent("Value not set");
+
+    await user.type(screen.getByLabelText("Code"), "research2026");
+    await user.type(screen.getByLabelText("Percent off"), "10");
+    expect(summary).toHaveTextContent("10% off the whole order · code RESEARCH2026 · no end date");
+
+    await user.click(screen.getByRole("radio", { name: "Automatic discount" }));
+    expect(summary).toHaveTextContent("10% off the whole order · automatic · no end date");
+  });
+
+  it("shows the usage report beside the form when editing, and not when creating", () => {
+    const { unmount } = render(<DiscountForm catalog={CATALOG} nowIso={NOW} />);
+    expect(screen.queryByRole("region", { name: "Report" })).not.toBeInTheDocument();
+    unmount();
+
+    render(<DiscountForm discount={EXISTING} catalog={CATALOG} nowIso={NOW} />);
+    expect(screen.getByRole("region", { name: "Report" })).toHaveTextContent(
+      "Total discount given",
+    );
+  });
+});
+
+describe("DiscountForm unsaved changes", () => {
+  function leave(): boolean {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it("shows the sticky save bar and warns on leaving only after a real change", async () => {
+    const user = userEvent.setup();
+    render(<DiscountForm discount={EXISTING} catalog={CATALOG} nowIso={NOW} />);
+
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+    expect(leave()).toBe(false);
+
+    await user.type(screen.getByLabelText("Name customers see"), "!");
+    expect(screen.getByRole("region", { name: "Unsaved changes" })).toBeInTheDocument();
+    expect(leave()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+    expect(leave()).toBe(false);
+  });
+
+  it("toasts 'Discount created.' on arrival after a create, once", () => {
+    render(
+      <DiscountForm
+        discount={EXISTING}
+        catalog={CATALOG}
+        nowIso={NOW}
+        initialNotice="Discount created."
+      />,
+    );
+    expect(notify.success).toHaveBeenCalledWith("Discount created.");
+    expect(notify.success).toHaveBeenCalledTimes(1);
   });
 });

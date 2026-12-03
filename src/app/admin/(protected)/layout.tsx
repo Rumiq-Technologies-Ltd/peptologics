@@ -1,6 +1,6 @@
 import { AdminShell } from "@/features/admin/components/AdminShell";
 import { InquiriesPausedBanner } from "@/features/admin/settings/components/InquiriesPausedBanner";
-import { getSettingsService } from "@/features/settings/services/settings.server";
+import { getAdminPause } from "@/features/admin/services/adminPause.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
 
 /**
@@ -11,7 +11,7 @@ import { requireAdmin } from "@/lib/admin/authorize.server";
 export default async function ProtectedAdminLayout({ children }: LayoutProps<"/admin">) {
   const session = await requireAdmin({ role: "editor" });
   // Never throws: an unreadable setting means "not paused" and no banner.
-  const pause = await getSettingsService().getPause();
+  const pause = await getAdminPause();
 
   return (
     <AdminShell email={session.email} role={session.role}>

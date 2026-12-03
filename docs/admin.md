@@ -208,13 +208,42 @@ To read the log, query `PK = AUDIT#2026-11` in the DynamoDB console.
 `requireAdmin({ role: "editor", mutating: true })` and written to the audit log in the same
 transaction as the change.
 
-**List.** Image, name, strength, price, status (Active, Out of stock, Archived), featured and display
-order. Search by name, filter by status and category, sort. All of it runs over the whole list in the
-browser (about thirty products). The list says which products the home page shows: the first three
-featured active ones in display order (D32).
+**List (D51, Phase 3).** Status tabs with counts (All, Active, Out of stock, Archived), one toolbar (search by
+name or web address, Category, Sort) and a table: thumbnail, name (a real link; the whole row opens the
+product), web address, strength, price, status badge, Featured and a "…" menu (Edit, View on site, Lab
+reports for the Owner, Archive or Restore). The filters live in the address
+(`?status=&category=&q=&sort=`), so a filtered list can be shared or reloaded. The server sends the whole
+list (about thirty products) and filters it. An info line says which products the home page shows: the
+first three featured active ones in display order (D32). Archived rows are muted.
+
+- **Featured, Archive and Restore** save at once through `useReversibleAction`: the row shows the new value
+  straight away, the toast (with **Undo**) appears only after the server confirms, and a failure puts the
+  old value back with an error toast. There is no confirm dialog (all three are reversible). Undo of an
+  archive restores the status the product had: an out-of-stock product goes back to out of stock, not to
+  active. Only the row being saved shows a spinner.
+- **Reorder.** The Reorder button works on the All tab with no search or category filter, sorted by
+  display order; otherwise it is disabled with a tooltip saying why. Reorder mode shows a handle and the
+  position on every row, with **Save order** and **Cancel**; leaving with an unsaved order asks first.
+  Drag with a pointer, or with the keyboard on the handle: Space or Enter picks up, the arrow keys move,
+  Space or Enter drops, Escape cancels, and each step is announced to screen readers. "Move to top" and
+  "Move to bottom" in a row's menu do the same without dragging. Nothing is saved until **Save order**.
+- **Whole-order save** (`setProductOrderAction` / `products.setProductOrder`). The browser sends the ids in
+  their new order. The server requires them to be exactly the current catalog (archived products
+  included), otherwise it answers "The product list changed while you were reordering. Reload." (code
+  `LIST_CHANGED`). Position `i` gets display order `(i + 1) × 10`; only products whose number changes are
+  written, each guarded by its version, in **one transaction** with **one** `product_reordered` audit entry
+  (target `catalog`; `changes.order` lists the names of the products that moved, before and after, first
+  ten). An unchanged order writes nothing. More than 99 changed products is refused ("too many products to
+  reorder in one step"). The public pages are refreshed as for any product change. The earlier
+  one-step up/down action was removed.
 
 **Add and edit** (`/admin/products/new`, `/admin/products/[id]`). One Zod schema is used by the form and
-by the server action. The web address is suggested from the name and vial size (`bpc-157-10mg`) and can
+by the server action. Two columns from `lg`: **Basic information**, **Pricing & specification** and **Photo** on
+the left; **Publishing** (Status, and Featured as a switch), **Web address** and a collapsed **Advanced**
+(Display order, "usually set by dragging in the product list") on the right. A Save bar appears once a value has
+really changed (always on a new product) and leaving with unsaved changes asks first. Saving shows the toast
+"Product saved."; adding goes to the product's page with "Product added.". The "…" menu in the header has View
+on site, Lab reports (Owner) and Archive or Restore, with the same Undo pattern as the list. The web address is suggested from the name and vial size (`bpc-157-10mg`) and can
 be edited. Cost per mg is worked out on save and never typed. The price is typed in dollars and stored as
 cents.
 
@@ -247,8 +276,8 @@ keep working: `image_url` is either `/products/<file>` or `<NEXT_PUBLIC_MEDIA_BA
 upload is off and the form says so.
 
 **Audit actions.** `product_created`, `product_updated` (each changed field as before and after; price in
-cents), `product_archived`, `product_restored`, `product_reordered` and `product_image_uploaded`. There
-is no customer data in any of them.
+cents), `product_archived`, `product_restored`, `product_reordered` (one entry per whole-order save, see above) and
+`product_image_uploaded`. There is no customer data in any of them.
 
 **Settings.** `NEXT_PUBLIC_MEDIA_BUCKET_NAME` and `NEXT_PUBLIC_MEDIA_BASE_URL`. No new variable prefix.
 

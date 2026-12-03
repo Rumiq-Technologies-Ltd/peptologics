@@ -8,6 +8,9 @@ const SAFE_SEGMENT = /^[A-Za-z0-9._-]{1,128}$/;
 export function activityHref(action: string, target: string | null): string | null {
   if (!target) return null;
 
+  // A whole-order save touches the catalog, not one product: it links to the list.
+  if (action === "product_reordered" && target === "catalog") return "/admin/products";
+
   if (/^product_(created|updated|archived|restored|reordered)$/.test(action)) {
     return SAFE_SEGMENT.test(target) ? `/admin/products/${encodeURIComponent(target)}` : null;
   }

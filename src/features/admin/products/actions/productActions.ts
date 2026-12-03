@@ -6,7 +6,6 @@ import { revalidateCatalog } from "@/features/admin/products/actions/revalidateC
 import type { ProductActionResult } from "@/features/admin/products/actions/actionResult";
 import { getProductAdmin } from "@/features/admin/products/services/container.server";
 import type { ProductChangeOutcome } from "@/features/admin/products/types";
-import type { ReorderDirection } from "@/features/admin/products/services/productAdmin.service";
 import { isAllowedImageType, MAX_IMAGE_BYTES } from "@/features/admin/products/utils/imageRules";
 import { recordAudit } from "@/features/admin/services/audit.service";
 import { requestId, requireAdmin } from "@/lib/admin/authorize.server";
@@ -27,7 +26,13 @@ async function actor() {
 }
 
 function failure(result: ServiceFailure): ProductActionResult {
-  const known = ["VALIDATION_FAILED", "VERSION_CONFLICT", "SLUG_TAKEN", "NOT_FOUND"] as const;
+  const known = [
+    "VALIDATION_FAILED",
+    "VERSION_CONFLICT",
+    "SLUG_TAKEN",
+    "NOT_FOUND",
+    "LIST_CHANGED",
+  ] as const;
   const code = known.find((candidate) => candidate === result.code) ?? "ERROR";
   return { success: false, message: result.message, code, fieldErrors: result.fieldErrors };
 }
@@ -116,20 +121,24 @@ export async function setProductFeaturedAction(
   return finish(result, featured ? "Marked as featured." : "No longer featured.");
 }
 
-export async function reorderProductAction(
-  productId: string,
-  direction: ReorderDirection,
-): Promise<ProductActionResult> {
-  const who = await actor();
-  if (!idSchema.safeParse(productId).success || (direction !== "up" && direction !== "down")) {
-    return invalid();
-  }
+/** The most products one whole-order save may carry: far above any real catalog. */
+const MAX_ORDER_IDS = 500;
+const orderedIdsSchema = z.array(z.uuid()).min(1).max(MAX_ORDER_IDS);
 
-  const result = await getProductAdmin().products.reorder(productId, direction, who);
+/** Saves a new display order for the whole catalog at once (one transaction, one audit entry). */
+export async function setProductOrderAction(orderedIds: unknown): Promise<ProductActionResult> {
+  const who = await actor();
+  const parsed = orderedIdsSchema.safeParse(orderedIds);
+  if (!parsed.success) return invalid();
+
+  const result = await getProductAdmin().products.setProductOrder(parsed.data, who);
   if (!result.success) return failure(result);
 
-  if (result.data.moved) revalidateCatalog();
-  return { success: true, message: result.data.moved ? "Order updated." : "Already at the end." };
+  if (result.data.changed > 0) revalidateCatalog();
+  return {
+    success: true,
+    message: result.data.changed > 0 ? "Order saved." : "The order is already saved.",
+  };
 }
 
 export async function requestImageUploadAction(input: {

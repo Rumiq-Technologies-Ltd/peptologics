@@ -34,7 +34,7 @@ import {
 } from "./productAdmin.repository";
 
 /**
- * Admin product rules (D35, D37): create, edit, archive, restore, reorder.
+ * Admin product rules (D35, D37): create, edit, archive, restore, and save a whole new display order.
  *
  * Every change is one transaction: the product, its slug guards and its audit item, so a
  * change cannot happen without its log line. Nothing here is deleted: archive is a status (D37).
@@ -44,7 +44,29 @@ import {
 /** Where a new product's display order starts after the last one, and the spacing on reorder. */
 export const SORT_ORDER_STEP = 10;
 
-export type ReorderDirection = "up" | "down";
+/** The audit target of a whole-order save: it touches the catalog, not one product. */
+export const ORDER_AUDIT_TARGET = "catalog";
+
+/** How many product names the audit summary lists before it says "…". */
+const ORDER_SUMMARY_NAMES = 10;
+
+/** "A, B, C…" for the order before and after, limited to the products that moved. Pure. */
+export function summariseOrder(
+  before: readonly AdminProduct[],
+  afterIds: readonly string[],
+): { from: string; to: string } {
+  const names = new Map(before.map((product) => [product.id, product.name]));
+  const moved = new Set(afterIds.filter((id, position) => before[position]?.id !== id));
+  const list = (ids: readonly string[]): string => {
+    const shown = ids.filter((id) => moved.has(id));
+    const text = shown
+      .slice(0, ORDER_SUMMARY_NAMES)
+      .map((id) => names.get(id))
+      .join(", ");
+    return shown.length > ORDER_SUMMARY_NAMES ? `${text}…` : text;
+  };
+  return { from: list(before.map((product) => product.id)), to: list(afterIds) };
+}
 
 export interface ProductAdminDeps {
   repository: ProductAdminRepository;
@@ -75,11 +97,14 @@ export interface ProductAdminService {
     expectedVersion: number,
     actor: AdminActor,
   ): Promise<ServiceResult<ProductChangeOutcome>>;
-  reorder(
-    productId: string,
-    direction: ReorderDirection,
+  /**
+   * Saves a whole new display order in one transaction. `orderedIds` must be exactly the
+   * current catalog (archived products included), in the order they should appear.
+   */
+  setProductOrder(
+    orderedIds: readonly string[],
     actor: AdminActor,
-  ): Promise<ServiceResult<{ moved: boolean }>>;
+  ): Promise<ServiceResult<{ changed: number }>>;
 }
 
 const FIELD_LABELS = [
@@ -380,25 +405,30 @@ export function createProductAdminService({
       });
     },
 
-    async reorder(productId, direction, actor): Promise<ServiceResult<{ moved: boolean }>> {
+    async setProductOrder(orderedIds, actor): Promise<ServiceResult<{ changed: number }>> {
       const products = await service.list();
-      const index = products.findIndex((product) => product.id === productId);
-      if (index < 0) return fail("NOT_FOUND", "That product no longer exists.");
 
-      const neighbourIndex = direction === "up" ? index - 1 : index + 1;
-      if (neighbourIndex < 0 || neighbourIndex >= products.length) {
-        return ok({ moved: false });
+      // The submitted list must be the current catalog, no more and no fewer: a product added or
+      // removed while the person was dragging means their picture of the list is out of date.
+      const known = new Map(products.map((product) => [product.id, product]));
+      const sameSet =
+        orderedIds.length === products.length &&
+        new Set(orderedIds).size === orderedIds.length &&
+        orderedIds.every((id) => known.has(id));
+      if (!sameSet) {
+        return fail("LIST_CHANGED", "The product list changed while you were reordering. Reload.");
       }
-
-      const reordered = [...products];
-      const [moved] = reordered.splice(index, 1);
-      reordered.splice(neighbourIndex, 0, moved as AdminProduct);
 
       // Evenly spaced orders: ties and gaps from older data are repaired as a side effect,
       // and only products whose order actually changes are written.
-      const changed = reordered
-        .map((product, position) => ({ product, sortOrder: (position + 1) * SORT_ORDER_STEP }))
+      const changed = orderedIds
+        .map((id, position) => ({
+          product: known.get(id) as AdminProduct,
+          sortOrder: (position + 1) * SORT_ORDER_STEP,
+        }))
         .filter(({ product, sortOrder }) => product.sortOrder !== sortOrder);
+
+      if (changed.length === 0) return ok({ changed: 0 });
 
       if (changed.length + 1 > MAX_TRANSACTION_ITEMS) {
         return fail("PERSISTENCE_FAILED", "There are too many products to reorder in one step.");
@@ -428,16 +458,12 @@ export function createProductAdminService({
         };
       });
 
-      const movedProduct = products[index] as AdminProduct;
-      const newOrder = changed.find(({ product }) => product.id === productId)?.sortOrder;
       steps.push({
         item: audit(
           actor,
           "product_reordered",
-          productId,
-          {
-            sortOrder: { from: movedProduct.sortOrder, to: newOrder ?? movedProduct.sortOrder },
-          },
+          ORDER_AUDIT_TARGET,
+          { order: summariseOrder(products, orderedIds) },
           at,
         ),
       });
@@ -445,7 +471,7 @@ export function createProductAdminService({
       const written = await commit(steps);
       if (!written.success) return written;
 
-      return ok({ moved: true });
+      return ok({ changed: changed.length });
     },
   };
 

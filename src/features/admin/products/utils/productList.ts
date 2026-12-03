@@ -79,3 +79,56 @@ export function canReorder(filters: ProductListFilters): boolean {
     filters.search.trim() === ""
   );
 }
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+const SORT_KEYS: readonly ProductSortKey[] = ["order", "name", "price-asc", "price-desc"];
+
+function firstValue(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+/**
+ * The list filters from the page address: `?status=active&category=blend&q=bpc&sort=name`.
+ * Anything missing or not recognised falls back to the default, so a hand-edited address
+ * never breaks the page. Pure.
+ */
+export function parseProductQuery(params: SearchParams): ProductListFilters {
+  const status = firstValue(params.status);
+  const category = firstValue(params.category);
+  const sort = firstValue(params.sort);
+
+  return {
+    search: firstValue(params.q).slice(0, 100),
+    status: status in STATUS_LABELS ? (status as ProductStatus) : "all",
+    category: category in CATEGORY_LABELS ? (category as ProductCategory) : "all",
+    sort: SORT_KEYS.includes(sort as ProductSortKey) ? (sort as ProductSortKey) : "order",
+  };
+}
+
+/** The address for a set of filters. Defaults are left out, so the plain list is `/admin/products`. */
+export function buildProductsHref(filters: ProductListFilters): string {
+  const query = new URLSearchParams();
+  if (filters.status !== "all") query.set("status", filters.status);
+  if (filters.category !== "all") query.set("category", filters.category);
+  if (filters.search.trim()) query.set("q", filters.search.trim());
+  if (filters.sort !== "order") query.set("sort", filters.sort);
+
+  const text = query.toString();
+  return text ? `/admin/products?${text}` : "/admin/products";
+}
+
+/** How many products each status tab holds, counted over the whole list. Pure. */
+export function countByStatus(
+  products: readonly AdminProduct[],
+): Record<ProductStatus | "all", number> {
+  const counts = { all: products.length, active: 0, out_of_stock: 0, archived: 0 };
+  for (const product of products) counts[product.status] += 1;
+  return counts;
+}
+
+/** Moves the product `id` to the top or bottom of `order`. Returns the same list if it is there. */
+export function moveToEdge(order: readonly string[], id: string, edge: "top" | "bottom"): string[] {
+  const rest = order.filter((value) => value !== id);
+  return edge === "top" ? [id, ...rest] : [...rest, id];
+}

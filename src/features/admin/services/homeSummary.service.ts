@@ -6,19 +6,26 @@ import type { AdminRole } from "@/lib/admin/roles";
 import { logger } from "@/lib/logger";
 
 /**
- * The admin home summary (D47): inquiries from the last 7 days, inquiries still `new`, active
- * products, and (Owner only) the last 5 changes. Each figure reads on its own, so one failed read
+ * The admin home summary (D47, D51): inquiries from the last 7 days, inquiries still `new`, email
+ * problems and the newest orders (both from the same two-month read), active products, and (Owner
+ * only) the last 5 changes. Each figure reads on its own, so one failed read
  * shows "unavailable" for that figure and never blanks the page.
  */
 
 export const RECENT_DAYS = 7;
 export const RECENT_CHANGES = 5;
+/** How many of the newest visible orders the dashboard lists. */
+export const RECENT_ORDERS = 8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface HomeSummary {
   /** Null when the figure could not be read. */
   inquiriesLast7Days: number | null;
   inquiriesNew: number | null;
+  /** Visible orders in the loaded last 2 months whose email failed or is still pending. */
+  emailProblems: number | null;
+  /** The newest visible orders (test/spam excluded), from the same read as the 7-day count. */
+  recentOrders: AdminOrderSummary[] | null;
   activeProducts: number | null;
   /** Null when it could not be read. Owner and Editor both see it (D49). */
   customers: CustomerSummaryFigures | null;
@@ -55,6 +62,19 @@ export function countRecent(orders: AdminOrderSummary[], now: Date): number {
   return orders.filter((order) => !order.deletedAt && Date.parse(order.createdAt) >= since).length;
 }
 
+/** Visible orders in `orders` with an email problem. Pure. */
+export function countEmailProblems(orders: AdminOrderSummary[]): number {
+  return orders.filter((order) => !order.deletedAt && order.emailProblem).length;
+}
+
+/** The newest `limit` visible orders. The list arrives newest first, so this keeps its order. */
+export function pickRecentOrders(
+  orders: AdminOrderSummary[],
+  limit: number = RECENT_ORDERS,
+): AdminOrderSummary[] {
+  return orders.filter((order) => !order.deletedAt).slice(0, limit);
+}
+
 export async function loadHomeSummary(
   deps: HomeSummaryDeps,
   role: AdminRole,
@@ -77,6 +97,8 @@ export async function loadHomeSummary(
   return {
     inquiriesLast7Days: recent ? countRecent(recent, now) : null,
     inquiriesNew,
+    emailProblems: recent ? countEmailProblems(recent) : null,
+    recentOrders: recent ? pickRecentOrders(recent) : null,
     activeProducts: products ? products.filter((p) => p.status === "active").length : null,
     activeDiscounts,
     customers,

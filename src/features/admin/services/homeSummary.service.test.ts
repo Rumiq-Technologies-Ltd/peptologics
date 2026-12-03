@@ -6,7 +6,13 @@ vi.mock("@/lib/logger", () => ({
 
 import type { AdminOrderSummary } from "@/features/admin/orders/types";
 
-import { countRecent, loadHomeSummary, type HomeSummaryDeps } from "./homeSummary.service";
+import {
+  countEmailProblems,
+  countRecent,
+  loadHomeSummary,
+  pickRecentOrders,
+  type HomeSummaryDeps,
+} from "./homeSummary.service";
 
 const NOW = new Date("2026-12-02T12:00:00.000Z");
 
@@ -57,6 +63,31 @@ describe("countRecent", () => {
   });
 });
 
+describe("countEmailProblems", () => {
+  it("counts visible orders with an email problem and ignores hidden ones", () => {
+    expect(
+      countEmailProblems([
+        order(1, { emailProblem: true }),
+        order(2),
+        order(3, { emailProblem: true, deletedAt: "2026-12-01T00:00:00Z" }),
+      ]),
+    ).toBe(1);
+  });
+});
+
+describe("pickRecentOrders", () => {
+  it("keeps the newest 8 visible orders in the order they arrive", () => {
+    const orders = Array.from({ length: 12 }, (_, index) =>
+      order(index, { orderNumber: `PL-${index}`, deletedAt: index === 1 ? "x" : null }),
+    );
+    const picked = pickRecentOrders(orders);
+    expect(picked).toHaveLength(8);
+    expect(picked.map((o) => o.orderNumber)).toEqual(
+      [0, 2, 3, 4, 5, 6, 7, 8].map((n) => `PL-${n}`),
+    );
+  });
+});
+
 describe("loadHomeSummary", () => {
   it("gives an Owner every figure and the last 5 changes", async () => {
     const summary = await loadHomeSummary(deps, "owner", NOW);
@@ -70,6 +101,10 @@ describe("loadHomeSummary", () => {
     });
     expect(summary.recentChanges).toHaveLength(1);
     expect(latest).toHaveBeenCalledWith(NOW, 5);
+    // From the one two-month read: the hidden order is left out and no extra read is made.
+    expect(summary.recentOrders).toHaveLength(3);
+    expect(summary.emailProblems).toBe(0);
+    expect(deps.listRecentOrders).toHaveBeenCalledTimes(1);
   });
 
   it("gives an Editor the counts only and never reads the change log", async () => {
@@ -94,6 +129,8 @@ describe("loadHomeSummary", () => {
     expect(summary).toEqual({
       inquiriesLast7Days: 2,
       inquiriesNew: null,
+      emailProblems: 0,
+      recentOrders: expect.any(Array),
       activeProducts: null,
       activeDiscounts: null,
       customers: { total: 12, newThisMonth: 3 },
@@ -112,6 +149,8 @@ describe("loadHomeSummary", () => {
     await expect(loadHomeSummary(deps, "owner", NOW)).resolves.toEqual({
       inquiriesLast7Days: null,
       inquiriesNew: null,
+      emailProblems: null,
+      recentOrders: null,
       activeProducts: null,
       activeDiscounts: null,
       customers: null,

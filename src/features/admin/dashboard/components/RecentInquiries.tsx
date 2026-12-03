@@ -55,7 +55,7 @@ export function RecentInquiries({ orders }: { orders: AdminOrderSummary[] | null
             ) : (
               orders.map((order) => (
                 <DataTableRow key={order.id}>
-                  <DataTableCell mono>
+                  <DataTableCell mono className="whitespace-nowrap">
                     <DataTableRowLink
                       href={`/admin/orders/${encodeURIComponent(order.orderNumber)}`}
                     >

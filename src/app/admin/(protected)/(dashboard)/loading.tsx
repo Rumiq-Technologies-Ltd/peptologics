@@ -7,7 +7,7 @@ export default function DashboardLoading() {
     <AdminPage width="list" aria-busy="true" aria-label="Loading dashboard">
       <Skeleton className="h-8 w-40" />
       <Skeleton className="mt-3 mb-6 h-5 w-64 max-w-full" />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-8">
           <div className="grid gap-4 sm:grid-cols-2">
             {[0, 1, 2, 3].map((index) => (

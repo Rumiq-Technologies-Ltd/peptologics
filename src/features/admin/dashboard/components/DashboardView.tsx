@@ -39,7 +39,7 @@ export function DashboardView({ role, summary, withoutLabReport, pause }: Dashbo
         }
       />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-8">
           <NeedsAttention
             role={role}

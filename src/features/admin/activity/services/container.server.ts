@@ -3,6 +3,7 @@ import "server-only";
 import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
 import { discountTitle } from "@/features/admin/discounts/utils/discountDisplay";
 import { COA_LABS, type CoaLabId } from "@/features/coa/constants/labs";
+import { formatStrength } from "@/utils/formatStrength";
 import { getProductAdmin } from "@/features/admin/products/services/container.server";
 
 import {
@@ -19,7 +20,13 @@ export function getActivityService(): ActivityService {
     repository: createDynamoActivityRepository(),
     productNames: async () => {
       const products = await getProductAdmin().products.list();
-      return new Map(products.map((product) => [product.id, product.name]));
+      // With the strength, because two products can share a name ("PL3 10 mg", "PL3 30 mg").
+      return new Map(
+        products.map((product) => [
+          product.id,
+          `${product.name} ${formatStrength(product.strength, product.strengthUnit)}`,
+        ]),
+      );
     },
     reportNames: async (targets) => {
       const reports = targets.flatMap((target) => {

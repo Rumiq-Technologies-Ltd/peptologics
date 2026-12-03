@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import type { AdminRole } from "@/lib/admin/roles";
 
 import { sectionTitleForPath } from "../constants/adminNav";
+import { CommandMenuLauncher } from "./CommandMenuLauncher";
 import { UserMenu } from "./UserMenu";
 
 /**
@@ -30,6 +31,7 @@ export function AdminTopBar({
     <header className="border-ink-200 flex h-14 shrink-0 items-center gap-3 border-b bg-white px-4 sm:px-6">
       {menuButton}
       <p className="text-ink-950 min-w-0 flex-1 truncate text-sm font-semibold">{section}</p>
+      <CommandMenuLauncher role={role} />
       <a
         href="/"
         target="_blank"

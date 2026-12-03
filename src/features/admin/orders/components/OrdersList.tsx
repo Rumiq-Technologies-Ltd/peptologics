@@ -217,17 +217,17 @@ export function OrdersList({ orders, query }: OrdersListProps) {
                       {order.deletedAt ? <StatusBadge domain="flag" status="hidden" /> : null}
                     </div>
                   </DataTableCell>
-                  <DataTableCell>
+                  <DataTableCell label="Customer">
                     <div className="font-medium">{order.customerName}</div>
                     <div className="text-ink-500 text-xs">{order.email}</div>
                   </DataTableCell>
-                  <DataTableCell align="right" mono>
+                  <DataTableCell label="Items" hideOnPhone align="right" mono>
                     {order.itemCount}
                   </DataTableCell>
-                  <DataTableCell align="right" mono>
+                  <DataTableCell label="Total" align="right" mono>
                     {formatCurrency(order.totalCents)}
                   </DataTableCell>
-                  <DataTableCell>
+                  <DataTableCell label="Status">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge domain="order" status={order.status} />
                       {order.emailProblem ? (
@@ -238,7 +238,7 @@ export function OrdersList({ orders, query }: OrdersListProps) {
                       ) : null}
                     </div>
                   </DataTableCell>
-                  <DataTableCell className="whitespace-nowrap">
+                  <DataTableCell label="Received" className="whitespace-nowrap">
                     <RelativeTime value={order.createdAt} />
                   </DataTableCell>
                 </DataTableRow>

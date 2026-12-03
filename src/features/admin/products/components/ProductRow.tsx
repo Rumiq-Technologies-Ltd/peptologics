@@ -41,17 +41,24 @@ export function ProductRow({ product, role }: { product: AdminProduct; role: Adm
           <DataTableRowLink href={`/admin/products/${current.id}`}>{current.name}</DataTableRowLink>
         </div>
       </DataTableCell>
-      <DataTableCell mono className="text-ink-500 max-w-48 truncate">
+      <DataTableCell
+        label="Web address"
+        hideOnPhone
+        mono
+        className="text-ink-500 max-w-48 truncate"
+      >
         {current.slug}
       </DataTableCell>
-      <DataTableCell mono>{formatStrength(current.strength, current.strengthUnit)}</DataTableCell>
-      <DataTableCell align="right" mono>
+      <DataTableCell label="Strength" mono>
+        {formatStrength(current.strength, current.strengthUnit)}
+      </DataTableCell>
+      <DataTableCell label="Price" align="right" mono>
         {formatCurrency(current.priceCents)}
       </DataTableCell>
-      <DataTableCell>
+      <DataTableCell label="Status">
         <StatusBadge domain="product" status={current.status} />
       </DataTableCell>
-      <DataTableCell>
+      <DataTableCell label="Featured">
         <DataTableInteractive>
           <Tooltip>
             <TooltipTrigger asChild>

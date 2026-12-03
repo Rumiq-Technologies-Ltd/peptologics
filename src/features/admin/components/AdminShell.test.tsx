@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -49,5 +49,39 @@ describe("AdminShell", () => {
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("traps focus inside the open drawer and gives it back to the menu button on close", async () => {
+    const user = userEvent.setup();
+    render(
+      <AdminShell email="editor@example.com" role="editor">
+        <button type="button">Outside</button>
+      </AdminShell>,
+    );
+
+    const menu = screen.getByRole("button", { name: "Open menu" });
+    await user.click(menu);
+    const dialog = screen.getByRole("dialog");
+
+    // Tabbing past the last link wraps inside the drawer, never to the page behind it.
+    for (let step = 0; step < 15; step += 1) {
+      await user.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(menu).toHaveFocus();
+  });
+
+  it("has a Search button in the top bar, next to View site", () => {
+    render(
+      <AdminShell email="owner@example.com" role="owner">
+        <p>x</p>
+      </AdminShell>,
+    );
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: /Search/ }),
+    ).toBeInTheDocument();
   });
 });

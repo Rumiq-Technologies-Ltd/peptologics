@@ -5,7 +5,7 @@ import { Component, type ReactNode } from "react";
 import { PageHero } from "@/components/layout/PageHero";
 import { ComplianceStrip } from "@/components/layout/ComplianceStrip";
 import { SiteFooter } from "@/components/layout/SiteFooter";
-import LegalLayout from "@/app/(site)/(legal)/layout";
+import { LegalProse } from "@/components/layout/LegalProse";
 import { LegalDocument } from "@/features/content/components/LegalDocument";
 import {
   SECTIONS,
@@ -30,9 +30,9 @@ const intro = shown<"about/hero">((v) => (
   <PageHero eyebrow={v.eyebrow} title={v.title} lead={v.lead} />
 ));
 const legal = shown<"legal-terms/page">((page) => (
-  <LegalLayout>
+  <LegalProse>
     <LegalDocument page={page} />
-  </LegalLayout>
+  </LegalProse>
 ));
 
 /** The footer is the one public place the long compliance notice and the footer text appear. */

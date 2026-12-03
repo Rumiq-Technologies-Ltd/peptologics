@@ -132,16 +132,16 @@ export function CustomerOrdersCard({ orders }: { orders: CustomerOrderRow[] }) {
                     {order.orderNumber}
                   </DataTableRowLink>
                 </DataTableCell>
-                <DataTableCell className="text-ink-700">
+                <DataTableCell label="Date" className="text-ink-700">
                   <LocalTime value={order.createdAt} />
                 </DataTableCell>
-                <DataTableCell>
+                <DataTableCell label="Status">
                   <span className="inline-flex flex-wrap items-center gap-2">
                     <StatusBadge domain="order" status={order.status} />
                     {order.hidden ? <StatusBadge domain="flag" status="hidden" /> : null}
                   </span>
                 </DataTableCell>
-                <DataTableCell align="right" mono>
+                <DataTableCell label="Total" align="right" mono>
                   {formatCurrencyExact(order.totalCents)}
                 </DataTableCell>
               </DataTableRow>

@@ -298,6 +298,22 @@ describe("RecipientsForm", () => {
     expect(screen.getByRole("button", { name: "Save recipients" })).toBeDisabled();
   });
 
+  it("disables Send test email, with the reason, on a site where email is off", () => {
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn={false} />);
+
+    const send = screen.getByRole("button", { name: "Send test email" });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription(
+      /Email is off on this site, so a test email cannot be sent here/,
+    );
+    expect(screen.getByRole("button", { name: "Save recipients" })).toBeDisabled();
+  });
+
+  it("keeps Send test email on where email is on", () => {
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn />);
+    expect(screen.getByRole("button", { name: "Send test email" })).toBeEnabled();
+  });
+
   it("shows the reason when a test cannot be sent, and stays unsaveable", async () => {
     actions.sendTestEmailAction.mockResolvedValue({
       status: "email_off",

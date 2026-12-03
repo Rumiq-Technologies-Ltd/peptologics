@@ -116,10 +116,10 @@ function Tables() {
                   <DataTableCell>
                     <DataTableRowLink href={`#row-${row.id}`}>{row.name}</DataTableRowLink>
                   </DataTableCell>
-                  <DataTableCell>
+                  <DataTableCell label="Status">
                     <StatusBadge domain="product" status="active" />
                   </DataTableCell>
-                  <DataTableCell align="right" mono>
+                  <DataTableCell label="Price" align="right" mono>
                     {row.price}
                   </DataTableCell>
                   <DataTableRowActions>

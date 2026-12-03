@@ -360,9 +360,12 @@ describe("ProductForm layout and guard", () => {
     ]) {
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     }
-    const advanced = screen.getByText("Advanced").closest("details");
-    expect(advanced).not.toHaveAttribute("open");
-    expect(advanced).toContainElement(screen.getByLabelText("Display order"));
+    // The same chevron section as every other collapsible part, not the browser's own marker.
+    const advanced = screen.getByRole("button", { name: /^Advanced/ });
+    expect(advanced).toHaveAttribute("aria-expanded", "false");
+    expect(advanced).toHaveTextContent("Display order 20");
+    expect(advanced.closest("section")).toContainElement(screen.getByLabelText("Display order"));
+    expect(document.querySelector("details")).toBeNull();
     expect(screen.getByText(/Usually set by dragging in the product list/)).toBeInTheDocument();
   });
 

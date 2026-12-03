@@ -153,7 +153,8 @@ const CUSTOMER_RULES: Record<string, FieldRule> = {
 function rulesFor(action: string): Record<string, FieldRule> | null {
   if (action === "order_status_changed") return ORDER_RULES;
   if (/^product_(created|updated)$/.test(action)) return PRODUCT_RULES;
-  if (/^coa_report_(added|updated|archived|restored)$/.test(action)) return COA_RULES;
+  // Archive and restore say what happened in the verb: no "kind from … to …" part.
+  if (/^coa_report_(added|updated)$/.test(action)) return COA_RULES;
   if (/^discount_(created|updated)$/.test(action)) return DISCOUNT_RULES;
   if (action.startsWith("settings_")) return SETTINGS_RULES;
   if (action === "staff_role_changed") return STAFF_RULES;
@@ -215,6 +216,7 @@ const ACTION_LABELS: Record<string, string> = {
   product_reordered: "Reordered the product list",
   product_image_uploaded: "Uploaded a product photo",
   order_status_changed: "Changed order",
+  order_viewed: "Viewed order",
   order_hidden: "Hid order",
   order_restored: "Restored order",
   order_note_added: "Added a note to order",

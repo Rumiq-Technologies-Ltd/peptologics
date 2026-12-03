@@ -13,7 +13,9 @@ import type {
   CoaProductDetail,
   CoaProductRef,
   CoaProductSummary,
+  CoaReportMatch,
 } from "@/features/admin/lab-reports/types";
+import { COA_LABS } from "@/features/coa/constants/labs";
 import { buildChangeAuditItem } from "@/features/admin/services/auditItem";
 import { getPreviousReport } from "@/features/coa/constants/coaEntry";
 import { buildCoaEntry } from "@/features/coa/services/coaEntry.mapper";
@@ -49,6 +51,11 @@ export interface CoaAdminDeps {
 
 export interface CoaAdminService {
   listProducts(): Promise<CoaProductSummary[]>;
+  /**
+   * Read-only, for the admin search: the reports (not archived) whose product, lab, code or lot
+   * contains `term`. The same two reads as `listProducts`; nothing is written.
+   */
+  searchReports(term: string): Promise<CoaReportMatch[]>;
   /** Active products with no current report: the home card's number. */
   countProductsWithoutCoa(): Promise<number>;
   getDetail(productId: string): Promise<CoaProductDetail | null>;
@@ -233,6 +240,36 @@ export function createCoaAdminService({
           };
         })
         .sort((a, b) => a.product.name.localeCompare(b.product.name, "en"));
+    },
+
+    async searchReports(term): Promise<CoaReportMatch[]> {
+      const needle = term.trim().toLowerCase();
+      if (!needle) return [];
+      const [productItems, reportItems] = await Promise.all([
+        repository.listProductItems(),
+        repository.listReportItems(),
+      ]);
+      const products = new Map(
+        productItems.map((item) => [toProductRef(item).id, toProductRef(item)]),
+      );
+
+      return reportItems
+        .map(toAdminCoaReport)
+        .filter((report) => report.role !== "archived")
+        .flatMap((report): CoaReportMatch[] => {
+          const product = products.get(report.productId);
+          if (!product) return [];
+          const lab = report.labId ? COA_LABS[report.labId].shortName : "";
+          const haystack = [
+            product.name,
+            product.slug,
+            lab,
+            report.reportCode ?? "",
+            report.lot ?? "",
+          ];
+          if (!haystack.some((field) => field.toLowerCase().includes(needle))) return [];
+          return [{ report, product, labName: lab || null }];
+        });
     },
 
     async countProductsWithoutCoa(): Promise<number> {

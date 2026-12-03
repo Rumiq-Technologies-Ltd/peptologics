@@ -167,7 +167,15 @@ export function CoaReportDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !isSubmitting && onClose()}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        className="max-h-[92svh] overflow-y-auto sm:max-w-xl"
+        onOpenAutoFocus={(event) => {
+          // Editing: the code is read-only, so start on the first thing that can change.
+          if (!editing) return;
+          event.preventDefault();
+          document.getElementById("coa-lot")?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{editing ? "Edit lab report" : "Add a lab report"}</DialogTitle>
           <DialogDescription>

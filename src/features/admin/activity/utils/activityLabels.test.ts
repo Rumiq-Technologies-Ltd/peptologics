@@ -126,6 +126,19 @@ describe("describeChanges: lab reports, discounts, settings, staff, customers", 
     ]);
   });
 
+  it("leaves the 'kind' change out of archive and restore lines: the verb already says it", () => {
+    expect(
+      describeChanges("coa_report_archived", { role: { from: "current", to: "archived" } }),
+    ).toEqual([]);
+    expect(
+      describeChanges("coa_report_restored", { role: { from: "archived", to: "current" } }),
+    ).toEqual([]);
+    // An edit still reports what changed.
+    expect(
+      describeChanges("coa_report_updated", { role: { from: "current", to: "previous" } }),
+    ).toEqual([{ label: "kind", from: "Current", to: "Previous" }]);
+  });
+
   it("shows nothing for an action it has no rule for", () => {
     expect(describeChanges("customer_erased", { name: { from: "Ada", to: "[erased]" } })).toEqual(
       [],
@@ -191,6 +204,7 @@ describe("sentences, names and verbs", () => {
     expect(actionLabel("product_reordered")).toBe("Reordered the product list");
     expect(actionLabel("coa_report_archived")).toBe("Archived lab report");
     expect(actionLabel("content_saved")).toBe("Edited");
+    expect(actionLabel("order_viewed")).toBe("Viewed order");
     expect(actionLabel("something_new_happened")).toBe("Something new happened");
   });
 });

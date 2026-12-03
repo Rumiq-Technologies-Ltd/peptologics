@@ -110,14 +110,21 @@ function SortableProductRow({
           <span className="font-medium">{product.name}</span>
         </div>
       </DataTableCell>
-      <DataTableCell mono className="text-ink-500 max-w-48 truncate">
+      <DataTableCell
+        label="Web address"
+        hideOnPhone
+        mono
+        className="text-ink-500 max-w-48 truncate"
+      >
         {product.slug}
       </DataTableCell>
-      <DataTableCell mono>{formatStrength(product.strength, product.strengthUnit)}</DataTableCell>
-      <DataTableCell align="right" mono>
+      <DataTableCell label="Strength" mono>
+        {formatStrength(product.strength, product.strengthUnit)}
+      </DataTableCell>
+      <DataTableCell label="Price" align="right" mono>
         {formatCurrency(product.priceCents)}
       </DataTableCell>
-      <DataTableCell>
+      <DataTableCell label="Status">
         <StatusBadge domain="product" status={product.status} />
       </DataTableCell>
       <DataTableRowActions>

@@ -154,7 +154,7 @@ describe("DashboardView", () => {
     expect(screen.queryByText("Inquiries paused")).not.toBeInTheDocument();
 
     rerender(<DashboardView role="owner" summary={SUMMARY} withoutLabReport={0} pause={PAUSED} />);
-    expect(card("Inquiries paused")).toHaveAttribute("href", "/admin/settings");
+    expect(card("Inquiries paused")).toHaveAttribute("href", "/admin/settings/inquiries");
 
     rerender(
       <DashboardView role="editor" summary={SUMMARY} withoutLabReport={null} pause={PAUSED} />,

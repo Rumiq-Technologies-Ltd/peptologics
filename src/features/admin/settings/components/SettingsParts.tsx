@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircleIcon, CheckCircle2Icon } from "lucide-react";
+import { AlertCircleIcon } from "lucide-react";
+
+import { Alert } from "@/components/ui/alert";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +18,7 @@ import {
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 import type { SettingsActionResult } from "@/features/admin/settings/actions/actionResult";
 import type { GroupEdit } from "@/features/admin/settings/types";
+import { notify } from "@/features/admin/utils/notify";
 
 /** Pieces the four Settings forms share, so they look and speak the same. */
 
@@ -33,10 +36,10 @@ export function SettingsCard({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="border-ink-200 space-y-5 rounded-lg border bg-white p-5"
+      className="border-ink-200 space-y-5 rounded-xl border bg-white p-5"
     >
       <div>
-        <h2 id={`${id}-title`} className="text-ink-950 text-lg font-semibold">
+        <h2 id={`${id}-title`} className="admin-card-title">
           {title}
         </h2>
         <p className="text-ink-700 mt-1 text-sm">{description}</p>
@@ -46,22 +49,21 @@ export function SettingsCard({
   );
 }
 
-/** "Version 3, saved 2 Dec 2026" or "Nothing saved yet". */
+/**
+ * "Last saved 2 Dec 2026, 3:00 PM" or "Nothing saved yet". The stored item also records who saved
+ * it, but the screen's data does not carry that, so the person is not shown.
+ */
 export function SavedStatus({ group }: { group: GroupEdit }) {
   return (
-    <p className="text-ink-600 text-xs">
+    <p className="admin-hint">
       {group.isDefault ? (
         "Nothing saved yet: the site uses its built-in values."
-      ) : (
+      ) : group.updatedAt ? (
         <>
-          Version {group.version}
-          {group.updatedAt ? (
-            <>
-              , saved <LocalTime value={group.updatedAt} />
-            </>
-          ) : null}
-          .
+          Last saved <LocalTime value={group.updatedAt} />.
         </>
+      ) : (
+        "Saved."
       )}
       {group.unreadable
         ? " The saved values can no longer be read, so the site uses the built-in ones. Saving replaces them."
@@ -70,7 +72,14 @@ export function SavedStatus({ group }: { group: GroupEdit }) {
   );
 }
 
-/** The outcome of the last action: green for success, red with a reload button for a conflict. */
+/** Success is a toast after the server confirms; a refusal is reported by `ResultNote`. */
+export function reportOutcome(result: { success: boolean; message: string }): void {
+  if (!result.success) notify.error(result.message);
+  else if (result.message.startsWith("Nothing to save")) notify.info(result.message);
+  else notify.success(result.message);
+}
+
+/** The last refusal, kept on the page (with a reload button for a conflict). Success is a toast. */
 export function ResultNote({
   result,
   id,
@@ -79,40 +88,29 @@ export function ResultNote({
   id: string;
 }) {
   const router = useRouter();
-  if (!result) return <div id={id} tabIndex={-1} aria-live="polite" className="outline-none" />;
+  if (!result || result.success) {
+    return <div id={id} tabIndex={-1} aria-live="polite" className="outline-none" />;
+  }
 
   return (
     <div id={id} tabIndex={-1} aria-live="polite" className="outline-none">
-      {result.success ? (
-        <p
-          role="status"
-          className="flex items-start gap-2 rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-900"
-        >
-          <CheckCircle2Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          {result.message}
-        </p>
-      ) : (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900"
-        >
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <div>
-            <p>{result.message}</p>
-            {"code" in result && result.code === "VERSION_CONFLICT" ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="mt-2"
-                onClick={() => router.refresh()}
-              >
-                Reload the latest version
-              </Button>
-            ) : null}
-          </div>
+      <Alert tone="danger" role="alert">
+        <AlertCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <div>
+          <p>{result.message}</p>
+          {"code" in result && result.code === "VERSION_CONFLICT" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => router.refresh()}
+            >
+              Reload the latest version
+            </Button>
+          ) : null}
         </div>
-      )}
+      </Alert>
     </div>
   );
 }
@@ -158,7 +156,7 @@ export function ConfirmDialog({
         {warnings.length > 0 ? (
           <div
             role="note"
-            className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+            className="space-y-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"
           >
             {warnings.map((warning, index) => (
               <p key={index}>{warning}</p>

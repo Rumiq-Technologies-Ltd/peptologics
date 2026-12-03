@@ -14,7 +14,7 @@ export default function ProtectedAdminNotFound() {
           icon={SearchXIcon}
           titleAs="h1"
           title="Page not found"
-          description="That admin page does not exist."
+          description="There is no admin page at this address. Check the address, or pick a page from the menu."
           action={
             <Link href="/admin" className={buttonVariants()}>
               Back to admin home

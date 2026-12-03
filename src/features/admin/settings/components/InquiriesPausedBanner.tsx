@@ -23,7 +23,10 @@ export function InquiriesPausedBanner({ pause, role }: { pause: PauseState; role
           "They stay off until the pause is switched off."
         )}{" "}
         {role === "owner" ? (
-          <Link href="/admin/settings" className="font-semibold underline underline-offset-2">
+          <Link
+            href="/admin/settings/inquiries"
+            className="font-semibold underline underline-offset-2"
+          >
             Open Settings
           </Link>
         ) : null}

@@ -27,7 +27,7 @@ export default async function OwnerOnlyPage() {
           icon={LockIcon}
           titleAs="h1"
           title="Only the Owner can open this page"
-          description="Your account can work on products, orders and the marketing content. Ask the site owner if you need something on this page."
+          description="Your account is an Editor: it can work on products, orders, customers and the website content. Lab reports, discounts, staff, activity, settings, legal pages and compliance notices are for the Owner. Ask the site owner if you need something there."
           action={
             <Link href={ADMIN_PATHS.home} className={buttonVariants()}>
               Back to admin home

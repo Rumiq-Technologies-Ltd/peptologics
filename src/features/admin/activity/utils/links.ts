@@ -1,3 +1,5 @@
+import { settingsHrefOf } from "@/features/admin/settings/constants/settingsNav";
+
 /** A path segment we are willing to put into a link: letters, digits, dash, underscore, dot. */
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -28,7 +30,8 @@ export function activityHref(action: string, target: string | null): string | nu
     return SAFE_SEGMENT.test(target) ? `/admin/orders/${encodeURIComponent(target)}` : null;
   }
 
-  if (action.startsWith("settings_")) return "/admin/settings";
+  // Each settings group has its own page; the target is the group.
+  if (action.startsWith("settings_")) return settingsHrefOf(target);
 
   if (/^content_(saved|restored)$/.test(action)) {
     const [page, section, ...rest] = target.split("/");

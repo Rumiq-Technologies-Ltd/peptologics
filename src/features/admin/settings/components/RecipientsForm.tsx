@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Alert } from "@/components/ui/alert";
+import { CheckIcon } from "lucide-react";
 import type { SettingsActionResult } from "@/features/admin/settings/actions/actionResult";
 import {
   saveSettingsAction,
@@ -16,10 +18,32 @@ import {
 } from "@/features/settings/constants/defaults";
 import { recipientsSchema } from "@/features/settings/validation/settings.schema";
 
-import { ConfirmDialog, focusSoon, ResultNote, SavedStatus, SettingsCard } from "./SettingsParts";
+import {
+  ConfirmDialog,
+  focusSoon,
+  reportOutcome,
+  ResultNote,
+  SavedStatus,
+  SettingsCard,
+} from "./SettingsParts";
 import { Field } from "@/features/admin/components/Field";
 
 const SUMMARY_ID = "settings-recipients-summary";
+
+function StepNumber({ done, children }: { done: boolean; children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={
+        done
+          ? "bg-success-bg text-success flex size-7 shrink-0 items-center justify-center rounded-full"
+          : "bg-ink-100 text-ink-700 flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+      }
+    >
+      {done ? <CheckIcon className="size-4" /> : children}
+    </span>
+  );
+}
 
 /** One address per line → the trimmed, non-empty list. */
 export function parseAddressLines(text: string): string[] {
@@ -99,24 +123,12 @@ export function RecipientsForm({
         setFieldError(outcome.fieldErrors?.addresses?.[0]);
       }
       setResult(outcome);
-      focusSoon(SUMMARY_ID);
+      reportOutcome(outcome);
+      if (!outcome.success) focusSoon(SUMMARY_ID);
     } finally {
       setSaving(false);
     }
   }
-
-  const testNote = testResult ? (
-    <p
-      role={testResult.status === "sent" ? "status" : "alert"}
-      className={
-        testResult.status === "sent"
-          ? "rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-900"
-          : "rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
-      }
-    >
-      {testResult.message}
-    </p>
-  ) : null;
 
   return (
     <SettingsCard
@@ -131,7 +143,6 @@ export function RecipientsForm({
           : "If this list is ever empty or cannot be read, the addresses set up for this site are used, so an inquiry never goes nowhere."}
       </p>
       <ResultNote result={result} id={SUMMARY_ID} />
-      {testNote}
       <div className="space-y-5">
         <Field
           id="recipients-text"
@@ -157,14 +168,45 @@ export function RecipientsForm({
             saved here.
           </p>
         ) : null}
-        <div className="flex flex-wrap gap-3">
-          <Button type="button" variant="outline" disabled={testing} onClick={sendTest}>
-            {testing ? "Sending…" : "Send test email"}
-          </Button>
-          <Button type="button" disabled={!tested || unchanged || saving} onClick={askToSave}>
-            Save recipients
-          </Button>
-        </div>
+        <ol className="space-y-4" aria-label="How to change the recipients">
+          <li className="flex gap-3">
+            <StepNumber done={tested}>1</StepNumber>
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-ink-950 text-sm font-medium">Send a test</p>
+              <Button type="button" variant="outline" disabled={testing} onClick={sendTest}>
+                {testing ? "Sending…" : "Send test email"}
+              </Button>
+              {testResult ? (
+                <Alert
+                  tone={testResult.status === "sent" ? "success" : "warning"}
+                  role={testResult.status === "sent" ? "status" : "alert"}
+                >
+                  {testResult.message}
+                </Alert>
+              ) : (
+                <p className="admin-hint">
+                  {tested ? "A test was accepted for this list." : "Not sent yet for this list."}
+                </p>
+              )}
+            </div>
+          </li>
+          <li className="flex gap-3">
+            <StepNumber done={false}>2</StepNumber>
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="text-ink-950 text-sm font-medium">Save</p>
+              <Button type="button" disabled={!tested || unchanged || saving} onClick={askToSave}>
+                Save recipients
+              </Button>
+              <p className="admin-hint">
+                {unchanged
+                  ? "This is the saved list. Change it to save a new one."
+                  : tested
+                    ? "The test was accepted. You can save this list."
+                    : "Unlocks after a test email to this exact list is accepted."}
+              </p>
+            </div>
+          </li>
+        </ol>
       </div>
       <ConfirmDialog
         open={confirming}

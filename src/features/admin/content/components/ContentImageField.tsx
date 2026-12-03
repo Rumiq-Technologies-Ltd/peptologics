@@ -117,7 +117,7 @@ export function ContentImageField({ uploadEnabled = true }: { uploadEnabled?: bo
           ) : (
             <p className="text-ink-600">Picture upload is not set up in this environment.</p>
           )}
-          <p role="alert" className="mt-2 text-red-700">
+          <p role="alert" className="text-danger mt-2">
             {error}
           </p>
         </div>

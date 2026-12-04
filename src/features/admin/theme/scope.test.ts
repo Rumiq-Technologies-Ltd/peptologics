@@ -55,4 +55,31 @@ describe("the dark theme stays in the admin", () => {
   it("keeps the light-only pages light: the sign-in page is not ours, emails use inline light styles", () => {
     expect(readdirSync("src/app/admin")).not.toContain("sign-in");
   });
+
+  it("styles outline buttons only in the admin, with the field border, a card fill and a soft hover", () => {
+    const rule = CSS.match(
+      /:root\[data-theme\] \[data-slot="button"\]\[data-variant="outline"\]:not\(\.admin-light \*\) \{([^}]*)\}/,
+    );
+    expect(rule?.[1]).toContain("border-color: var(--color-input)");
+    expect(rule?.[1]).toContain("background-color: var(--color-card)");
+    const hover = CSS.match(
+      /outline"\]:not\(\.admin-light \*\):hover:not\(:disabled\) \{([^}]*)\}/,
+    );
+    expect(hover?.[1]).toContain("var(--color-ink-100)");
+    // The public variant itself is not edited: no border colour was added to it.
+    const button = readFileSync("src/components/ui/button.tsx", "utf8");
+    expect(button).toContain(
+      'outline: "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground"',
+    );
+  });
+
+  it("makes the top bar's Search a grey search field and View site a ghost button", () => {
+    const launcher = readFileSync("src/features/admin/components/CommandMenuLauncher.tsx", "utf8");
+    expect(launcher).toContain('variant="ghost"');
+    expect(launcher).toContain("bg-ink-100");
+    expect(launcher).toContain("max-sm:min-h-11");
+    const bar = readFileSync("src/features/admin/components/AdminTopBar.tsx", "utf8");
+    expect(bar).toContain('variant: "ghost"');
+    expect(bar).not.toContain('variant: "outline"');
+  });
 });

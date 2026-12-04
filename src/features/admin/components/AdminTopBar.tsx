@@ -41,7 +41,7 @@ export function AdminTopBar({
         href="/"
         target="_blank"
         rel="noopener noreferrer"
-        className={buttonVariants({ variant: "outline", size: "sm" })}
+        className={buttonVariants({ variant: "ghost", size: "sm" })}
       >
         View site
         <ExternalLinkIcon aria-hidden="true" className="size-3.5" />

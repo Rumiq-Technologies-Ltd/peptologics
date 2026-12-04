@@ -50,18 +50,18 @@ export function CommandMenuLauncher({ role }: { role: AdminRole }) {
     <>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="sm"
         onClick={show}
         onPointerEnter={() => void loadMenu()}
         onFocus={() => void loadMenu()}
         aria-haspopup="dialog"
         aria-keyshortcuts={isMac ? "Meta+K" : "Control+K"}
-        className="max-sm:min-h-11 max-sm:min-w-11"
+        className="bg-ink-100 text-ink-600 hover:bg-ink-200 hover:text-ink-950 max-sm:min-h-11 max-sm:min-w-11"
       >
         <SearchIcon aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">Search</span>
-        <kbd className="text-ink-600 bg-ink-100 ml-1 hidden rounded px-1.5 py-0.5 font-mono text-[11px] sm:inline">
+        <kbd className="text-ink-600 bg-card ml-1 hidden rounded px-1.5 py-0.5 font-mono text-[11px] sm:inline">
           {isMac ? "⌘K" : "Ctrl K"}
         </kbd>
       </Button>

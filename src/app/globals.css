@@ -1084,6 +1084,23 @@ html[data-motion="on"] [data-reveal]:not([data-revealed]) .process-rail {
   box-shadow: none;
 }
 
+/*
+ * Admin outline buttons: the field border, a card fill and a soft hover, like inputs and cards.
+ * The base `outline` variant has no border colour (Tailwind v4 then uses the text colour, a
+ * near-black or, in dark, near-white frame). Only the admin's <html> carries `data-theme`, so the
+ * public site's outline buttons are untouched; the Content Preview shows public buttons, so it is
+ * left out too. The focus ring is a separate utility and still shows.
+ */
+:root[data-theme] [data-slot="button"][data-variant="outline"]:not(.admin-light *) {
+  border-color: var(--color-input);
+  background-color: var(--color-card);
+}
+:root[data-theme]
+  [data-slot="button"][data-variant="outline"]:not(.admin-light *):hover:not(:disabled) {
+  background-color: var(--color-ink-100);
+  color: var(--color-ink-950);
+}
+
 /* The admin logo has a black-line and a light-line mark; the theme shows one. */
 .admin-logo-dark {
   display: none;

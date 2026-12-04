@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/utils/cn";
 
+import { LoadingMarker } from "./LoadingMarker";
 import { AdminPage, type AdminPageWidth } from "./AdminPage";
 
 /**
@@ -55,6 +56,7 @@ export function AdminLoading({
       aria-label={label}
       className={cn("admin-loading space-y-6", className)}
     >
+      <LoadingMarker />
       {children}
     </AdminPage>
   );
@@ -64,6 +66,7 @@ export function AdminLoading({
 export function SettingsLoading({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div aria-busy="true" aria-label={label} className="admin-loading space-y-6">
+      <LoadingMarker />
       {children}
     </div>
   );

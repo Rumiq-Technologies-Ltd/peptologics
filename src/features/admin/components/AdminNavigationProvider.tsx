@@ -24,11 +24,17 @@ interface AdminNavigation {
   /** The address (path and query) being opened, or null when nothing is loading. */
   pendingHref: string | null;
   start: (href: string) => void;
+  /** True while a route's loading skeleton is on screen (the URL has changed, the page has not). */
+  skeletonMounted: boolean;
+  /** Called by a mounted skeleton; returns the function that unregisters it. */
+  registerSkeleton: () => () => void;
 }
 
 const NavigationContext = createContext<AdminNavigation>({
   pendingHref: null,
   start: () => undefined,
+  skeletonMounted: false,
+  registerSkeleton: () => () => undefined,
 });
 
 export function usePendingNavigation(): AdminNavigation {
@@ -115,8 +121,20 @@ export function AdminNavigationProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [pending]);
 
+  // Every route has a loading boundary, so the new URL commits almost at once and `pendingHref`
+  // clears within milliseconds. The skeleton that replaces the page keeps the load visible.
+  const [skeletons, setSkeletons] = useState(0);
+  const registerSkeleton = useCallback((): (() => void) => {
+    setSkeletons((count) => count + 1);
+    return () => setSkeletons((count) => count - 1);
+  }, []);
+
   const pendingHref = pending && pending.from === current ? pending.href : null;
-  const value = useMemo(() => ({ pendingHref, start }), [pendingHref, start]);
+  const skeletonMounted = skeletons > 0;
+  const value = useMemo(
+    () => ({ pendingHref, start, skeletonMounted, registerSkeleton }),
+    [pendingHref, start, skeletonMounted, registerSkeleton],
+  );
 
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>;
 }

@@ -1,9 +1,14 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const pending = vi.hoisted(() => ({ href: null as string | null }));
+const pending = vi.hoisted(() => ({ href: null as string | null, skeleton: false }));
 vi.mock("./AdminNavigationProvider", () => ({
-  usePendingNavigation: () => ({ pendingHref: pending.href, start: () => undefined }),
+  usePendingNavigation: () => ({
+    pendingHref: pending.href,
+    start: () => undefined,
+    skeletonMounted: pending.skeleton,
+    registerSkeleton: () => () => undefined,
+  }),
 }));
 
 import { NavigationProgress, PROGRESS_DELAY_MS } from "./NavigationProgress";
@@ -15,6 +20,7 @@ function bar() {
 beforeEach(() => {
   vi.useFakeTimers();
   pending.href = null;
+  pending.skeleton = false;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -66,5 +72,35 @@ describe("NavigationProgress", () => {
     for (const cls of ["bg-brand-600", "h-0.5", "bottom-0", "inset-x-0", "absolute"]) {
       expect(bar()?.className).toContain(cls);
     }
+  });
+
+  it("keeps running while a route skeleton is on screen after the click state has cleared", async () => {
+    const view = render(<NavigationProgress />);
+    // The click, then the URL commits with the skeleton almost at once.
+    pending.href = "/admin/orders";
+    view.rerender(<NavigationProgress />);
+    pending.href = null;
+    pending.skeleton = true;
+    view.rerender(<NavigationProgress />);
+    await act(async () => void vi.advanceTimersByTime(PROGRESS_DELAY_MS + 10));
+    expect(bar()).toHaveAttribute("data-phase", "running");
+
+    pending.skeleton = false;
+    view.rerender(<NavigationProgress />);
+    await act(async () => void vi.advanceTimersByTime(10));
+    expect(bar()).toHaveAttribute("data-phase", "done");
+    await act(async () => void vi.advanceTimersByTime(600));
+    expect(bar()).toBeNull();
+  });
+
+  it("shows nothing when the skeleton is gone within 120ms", async () => {
+    const view = render(<NavigationProgress />);
+    pending.skeleton = true;
+    view.rerender(<NavigationProgress />);
+    await act(async () => void vi.advanceTimersByTime(PROGRESS_DELAY_MS - 20));
+    pending.skeleton = false;
+    view.rerender(<NavigationProgress />);
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(bar()).toBeNull();
   });
 });

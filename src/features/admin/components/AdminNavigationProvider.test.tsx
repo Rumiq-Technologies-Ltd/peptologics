@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(place.search),
 }));
 
+import { LoadingMarker } from "./LoadingMarker";
 import {
   AdminNavigationProvider,
   PENDING_FAILSAFE_MS,
@@ -212,5 +213,28 @@ describe("helpers", () => {
       ),
     ).toBe("/admin/staff");
     link.remove();
+  });
+});
+
+describe("skeleton registration", () => {
+  it("reports a mounted loading skeleton and clears it on unmount", () => {
+    function Probe() {
+      const { skeletonMounted } = usePendingNavigation();
+      return <p>{skeletonMounted ? "skeleton" : "none"}</p>;
+    }
+    const view = render(
+      <AdminNavigationProvider>
+        <Probe />
+        <LoadingMarker />
+      </AdminNavigationProvider>,
+    );
+    expect(screen.getByText("skeleton")).toBeInTheDocument();
+
+    view.rerender(
+      <AdminNavigationProvider>
+        <Probe />
+      </AdminNavigationProvider>,
+    );
+    expect(screen.getByText("none")).toBeInTheDocument();
   });
 });

@@ -12,22 +12,23 @@ type Phase = "idle" | "running" | "done";
 
 /**
  * The slim bar along the bottom edge of the admin top bar. It starts only if a navigation is
- * still loading after 120ms, creeps forward, and completes and fades when the page is in. It is
+ * still loading after 120ms (a pending click, or a route skeleton on screen), creeps forward, and completes and fades when the page is in. It is
  * decoration: screen readers get the page's own `aria-busy` placeholder.
  */
 export function NavigationProgress() {
-  const { pendingHref } = usePendingNavigation();
+  const { pendingHref, skeletonMounted } = usePendingNavigation();
+  const loading = Boolean(pendingHref) || skeletonMounted;
   const [phase, setPhase] = useState<Phase>("idle");
 
   useEffect(() => {
-    if (pendingHref) {
+    if (loading) {
       const show = setTimeout(() => setPhase("running"), PROGRESS_DELAY_MS);
       return () => clearTimeout(show);
     }
     // Done: finish the bar if it was showing, and show nothing if the page came back fast.
     const finish = setTimeout(() => setPhase((now) => (now === "running" ? "done" : "idle")), 0);
     return () => clearTimeout(finish);
-  }, [pendingHref]);
+  }, [loading]);
 
   useEffect(() => {
     if (phase !== "done") return;

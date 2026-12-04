@@ -8,6 +8,7 @@ import { fail, ok, type ServiceResult } from "@/types/result";
 import type { ActivityEntry, ActivityFilters, ActivityPage } from "../types";
 import {
   actionLabel,
+  reportActionLabel,
   contentSubject,
   describeChanges,
   settingsSubject,
@@ -195,7 +196,9 @@ export function toEntry(
     actorRole: item.actor_role === "owner" || item.actor_role === "editor" ? item.actor_role : null,
     action,
     areaLabel: areaOfAction(action)?.label ?? "Other",
-    actionLabel: actionLabel(action),
+    actionLabel: action.startsWith("coa_report_")
+      ? reportActionLabel(action, subject)
+      : actionLabel(action),
     subject,
     detail: detailOf(action, item.changes),
     changes,

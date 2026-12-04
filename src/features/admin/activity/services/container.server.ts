@@ -1,5 +1,6 @@
 import "server-only";
 
+import { reportSubjectName } from "@/features/admin/activity/utils/activityLabels";
 import { getDiscountAdmin } from "@/features/admin/discounts/services/container.server";
 import { discountTitle } from "@/features/admin/discounts/utils/discountDisplay";
 import { COA_LABS, type CoaLabId } from "@/features/coa/constants/labs";
@@ -37,8 +38,8 @@ export function getActivityService(): ActivityService {
       const names = new Map<string, string>();
       for (const [key, label] of labels) {
         const lab = label.labId ? COA_LABS[label.labId as CoaLabId]?.shortName : undefined;
-        // A report with no lab or code (another company's) has no short name worth showing.
-        if (lab && label.reportCode) names.set(key, `${lab} ${label.reportCode}`);
+        // A report with no lab or code is another company's: it gets a plain phrase, not an id.
+        names.set(key, reportSubjectName(lab, label.reportCode));
       }
       return names;
     },

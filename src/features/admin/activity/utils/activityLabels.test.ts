@@ -5,6 +5,8 @@ import {
   contentSubject,
   describeChanges,
   isSafeText,
+  OTHER_COMPANY_REPORT,
+  reportSubjectName,
   sentenceOfChange,
   settingsSubject,
   staffSubject,
@@ -206,5 +208,31 @@ describe("sentences, names and verbs", () => {
     expect(actionLabel("content_saved")).toBe("Edited");
     expect(actionLabel("order_viewed")).toBe("Viewed order");
     expect(actionLabel("something_new_happened")).toBe("Something new happened");
+  });
+});
+
+describe("reportSubjectName", () => {
+  it("is the lab's short name and the code when both exist", () => {
+    expect(reportSubjectName("Bioviridian", "COA9401")).toBe("Bioviridian COA9401");
+  });
+
+  it("is a plain phrase for a report with no lab, no code, or neither (another company's)", () => {
+    expect(reportSubjectName(undefined, null)).toBe("another company's report");
+    expect(reportSubjectName(undefined, "COA9401")).toBe(OTHER_COMPANY_REPORT);
+    expect(reportSubjectName("Bioviridian", null)).toBe(OTHER_COMPANY_REPORT);
+    expect(reportSubjectName("Bioviridian", "")).toBe(OTHER_COMPANY_REPORT);
+  });
+
+  it("never repeats 'lab report' once joined to the action label", () => {
+    for (const action of [
+      "coa_report_added",
+      "coa_report_updated",
+      "coa_report_archived",
+      "coa_report_restored",
+    ]) {
+      const line = `${actionLabel(action)} ${reportSubjectName(undefined, null)} on BPC-157 10 mg`;
+      expect(line.match(/lab report/g)?.length ?? 0).toBeLessThanOrEqual(1);
+      expect(line).toContain("another company's report on BPC-157 10 mg");
+    }
   });
 });

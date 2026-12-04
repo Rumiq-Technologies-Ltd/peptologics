@@ -286,3 +286,15 @@ export function staffSubject(target: string | null): string | null {
   const email = target?.split(" (")[0]?.trim() ?? "";
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
+
+/** What a lab report with no lab and no code is called in a line ("Archived lab report … on PL3 30 mg" reads badly with a repeated "lab report"). */
+export const OTHER_COMPANY_REPORT = "another company's report";
+
+/**
+ * How an activity line names a lab report that was found: the lab's short name and its code, or,
+ * with either missing (another company's report), a plain phrase. Only a lab's own short name and
+ * a code reach the line, never an id or any personal data.
+ */
+export function reportSubjectName(labShortName: string | undefined, code: string | null): string {
+  return labShortName && code ? `${labShortName} ${code}` : OTHER_COMPANY_REPORT;
+}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageEnter } from "@/features/admin/components/AdminPage";
 import { PageHeader } from "@/features/admin/components/PageHeader";
 import { ComplianceForm } from "@/features/admin/settings/components/ComplianceForm";
 import { getSettingsAdmin } from "@/features/admin/settings/services/container.server";
@@ -13,12 +14,12 @@ export default async function AdminSettingsCompliancePage() {
   const overview = await getSettingsAdmin().getOverview();
 
   return (
-    <>
+    <PageEnter>
       <PageHeader
         title="Compliance"
         description="The age gate and the research-use reminder. A change is a compliance decision, so you review what it affects before it is saved."
       />
       <ComplianceForm group={overview.compliance} />
-    </>
+    </PageEnter>
   );
 }

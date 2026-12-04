@@ -708,3 +708,117 @@ html[data-motion="on"] [data-reveal]:not([data-revealed]) .process-rail {
     inset: -10px -4px;
   }
 }
+
+/*
+ * Admin loading and click feedback. Admin-scoped class names only, so the public site is untouched.
+ * Every animation is off or static under `prefers-reduced-motion: reduce`.
+ */
+@keyframes admin-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes admin-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes admin-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes admin-progress-creep {
+  from {
+    transform: scaleX(0.05);
+  }
+  to {
+    transform: scaleX(0.85);
+  }
+}
+@keyframes admin-progress-finish {
+  from {
+    transform: scaleX(0.85);
+    opacity: 1;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+/*
+ * The placeholder is invisible for its first 150ms, then fades in over 150ms: a load that takes
+ * less than that shows nothing at all (no blink), a slow one shows the placeholder smoothly.
+ * `backwards` holds the first frame during the delay and leaves nothing behind afterwards.
+ */
+.admin-loading {
+  animation: admin-appear 150ms ease-out 150ms backwards;
+}
+
+/* Blocks are about 1.35:1 against the grey page and against a white card (decoration, not text). */
+.admin-skeleton {
+  --admin-skeleton-base: color-mix(in srgb, var(--color-ink-200) 55%, var(--color-ink-300));
+  --admin-skeleton-glow: color-mix(in srgb, var(--color-ink-100) 60%, var(--color-ink-200));
+  background-color: var(--admin-skeleton-base);
+  background-image: linear-gradient(
+    90deg,
+    var(--admin-skeleton-base) 0%,
+    var(--admin-skeleton-glow) 50%,
+    var(--admin-skeleton-base) 100%
+  );
+  background-size: 200% 100%;
+  animation: admin-shimmer 1.4s linear infinite;
+}
+.admin-skeleton-card {
+  --admin-skeleton-base: color-mix(in srgb, var(--color-ink-200) 75%, var(--color-ink-300));
+  --admin-skeleton-glow: var(--color-ink-100);
+}
+
+/* A page arriving: a short fade and a 4px rise. No fill-mode that keeps a transform afterwards. */
+.admin-page-in {
+  animation: admin-rise 180ms ease-out backwards;
+}
+
+.admin-progress {
+  transform-origin: left center;
+}
+.admin-progress-running {
+  animation: admin-progress-creep 8s cubic-bezier(0.1, 0.6, 0.3, 1) forwards;
+}
+.admin-progress-done {
+  animation: admin-progress-finish 350ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-loading {
+    animation: admin-appear 0s linear 150ms backwards;
+  }
+  .admin-skeleton {
+    animation: none;
+    background-image: none;
+  }
+  .admin-page-in {
+    animation: none;
+  }
+  .admin-progress-running {
+    animation: none;
+    transform: none;
+    opacity: 0.6;
+  }
+  .admin-progress-done {
+    animation: none;
+    display: none;
+  }
+}

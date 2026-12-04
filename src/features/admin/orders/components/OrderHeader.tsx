@@ -37,6 +37,7 @@ import {
 } from "@/features/admin/orders/types";
 
 import { LocalTime } from "./LocalTime";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 /**
  * The order page's header: number, status, received time, the status control and the "…" menu,
@@ -130,7 +131,7 @@ export function OrderHeader({ order }: { order: AdminOrder }) {
             onClick={hideOrRestore}
             disabled={visibilityPending}
           >
-            {visibilityPending ? "Restoring…" : "Restore"}
+            <PendingLabel pending={visibilityPending} idle="Restore" busy="Restoring…" />
           </Button>
         </Alert>
       ) : null}

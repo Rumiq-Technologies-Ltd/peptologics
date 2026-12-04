@@ -16,6 +16,7 @@ import type { SearchOutcome } from "@/features/admin/search/types";
 import { SEARCH_MIN_LENGTH } from "@/features/admin/search/validation/search.schema";
 import type { AdminRole } from "@/lib/admin/roles";
 
+import { usePendingNavigation } from "./AdminNavigationProvider";
 import { commandsFor, filterCommands, type CommandEntry } from "./commandItems";
 
 export const SEARCH_DELAY_MS = 250;
@@ -36,6 +37,7 @@ interface CommandMenuProps {
  */
 export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }: CommandMenuProps) {
   const router = useRouter();
+  const { start } = usePendingNavigation();
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState<SearchOutcome | null>(null);
   const [searching, setSearching] = useState(false);
@@ -98,7 +100,11 @@ export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }:
   function go(entry: { href: string; external?: boolean }): void {
     close(false);
     if (entry.external) window.open(entry.href, "_blank", "noopener,noreferrer");
-    else router.push(entry.href);
+    else {
+      // The page behind the palette answers at once (selected item, progress bar).
+      start(entry.href);
+      router.push(entry.href);
+    }
   }
 
   const searched = term.length >= SEARCH_MIN_LENGTH;

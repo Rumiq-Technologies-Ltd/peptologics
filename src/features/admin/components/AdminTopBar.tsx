@@ -9,6 +9,7 @@ import type { AdminRole } from "@/lib/admin/roles";
 
 import { sectionTitleForPath } from "../constants/adminNav";
 import { CommandMenuLauncher } from "./CommandMenuLauncher";
+import { NavigationProgress } from "./NavigationProgress";
 import { UserMenu } from "./UserMenu";
 
 /**
@@ -33,6 +34,7 @@ export function AdminTopBar({
       className="border-ink-200 sticky top-0 z-40 flex h-14 shrink-0 items-center gap-3 border-b bg-white px-4 sm:px-6"
     >
       {menuButton}
+      <NavigationProgress />
       <p className="text-ink-950 min-w-0 flex-1 truncate text-sm font-semibold">{section}</p>
       <CommandMenuLauncher role={role} />
       <a

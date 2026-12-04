@@ -43,6 +43,7 @@ import { COA_LABS } from "@/features/coa/constants/labs";
 import { cn } from "@/utils/cn";
 
 import { CoaFileField } from "./CoaFileField";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface FormValues {
   labId: ReportLab | "";
@@ -315,7 +316,11 @@ export function CoaReportDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Saving…" : editing ? "Save changes" : "Add report"}
+              <PendingLabel
+                pending={isSubmitting}
+                idle={editing ? "Save changes" : "Add report"}
+                busy="Saving…"
+              />
             </Button>
           </DialogFooter>
         </form>

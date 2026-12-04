@@ -29,6 +29,7 @@ import {
 } from "./SettingsParts";
 import { Field } from "@/features/admin/components/Field";
 import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 const SUMMARY_ID = "settings-compliance-summary";
 
@@ -167,7 +168,7 @@ export function ComplianceForm({ group: initial }: { group: GroupEdit<"complianc
         </Field>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={busy}>
-            {busy && !pending ? "Checking…" : "Review and save"}
+            <PendingLabel pending={busy && !pending} idle="Review and save" busy="Checking…" />
           </Button>
           {changed ? (
             <>

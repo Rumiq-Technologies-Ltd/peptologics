@@ -51,7 +51,7 @@ export function ExportCustomersButton({ filter, count }: ExportCustomersButtonPr
         onOpenChange={(next) => !pending && setOpen(next)}
         title={`Export ${count} ${count === 1 ? "customer" : "customers"}?`}
         description="The file holds names, emails, phone numbers, cities, tags and totals: a copy of personal data. Keep it safe and delete it when you are done. It leaves out notes and street addresses. This export is recorded in Activity, with the number of customers only."
-        confirmLabel={pending ? "Preparing…" : "Download CSV"}
+        confirmLabel="Download CSV"
         busy={pending}
         onConfirm={confirm}
       />

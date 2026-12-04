@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface StickySaveBarProps {
   /** The bar shows only while something has really changed. */
@@ -34,7 +35,7 @@ export function StickySaveBar({
           Discard
         </Button>
         <Button type="submit" form={formId} disabled={saving}>
-          {saving ? "Saving…" : saveLabel}
+          <PendingLabel pending={saving} idle={saveLabel} busy="Saving…" />
         </Button>
       </div>
     </div>

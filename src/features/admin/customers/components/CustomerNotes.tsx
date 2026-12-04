@@ -10,6 +10,7 @@ import { saveCustomerNotesAction } from "@/features/admin/customers/actions/cust
 import { MAX_CUSTOMER_NOTES_LENGTH } from "@/features/admin/customers/validation/customer.schema";
 import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
 import { notify } from "@/features/admin/utils/notify";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface CustomerNotesProps {
   customerId: string;
@@ -67,7 +68,7 @@ export function CustomerNotes({ customerId, version, notes }: CustomerNotesProps
           {changed ? <span className="text-warning ml-2 font-medium">Unsaved</span> : null}
         </span>
         <Button onClick={save} disabled={pending || !changed}>
-          {pending ? "Saving…" : "Save note"}
+          <PendingLabel pending={pending} idle="Save note" busy="Saving…" />
         </Button>
       </div>
     </section>

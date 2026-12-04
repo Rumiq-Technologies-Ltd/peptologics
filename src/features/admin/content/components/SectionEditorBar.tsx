@@ -7,6 +7,7 @@ import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { RowActionsButton, RowActionsMenu } from "@/features/admin/components/RowActionsMenu";
 import { cn } from "@/utils/cn";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface SectionEditorBarProps {
   /** The steps between "Content" and the section, if any (for example the page's name). */
@@ -94,7 +95,7 @@ export function SectionEditorBar({
           </RowActionsButton>
         </RowActionsMenu>
         <Button type="submit" disabled={saving || busy}>
-          {saving ? "Saving…" : "Save and publish"}
+          <PendingLabel pending={saving} idle="Save and publish" busy="Saving…" />
         </Button>
       </div>
     </header>

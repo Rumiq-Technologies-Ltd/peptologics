@@ -19,6 +19,7 @@ import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 import type { SettingsActionResult } from "@/features/admin/settings/actions/actionResult";
 import type { GroupEdit } from "@/features/admin/settings/types";
 import { notify } from "@/features/admin/utils/notify";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 /** Pieces the four Settings forms share, so they look and speak the same. */
 
@@ -168,7 +169,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button type="button" disabled={busy} onClick={onConfirm}>
-            {busy ? "Saving…" : confirmLabel}
+            <PendingLabel pending={busy} idle={confirmLabel} busy="Saving…" />
           </Button>
         </DialogFooter>
       </DialogContent>

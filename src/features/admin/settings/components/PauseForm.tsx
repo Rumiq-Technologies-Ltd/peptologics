@@ -30,6 +30,7 @@ import {
 import { Field } from "@/features/admin/components/Field";
 import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 const SUMMARY_ID = "settings-pause-summary";
 
@@ -187,7 +188,11 @@ export function PauseForm({ group: initial }: { group: GroupEdit<"pause"> }) {
         </Field>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : enabled && !active ? "Save and pause inquiries" : "Save"}
+            <PendingLabel
+              pending={saving}
+              idle={enabled && !active ? "Save and pause inquiries" : "Save"}
+              busy="Saving…"
+            />
           </Button>
           {changed ? (
             <>

@@ -38,6 +38,7 @@ import { STATUS_DISPLAY } from "@/features/admin/constants/statusTone";
 import { useReversibleAction } from "@/features/admin/hooks/useReversibleAction";
 import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
 import { notify } from "@/features/admin/utils/notify";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -203,7 +204,7 @@ function Toasts() {
           disabled={pending}
           onClick={() => void execute(value === "New" ? "Contacted" : "New", value)}
         >
-          {pending ? "Saving…" : "Change value"}
+          <PendingLabel pending={pending} idle="Change value" busy="Saving…" />
         </Button>
         <label className="flex items-center gap-2 text-sm">
           <input

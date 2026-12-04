@@ -35,7 +35,7 @@ export function ProductTargetsField({ catalog, value, onChange }: ProductTargets
   }
 
   return (
-    <div className="border-ink-200 max-h-80 divide-y overflow-y-auto rounded-lg border bg-white">
+    <div className="border-ink-200 bg-card max-h-80 divide-y overflow-y-auto rounded-lg border">
       {catalog.map((choice) => {
         const all = hasAll(choice.name);
         return (

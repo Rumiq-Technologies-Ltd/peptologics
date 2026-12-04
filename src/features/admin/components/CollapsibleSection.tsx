@@ -32,7 +32,7 @@ export function CollapsibleSection({
   const expanded = open || hasError;
 
   return (
-    <section className="border-ink-200 rounded-xl border bg-white">
+    <section className="border-ink-200 bg-card rounded-xl border">
       <h2 className="m-0">
         <button
           type="button"

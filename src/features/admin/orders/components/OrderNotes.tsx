@@ -58,10 +58,7 @@ export function OrderNotes({ orderId, notes }: OrderNotesProps) {
   }
 
   return (
-    <section
-      className="border-ink-200 rounded-lg border bg-white p-5"
-      aria-labelledby="order-notes"
-    >
+    <section className="border-ink-200 bg-card rounded-lg border p-5" aria-labelledby="order-notes">
       <h2 id="order-notes" className="admin-card-title">
         Staff notes
       </h2>

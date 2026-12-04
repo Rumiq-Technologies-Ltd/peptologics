@@ -238,7 +238,7 @@ function CardMotion({ children }: { children: React.ReactNode }) {
 
 function OneLine({ children }: { children: React.ReactNode }) {
   return (
-    <p className="border-ink-200 text-ink-700 rounded-lg border border-dashed bg-white px-4 py-3 text-sm">
+    <p className="border-ink-200 text-ink-700 bg-card rounded-lg border border-dashed px-4 py-3 text-sm">
       {children}
     </p>
   );

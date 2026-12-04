@@ -36,7 +36,7 @@ export function RadioCards<T extends string>({
           <label
             key={option.value}
             className={cn(
-              "border-ink-200 flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-3",
+              "border-ink-200 bg-card flex cursor-pointer items-start gap-3 rounded-lg border p-3",
               "has-[[data-state=checked]]:border-brand-600 has-[[data-state=checked]]:bg-brand-50",
             )}
           >

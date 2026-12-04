@@ -18,7 +18,7 @@ interface ReorderBarProps {
 /** Shown for as long as the list is in reorder mode: what to do, Save order and Cancel. */
 export function ReorderBar({ dirty, saving, error, onSave, onCancel, onReload }: ReorderBarProps) {
   return (
-    <div className="border-ink-200 shadow-panel sticky bottom-4 z-30 mt-4 space-y-3 rounded-xl border bg-white p-4">
+    <div className="border-ink-200 shadow-panel bg-card sticky bottom-4 z-30 mt-4 space-y-3 rounded-xl border p-4">
       {error ? (
         <Alert tone="danger" role="alert">
           <AlertCircleIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

@@ -84,7 +84,7 @@ export function CustomerDangerZone({
   return (
     <section
       aria-labelledby="customer-danger-zone"
-      className="border-danger/40 rounded-xl border bg-white p-5"
+      className="border-danger/40 bg-card rounded-xl border p-5"
     >
       <h2 id="customer-danger-zone" className="text-danger text-base font-semibold">
         Danger zone

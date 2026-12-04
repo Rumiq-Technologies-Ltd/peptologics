@@ -35,6 +35,13 @@ const MARK_SRC = "/brand/peptologics-mark.png";
 const MARK_ASPECT_RATIO = 283 / 240;
 
 /**
+ * The same mark with its black lines and white node fills swapped for near-white and the dark card
+ * colour, blue untouched (made from the file above, same shape; see docs/admin.md). Only the admin
+ * asks for it (`darkMark`), so the public pages render exactly one image, as before.
+ */
+const MARK_DARK_SRC = "/brand/peptologics-mark-dark.png";
+
+/**
  * Wordmark cap height as a fraction of the mark's height.
  *
  * Derived rather than a fixed `text-lg`, because the two were drifting: the mark grew
@@ -74,6 +81,11 @@ export interface BrandLogoProps {
    * early. In Next 16 `priority` is deprecated in favour of `preload`.
    */
   preload?: boolean;
+  /**
+   * Also render the light-line mark, shown instead of the black one while the admin's dark theme
+   * is active (the swap is CSS: `.admin-logo-light` / `.admin-logo-dark` in globals.css).
+   */
+  darkMark?: boolean;
 }
 
 export function BrandLogo({
@@ -84,6 +96,7 @@ export function BrandLogo({
   tone = "light",
   className,
   preload = false,
+  darkMark = false,
 }: BrandLogoProps) {
   const showWordmark = withWordmark || withTagline;
   const isMark = variant === "mark";
@@ -103,8 +116,18 @@ export function BrandLogo({
         width={isMark ? Math.round(size * MARK_ASPECT_RATIO) : size}
         height={size}
         preload={preload}
-        className="shrink-0"
+        className={cn("shrink-0", isMark && darkMark && "admin-logo-light")}
       />
+      {isMark && darkMark ? (
+        <Image
+          src={MARK_DARK_SRC}
+          alt=""
+          aria-hidden="true"
+          width={Math.round(size * MARK_ASPECT_RATIO)}
+          height={size}
+          className="admin-logo-dark shrink-0"
+        />
+      ) : null}
 
       {showWordmark ? (
         <span className="inline-flex flex-col justify-center leading-none">

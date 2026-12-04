@@ -125,7 +125,7 @@ const COLUMN_WIDTHS = ["w-40", "w-24", "w-16", "w-28", "w-20", "w-24"];
  */
 export function SkeletonTable({ rows = 6, columns = 5 }: { rows?: number; columns?: number }) {
   return (
-    <div className="border-ink-200 overflow-hidden rounded-xl border bg-white">
+    <div className="border-ink-200 bg-card overflow-hidden rounded-xl border">
       <div className="bg-ink-50 border-ink-200 hidden items-center gap-6 border-b px-4 py-3 sm:flex">
         {Array.from({ length: columns }, (_, index) => (
           <AdminSkeleton
@@ -171,7 +171,7 @@ export function SkeletonCard({
   className?: string;
 }) {
   return (
-    <div className={cn("border-ink-200 space-y-3 rounded-xl border bg-white p-5", className)}>
+    <div className={cn("border-ink-200 bg-card space-y-3 rounded-xl border p-5", className)}>
       {title ? <AdminSkeleton tone="card" className="h-5 w-40" /> : null}
       {Array.from({ length: lines }, (_, index) => (
         <AdminSkeleton
@@ -189,7 +189,7 @@ export function SkeletonMetricCards({ count = 3 }: { count?: number }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="border-ink-200 space-y-3 rounded-xl border bg-white p-5">
+        <div key={index} className="border-ink-200 bg-card space-y-3 rounded-xl border p-5">
           <AdminSkeleton tone="card" className="h-4 w-28" />
           <AdminSkeleton tone="card" className="h-8 w-16" />
           <AdminSkeleton tone="card" className="h-3 w-36" />
@@ -210,7 +210,7 @@ export function SkeletonForm({
   side?: boolean;
 }) {
   const card = (key: number) => (
-    <div key={key} className="border-ink-200 space-y-4 rounded-xl border bg-white p-5">
+    <div key={key} className="border-ink-200 bg-card space-y-4 rounded-xl border p-5">
       <AdminSkeleton tone="card" className="h-5 w-44" />
       {Array.from({ length: fields }, (_, index) => (
         <div key={index} className="space-y-2">

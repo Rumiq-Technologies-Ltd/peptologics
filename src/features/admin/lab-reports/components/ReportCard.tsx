@@ -108,7 +108,7 @@ export function ReportCard({
   return (
     <div
       className={cn(
-        "border-ink-200 flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-white p-4",
+        "border-ink-200 bg-card flex flex-wrap items-start justify-between gap-3 rounded-lg border p-4",
         archivedNow && "bg-ink-50/70",
       )}
       aria-busy={archive.pending}

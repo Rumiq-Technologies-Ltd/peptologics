@@ -27,7 +27,7 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "border-input data-[placeholder]:text-ink-600 focus-visible:ring-ring aria-invalid:border-destructive disabled:bg-disabled disabled:text-disabled-foreground flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-white px-3 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed",
+        "border-input data-[placeholder]:text-ink-600 focus-visible:ring-ring aria-invalid:border-destructive disabled:bg-disabled disabled:text-disabled-foreground bg-card flex h-9 w-full items-center justify-between gap-2 rounded-md border px-3 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed",
         className,
       )}
       {...props}
@@ -52,7 +52,7 @@ function SelectContent({
         data-slot="select-content"
         position={position}
         className={cn(
-          "border-ink-200 shadow-panel text-ink-950 relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-lg border bg-white",
+          "border-ink-200 shadow-panel text-ink-950 bg-popover relative z-50 max-h-72 min-w-[8rem] overflow-hidden rounded-lg border",
           position === "popper" &&
             "w-[var(--radix-select-trigger-width)] min-w-[var(--radix-select-trigger-width)]",
           className,

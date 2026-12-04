@@ -5,7 +5,7 @@ import { formatCurrencyExact } from "@/utils/formatCurrency";
 
 import { LocalTime } from "./LocalTime";
 
-const CARD = "border-ink-200 rounded-lg border bg-white p-5";
+const CARD = "border-ink-200 rounded-lg border bg-card p-5";
 const HEADING = "text-ink-950 text-base font-semibold";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

@@ -81,7 +81,7 @@ function SortableProductRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "bg-white",
+        "bg-card",
         isDragging && "bg-brand-50 shadow-panel relative z-20",
         product.status === "archived" && "text-ink-600",
       )}

@@ -35,7 +35,7 @@ export function StickySaveBar({
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 24 }}
-          className="border-ink-200 shadow-panel sticky bottom-4 z-30 mt-6 flex items-center justify-between gap-3 rounded-xl border bg-white px-4 py-3"
+          className="border-ink-200 shadow-panel bg-card sticky bottom-4 z-30 mt-6 flex items-center justify-between gap-3 rounded-xl border px-4 py-3"
         >
           <p className="text-ink-950 text-sm font-medium">Unsaved changes</p>
           <div className="flex items-center gap-2">

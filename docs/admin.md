@@ -124,9 +124,9 @@ The site calls Cognito through its IAM role (no keys); the exact permissions are
 
 ## Design system and shell (D51, Phase 1)
 
-The admin looks and behaves the same everywhere because every page is built from one set of parts. Always
-light: nothing in the admin uses `dark:` (a test enforces it for the shell, the shared components and the new
-primitives).
+The admin looks and behaves the same everywhere because every page is built from one set of parts. Light
+and dark are made of tokens, not `dark:` classes: nothing in the shell, the shared components or the primitives
+uses `dark:` (a test enforces it). See [Light and dark mode](#light-and-dark-mode).
 
 - **Tokens** (`src/app/globals.css`): the site's tokens plus `disabled`, `info` and `neutral-pill`, and the admin
   type styles as classes: `admin-page-title`, `admin-section-title`, `admin-card-title`, `admin-label`,
@@ -160,6 +160,37 @@ primitives).
   primitive and shared component with its states for review on staging.
 
 Pages keep their own tables, filters, forms and badges until their phase; Phase 1 changed their frame only.
+
+## Light and dark mode
+
+The admin (only) has three themes: **Light** (the default), **Dark** and **Follow my computer**. Pick one in the
+Account menu (a "Theme" group) or in ⌘K ("Theme: Light / Dark / Follow my computer"). The public site, the Content
+Preview, images, emails and the Cognito sign-in page stay light.
+
+- **Where it is stored:** the cookie `admin_theme` (`light` | `dark` | `system`), one year, `SameSite=Lax`, path
+  `/admin`, readable by script. Per browser; no database item. `src/lib/admin/theme.ts` owns the names and the
+  cookie string.
+- **No flash, no script:** the admin root layout reads the cookie on the server and renders `<html class="dark"
+data-theme="dark">`, or `data-theme="system"`, or `data-theme="light"`. Changing the choice updates `<html>` at once
+  (`ThemeProvider`) and writes the cookie. For "Follow my computer" the same dark tokens apply under
+  `@media (prefers-color-scheme: dark)` when `data-theme="system"`: CSS only. No `next-themes`.
+- **Tokens, not classes:** at the end of `globals.css`, `:root.dark` (and the identical system block) remaps the `ink-*`
+  scale (it runs the other way), the `brand-*` tints and shades, the surfaces (`--ui-background`, `--ui-card`,
+  `--ui-popover`), the primary and destructive buttons, the status colours and the few Tailwind palette colours the
+  admin uses (amber, emerald, sky, red-700). Components use `bg-card`, `bg-popover`, `bg-primary`, `bg-image-well`,
+  `bg-tooltip` and the `ink-*`/`brand-*` classes, so most need no theme code. `color-scheme` follows the theme.
+- **The public site is untouched:** its `<html>` has neither the class nor the attribute, so none of the dark rules
+  match. The surface variables default to the old values (`white`, the logo blue), so light looks exactly as before.
+- **Contrast (WCAG AA):** `src/features/admin/theme/cssTokens.ts` lists every token pair and its minimum; the test in
+  `theme.test.ts` fails below it, in both themes. The dark primary button is brand-600 with white text (6.4:1) and a
+  1px brand-400 edge so the fill itself reaches 3:1 on a card. Red stays only for Erase personal data; amber for
+  attention.
+- **Stays light on purpose:** the Content Preview (`.admin-light` restores the light tokens, a test keeps the two in
+  step), product photos and certificate previews (`bg-image-well` is a white tile in dark), emails and the sign-in
+  page.
+- **Logo:** `public/brand/peptologics-mark-dark.png` is the existing mark with its black lines and white node fills
+  swapped for near-white and the card colour, blue unchanged. Only the admin asks for it (`BrandLogo darkMark`).
+- **Toasts** follow the theme through `AdminToaster` (sonner's `theme` prop).
 
 ## Activity (Phase 6)
 

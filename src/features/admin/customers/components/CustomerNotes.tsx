@@ -41,7 +41,7 @@ export function CustomerNotes({ customerId, version, notes }: CustomerNotesProps
 
   return (
     <section
-      className="border-ink-200 rounded-xl border bg-white p-5"
+      className="border-ink-200 bg-card rounded-xl border p-5"
       aria-labelledby="customer-notes"
     >
       <h2 id="customer-notes" className="admin-card-title">

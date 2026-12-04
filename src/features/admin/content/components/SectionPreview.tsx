@@ -100,7 +100,7 @@ export function SectionPreview({ id, values }: { id: SectionId; values: unknown 
   return (
     <section
       aria-label="Preview"
-      className="border-ink-200 overflow-hidden rounded-xl border bg-white"
+      className="border-ink-200 bg-card overflow-hidden rounded-xl border"
     >
       <div className="border-ink-200 bg-ink-50 text-ink-700 border-b px-4 py-2 text-sm">
         <p>
@@ -116,7 +116,8 @@ export function SectionPreview({ id, values }: { id: SectionId; values: unknown 
         aria-label="Preview of the page"
         className="max-h-[32rem] overflow-auto"
       >
-        <div inert className="isolate">
+        {/* Always light: it shows the public page, which has no dark theme (`.admin-light` restores the light tokens). */}
+        <div inert className="admin-light isolate">
           <PreviewBoundary>{render(values as never)}</PreviewBoundary>
         </div>
       </div>

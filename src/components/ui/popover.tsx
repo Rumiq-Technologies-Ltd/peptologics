@@ -26,7 +26,7 @@ function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "border-ink-200 shadow-panel z-50 w-[min(34rem,calc(100vw-2rem))] rounded-lg border bg-white p-4 text-sm outline-none",
+          "border-ink-200 shadow-panel bg-popover z-50 w-[min(34rem,calc(100vw-2rem))] rounded-lg border p-4 text-sm outline-none",
           className,
         )}
         {...props}

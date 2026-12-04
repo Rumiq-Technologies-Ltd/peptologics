@@ -72,7 +72,7 @@ export function ProductImageField({
     <div>
       <p className="text-sm font-medium">Photo</p>
       <div className="mt-2 flex items-start gap-4">
-        <div className="bg-ink-200 relative size-28 shrink-0 overflow-hidden rounded-md">
+        <div className="bg-image-well relative size-28 shrink-0 overflow-hidden rounded-md">
           {value ? (
             <Image
               src={value}

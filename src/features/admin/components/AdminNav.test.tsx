@@ -88,7 +88,7 @@ describe("AdminNav", () => {
 
     const orders = screen.getByRole("link", { name: "Orders" });
     expect(orders).toHaveAttribute("aria-current", "page");
-    expect(orders.className).toContain("bg-brand-800");
+    expect(orders.className).toContain("bg-primary");
     expect(screen.getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
     path.current = "/admin";
   });

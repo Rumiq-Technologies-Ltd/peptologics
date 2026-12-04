@@ -43,7 +43,7 @@ function PageCard({ card }: { card: OverviewCard }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="border-ink-200 overflow-hidden rounded-xl border bg-white"
+      className="border-ink-200 bg-card overflow-hidden rounded-xl border"
     >
       <div className="border-ink-200 bg-ink-50 flex items-center justify-between gap-3 border-b px-4 py-3">
         <h3 id={headingId} className="text-ink-950 font-semibold">

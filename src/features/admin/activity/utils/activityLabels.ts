@@ -298,3 +298,13 @@ export const OTHER_COMPANY_REPORT = "another company's report";
 export function reportSubjectName(labShortName: string | undefined, code: string | null): string {
   return labShortName && code ? `${labShortName} ${code}` : OTHER_COMPANY_REPORT;
 }
+
+/**
+ * The verb for a lab-report line. A report that is another company's is named in full in the
+ * subject, so the verb drops "lab report": "Archived another company's report on PL3 30 mg", not
+ * "Archived lab report another company's report on …". Every other line keeps its label.
+ */
+export function reportActionLabel(action: string, subject: string | null): string {
+  const label = actionLabel(action);
+  return subject?.startsWith(OTHER_COMPANY_REPORT) ? label.replace(/ lab report$/, "") : label;
+}

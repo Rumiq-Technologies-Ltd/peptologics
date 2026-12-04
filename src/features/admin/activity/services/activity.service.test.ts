@@ -268,13 +268,18 @@ describe("entries in words (Phase 7)", () => {
   it("names a report with no lab and no code 'another company's report', for add, edit, archive and restore", () => {
     const other = new Map([["prod-1#rep-2", reportSubjectName(undefined, null)]]);
     const bpc = new Map([["prod-1", "BPC-157 10 mg"]]);
-    for (const action of [
-      "coa_report_added",
-      "coa_report_updated",
-      "coa_report_archived",
-      "coa_report_restored",
-    ]) {
+    const verbs = {
+      coa_report_added: "Added",
+      coa_report_updated: "Updated",
+      coa_report_archived: "Archived",
+      coa_report_restored: "Restored",
+    } as const;
+    for (const [action, verb] of Object.entries(verbs)) {
       const entry = toEntry(audit(1, { action, target: "prod-1#rep-2" }), bpc, new Map(), other);
+      expect(entry.actionLabel).toBe(verb);
+      expect(`${entry.actionLabel} ${entry.subject}`).toBe(
+        `${verb} another company's report on BPC-157 10 mg`,
+      );
       expect(entry.subject).toBe("another company's report on BPC-157 10 mg");
       expect(entry.subject).not.toMatch(/rep-2|prod-1/);
     }

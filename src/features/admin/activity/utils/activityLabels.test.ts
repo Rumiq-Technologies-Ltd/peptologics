@@ -6,6 +6,7 @@ import {
   describeChanges,
   isSafeText,
   OTHER_COMPANY_REPORT,
+  reportActionLabel,
   reportSubjectName,
   sentenceOfChange,
   settingsSubject,
@@ -223,16 +224,20 @@ describe("reportSubjectName", () => {
     expect(reportSubjectName("Bioviridian", "")).toBe(OTHER_COMPANY_REPORT);
   });
 
-  it("never repeats 'lab report' once joined to the action label", () => {
-    for (const action of [
-      "coa_report_added",
-      "coa_report_updated",
-      "coa_report_archived",
-      "coa_report_restored",
-    ]) {
-      const line = `${actionLabel(action)} ${reportSubjectName(undefined, null)} on BPC-157 10 mg`;
-      expect(line.match(/lab report/g)?.length ?? 0).toBeLessThanOrEqual(1);
-      expect(line).toContain("another company's report on BPC-157 10 mg");
-    }
+  it("drops 'lab report' from the verb for another company's report, and only then", () => {
+    const other = `${reportSubjectName(undefined, null)} on BPC-157 10 mg`;
+    expect(reportActionLabel("coa_report_added", other)).toBe("Added");
+    expect(reportActionLabel("coa_report_updated", other)).toBe("Updated");
+    expect(reportActionLabel("coa_report_archived", other)).toBe("Archived");
+    expect(reportActionLabel("coa_report_restored", other)).toBe("Restored");
+
+    // A normal report and the not-found fallback keep the full verb.
+    expect(reportActionLabel("coa_report_archived", "Bioviridian COA9401 on PL3 30 mg")).toBe(
+      "Archived lab report",
+    );
+    expect(reportActionLabel("coa_report_added", "a lab report on a product")).toBe(
+      "Added lab report",
+    );
+    expect(reportActionLabel("coa_report_added", null)).toBe("Added lab report");
   });
 });

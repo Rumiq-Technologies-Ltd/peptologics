@@ -7,6 +7,7 @@ import { useId } from "react";
 import { roleSatisfies, type AdminRole } from "@/lib/admin/roles";
 import { cn } from "@/utils/cn";
 
+import { usePendingNavigation } from "./AdminNavigationProvider";
 import { ADMIN_NAV_GROUPS, isNavItemActive, type AdminNavItem } from "../constants/adminNav";
 
 interface AdminNavProps {
@@ -21,14 +22,19 @@ const ROW =
 function NavRow({
   item,
   pathname,
+  selectedPath,
   onNavigate,
 }: {
   item: AdminNavItem;
   pathname: string;
+  /** Where the browser is going if a click is still loading, else where it is. */
+  selectedPath: string;
   onNavigate?: () => void;
 }) {
   const Icon = item.icon;
-  const isActive = isNavItemActive(item.href, pathname);
+  // `aria-current` stays on the real page; the look follows the click, so it answers at once.
+  const isCurrent = isNavItemActive(item.href, pathname);
+  const isActive = isNavItemActive(item.href, selectedPath);
   const content = (
     <>
       <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -47,7 +53,7 @@ function NavRow({
         <Link
           href={item.href}
           onClick={onNavigate}
-          aria-current={isActive ? "page" : undefined}
+          aria-current={isCurrent ? "page" : undefined}
           className={cn(
             ROW,
             isActive
@@ -73,6 +79,8 @@ function NavRow({
  */
 export function AdminNav({ role, onNavigate }: AdminNavProps) {
   const pathname = usePathname();
+  const { pendingHref } = usePendingNavigation();
+  const selectedPath = pendingHref ? pendingHref.split("?")[0] : pathname;
   const baseId = useId();
 
   const groups = ADMIN_NAV_GROUPS.map((group) => ({
@@ -100,7 +108,13 @@ export function AdminNav({ role, onNavigate }: AdminNavProps) {
             ) : null}
             <ul className="flex flex-col gap-0.5">
               {group.items.map((item) => (
-                <NavRow key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+                <NavRow
+                  key={item.href}
+                  item={item}
+                  pathname={pathname}
+                  selectedPath={selectedPath}
+                  onNavigate={onNavigate}
+                />
               ))}
             </ul>
           </div>

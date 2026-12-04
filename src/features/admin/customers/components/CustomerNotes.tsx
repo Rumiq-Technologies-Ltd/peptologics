@@ -10,6 +10,8 @@ import { saveCustomerNotesAction } from "@/features/admin/customers/actions/cust
 import { MAX_CUSTOMER_NOTES_LENGTH } from "@/features/admin/customers/validation/customer.schema";
 import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
 import { notify } from "@/features/admin/utils/notify";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
+import { UnsavedMarker } from "@/features/admin/components/UnsavedMarker";
 
 interface CustomerNotesProps {
   customerId: string;
@@ -64,10 +66,12 @@ export function CustomerNotes({ customerId, version, notes }: CustomerNotesProps
       <div className="mt-2 flex items-center justify-between gap-3">
         <span id={`${fieldId}-count`} className="text-ink-600 text-xs">
           {body.length} / {MAX_CUSTOMER_NOTES_LENGTH}
-          {changed ? <span className="text-warning ml-2 font-medium">Unsaved</span> : null}
+          <UnsavedMarker show={changed} className="ml-2">
+            Unsaved
+          </UnsavedMarker>
         </span>
         <Button onClick={save} disabled={pending || !changed}>
-          {pending ? "Saving…" : "Save note"}
+          <PendingLabel pending={pending} idle="Save note" busy="Saving…" />
         </Button>
       </div>
     </section>

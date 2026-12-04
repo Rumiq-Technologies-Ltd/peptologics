@@ -1,16 +1,17 @@
-import { AdminPage } from "@/features/admin/components/AdminPage";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AdminLoading,
+  SkeletonFilterBar,
+  SkeletonPageHeader,
+  SkeletonTable,
+} from "@/features/admin/components/AdminSkeleton";
 
+/** Activity: header, the month, area and person toolbar and the table. */
 export default function ActivityLoading() {
   return (
-    <AdminPage width="list" aria-busy="true" aria-label="Loading activity">
-      <Skeleton className="h-8 w-40" />
-      <Skeleton className="mt-6 h-6 w-64" />
-      <div className="mt-4 space-y-2">
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} className="h-16 w-full" />
-        ))}
-      </div>
-    </AdminPage>
+    <AdminLoading width="list" label="Loading activity">
+      <SkeletonPageHeader />
+      <SkeletonFilterBar selects={2} />
+      <SkeletonTable rows={8} columns={5} />
+    </AdminLoading>
   );
 }

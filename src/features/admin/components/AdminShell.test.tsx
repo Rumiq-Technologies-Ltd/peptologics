@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 const path = vi.hoisted(() => ({ current: "/admin/orders/PL-001036" }));
-vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => path.current,
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 import { AdminShell } from "./AdminShell";
 

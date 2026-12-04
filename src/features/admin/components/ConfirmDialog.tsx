@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -84,7 +85,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={busy || blocked}
           >
-            {busy ? "Working…" : confirmLabel}
+            <PendingLabel pending={busy} idle={confirmLabel} busy="Working…" />
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,5 +1,7 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { XIcon } from "lucide-react";
@@ -74,22 +76,30 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
         <p className="text-ink-600 mt-3 text-sm">No tags yet.</p>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-2">
-          {tags.map((tag) => (
-            <li key={tag}>
-              <Badge variant="secondary" className="gap-1">
-                {tag}
-                <button
-                  type="button"
-                  className="hover:text-ink-950 focus-visible:ring-ring rounded-full focus-visible:ring-2 focus-visible:outline-none"
-                  aria-label={`Remove the tag ${tag}`}
-                  disabled={pending}
-                  onClick={() => save(tags.filter((existing) => existing !== tag))}
-                >
-                  <XIcon className="size-3" aria-hidden="true" />
-                </button>
-              </Badge>
-            </li>
-          ))}
+          <AnimatePresence initial={false}>
+            {tags.map((tag) => (
+              <m.li
+                key={tag}
+                layout="position"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                <Badge variant="secondary" className="gap-1">
+                  {tag}
+                  <button
+                    type="button"
+                    className="hover:text-ink-950 focus-visible:ring-ring rounded-full focus-visible:ring-2 focus-visible:outline-none"
+                    aria-label={`Remove the tag ${tag}`}
+                    disabled={pending}
+                    onClick={() => save(tags.filter((existing) => existing !== tag))}
+                  >
+                    <XIcon className="size-3" aria-hidden="true" />
+                  </button>
+                </Badge>
+              </m.li>
+            ))}
+          </AnimatePresence>
         </ul>
       )}
 

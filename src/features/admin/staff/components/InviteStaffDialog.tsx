@@ -25,6 +25,7 @@ import { ADMIN_ROLES, type AdminRole } from "@/lib/admin/roles";
 import { cn } from "@/utils/cn";
 
 import { ROLE_LABEL, ROLE_RIGHTS } from "./staffLabels";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 /** "Invite staff": an email and a role card. Cognito emails them; the site never sees a password. */
 export function InviteStaffDialog() {
@@ -159,7 +160,7 @@ export function InviteStaffDialog() {
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? "Sending…" : "Send invitation"}
+              <PendingLabel pending={pending} idle="Send invitation" busy="Sending…" />
             </Button>
           </DialogFooter>
         </form>

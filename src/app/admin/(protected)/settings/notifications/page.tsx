@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageEnter } from "@/features/admin/components/AdminPage";
 import { PageHeader } from "@/features/admin/components/PageHeader";
 import { RecipientsForm } from "@/features/admin/settings/components/RecipientsForm";
 import { getSettingsAdmin } from "@/features/admin/settings/services/container.server";
@@ -13,7 +14,7 @@ export default async function AdminSettingsNotificationsPage() {
   const overview = await getSettingsAdmin().getOverview();
 
   return (
-    <>
+    <PageEnter>
       <PageHeader
         title="Notifications"
         description="Who is emailed when someone sends an inquiry or a contact message. A new list is saved only after a test email to it was accepted."
@@ -23,6 +24,6 @@ export default async function AdminSettingsNotificationsPage() {
         fallbackRecipients={overview.fallback.recipients}
         emailOn={overview.emailOn}
       />
-    </>
+    </PageEnter>
   );
 }

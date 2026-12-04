@@ -16,6 +16,8 @@ import {
 import type { AdminRole } from "@/lib/admin/roles";
 
 import { AdminNav } from "./AdminNav";
+import { AdminMotion } from "./AdminMotion";
+import { AdminNavigationProvider } from "./AdminNavigationProvider";
 import { AdminTopBar } from "./AdminTopBar";
 
 interface AdminShellProps {
@@ -63,22 +65,26 @@ export function AdminShell({ email, role, children }: AdminShellProps) {
   );
 
   return (
-    <div className="bg-ink-50 flex min-h-screen">
-      <aside className="border-ink-200 hidden w-[248px] shrink-0 border-r bg-white lg:block">
-        <div className="sticky top-0 flex max-h-screen flex-col gap-6 overflow-y-auto p-4">
-          <div className="flex h-8 items-center">
-            <SidebarBrand />
-          </div>
-          <AdminNav role={role} />
-        </div>
-      </aside>
+    <AdminMotion>
+      <AdminNavigationProvider>
+        <div className="bg-ink-50 flex min-h-screen">
+          <aside className="border-ink-200 hidden w-[248px] shrink-0 border-r bg-white lg:block">
+            <div className="sticky top-0 flex max-h-screen flex-col gap-6 overflow-y-auto p-4">
+              <div className="flex h-8 items-center">
+                <SidebarBrand />
+              </div>
+              <AdminNav role={role} />
+            </div>
+          </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <AdminTopBar email={email} role={role} menuButton={menuButton} />
-        <main id="admin-main" className="flex-1 p-4 sm:p-6 lg:p-8">
-          {children}
-        </main>
-      </div>
-    </div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <AdminTopBar email={email} role={role} menuButton={menuButton} />
+            <main id="admin-main" className="flex-1 p-4 sm:p-6 lg:p-8">
+              {children}
+            </main>
+          </div>
+        </div>
+      </AdminNavigationProvider>
+    </AdminMotion>
   );
 }

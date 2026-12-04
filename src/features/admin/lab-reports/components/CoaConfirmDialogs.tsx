@@ -16,6 +16,7 @@ import { Field } from "@/features/admin/components/Field";
 import { DEFAULT_PREVIOUS_LABEL } from "@/features/coa/constants/coaEntry";
 import { MAX_PREVIOUS_LABEL_LENGTH } from "@/features/admin/lab-reports/utils/coaRules";
 import { previousLabelSchema } from "@/features/admin/lab-reports/validation/coaReport.schema";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface SetPreviousDialogProps {
   reportName: string | null;
@@ -70,7 +71,7 @@ export function SetPreviousDialog({
             onClick={() => parsed.success && onConfirm(parsed.data)}
             disabled={pending || !parsed.success}
           >
-            {pending ? "Saving…" : "Set as previous"}
+            <PendingLabel pending={pending} idle="Set as previous" busy="Saving…" />
           </Button>
         </DialogFooter>
       </DialogContent>

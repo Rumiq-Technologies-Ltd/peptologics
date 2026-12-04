@@ -27,6 +27,7 @@ import {
   SettingsCard,
 } from "./SettingsParts";
 import { Field } from "@/features/admin/components/Field";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 const SUMMARY_ID = "settings-recipients-summary";
 
@@ -180,7 +181,7 @@ export function RecipientsForm({
                 aria-describedby={!emailOn ? "recipients-email-off" : undefined}
                 onClick={sendTest}
               >
-                {testing ? "Sending…" : "Send test email"}
+                <PendingLabel pending={testing} idle="Send test email" busy="Sending…" />
               </Button>
               {testResult ? (
                 <Alert

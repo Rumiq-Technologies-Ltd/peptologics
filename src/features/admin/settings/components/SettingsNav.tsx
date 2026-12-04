@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/utils/cn";
 
+import { usePendingNavigation } from "@/features/admin/components/AdminNavigationProvider";
+
 import { SETTINGS_NAV, isSettingsItemActive } from "../constants/settingsNav";
 
 /**
@@ -13,6 +15,9 @@ import { SETTINGS_NAV, isSettingsItemActive } from "../constants/settingsNav";
  */
 export function SettingsNav() {
   const pathname = usePathname();
+  const { pendingHref } = usePendingNavigation();
+  // The look follows the click at once; `aria-current` stays on the page that is really open.
+  const selectedPath = pendingHref ? pendingHref.split("?")[0] : pathname;
 
   return (
     <nav
@@ -21,12 +26,13 @@ export function SettingsNav() {
     >
       <ul className="flex gap-1 px-1 lg:flex-col lg:px-0">
         {SETTINGS_NAV.map((item) => {
-          const active = isSettingsItemActive(item, pathname);
+          const current = isSettingsItemActive(item, pathname);
+          const active = isSettingsItemActive(item, selectedPath);
           return (
             <li key={item.id} className="lg:w-full">
               <Link
                 href={item.href}
-                aria-current={active ? "page" : undefined}
+                aria-current={current ? "page" : undefined}
                 className={cn(
                   "focus-visible:ring-ring -mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-[3px]",
                   "lg:mb-0 lg:flex lg:w-full lg:rounded-md lg:border-b-0",

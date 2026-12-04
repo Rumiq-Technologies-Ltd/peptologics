@@ -4,6 +4,7 @@ import { AlertCircleIcon } from "lucide-react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface ReorderBarProps {
   dirty: boolean;
@@ -44,7 +45,7 @@ export function ReorderBar({ dirty, saving, error, onSave, onCancel, onReload }:
             Cancel
           </Button>
           <Button type="button" onClick={onSave} disabled={!dirty || saving}>
-            {saving ? "Saving…" : "Save order"}
+            <PendingLabel pending={saving} idle="Save order" busy="Saving…" />
           </Button>
         </div>
       </div>

@@ -7,6 +7,8 @@ import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { RowActionsButton, RowActionsMenu } from "@/features/admin/components/RowActionsMenu";
 import { cn } from "@/utils/cn";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
+import { UnsavedMarker } from "@/features/admin/components/UnsavedMarker";
 
 interface SectionEditorBarProps {
   /** The steps between "Content" and the section, if any (for example the page's name). */
@@ -62,9 +64,7 @@ export function SectionEditorBar({
         </nav>
         <div className="flex items-center gap-3">
           <h1 className="admin-page-title truncate">{title}</h1>
-          {dirty ? (
-            <span className="text-warning shrink-0 text-xs font-medium">Unsaved changes</span>
-          ) : null}
+          <UnsavedMarker show={dirty} />
         </div>
       </div>
 
@@ -94,7 +94,7 @@ export function SectionEditorBar({
           </RowActionsButton>
         </RowActionsMenu>
         <Button type="submit" disabled={saving || busy}>
-          {saving ? "Saving…" : "Save and publish"}
+          <PendingLabel pending={saving} idle="Save and publish" busy="Saving…" />
         </Button>
       </div>
     </header>

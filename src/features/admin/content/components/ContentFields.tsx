@@ -89,7 +89,7 @@ function ObjectListField({
     <fieldset className="min-w-0 space-y-4">
       <legend className="text-sm font-medium">{spec.label}</legend>
       {fields.map((field, index) => (
-        <div key={field.id} className="border-ink-200 space-y-3 rounded-lg border bg-white p-4">
+        <div key={field.id} className="border-ink-200 bg-card space-y-3 rounded-lg border p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-ink-950 text-sm font-semibold">
               {spec.itemLabel} {index + 1}

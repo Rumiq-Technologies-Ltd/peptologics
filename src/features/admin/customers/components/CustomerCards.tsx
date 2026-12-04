@@ -13,7 +13,7 @@ import {
 import { StatusBadge } from "@/features/admin/components/StatusBadge";
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 
-const CARD = "border-ink-200 rounded-xl border bg-white p-5";
+const CARD = "border-ink-200 rounded-xl border bg-card p-5";
 const HEADING = "admin-card-title";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

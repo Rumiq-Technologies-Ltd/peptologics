@@ -3,7 +3,11 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-/** The admin is always light (D51): nothing added for the shell may use `dark:`. */
+/**
+ * The admin's dark theme is made of tokens (globals.css), not `dark:` classes: nothing in the
+ * shell, the shared components, the kit or the primitives may use `dark:`. Otherwise a class
+ * written for dark would also bite wherever else the component is used.
+ */
 const ROOTS = ["src/features/admin/components", "src/features/admin/ui-kit", "src/components/ui"];
 const NEW_PRIMITIVES = [
   "card",
@@ -39,9 +43,12 @@ describe("light only", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("still keeps the dark variant tied to a .dark class, never the computer's setting", () => {
-    expect(readFileSync("src/app/globals.css", "utf8")).toContain(
-      "@custom-variant dark (&:where(.dark, .dark *));",
+  it("ties the dark variant to the admin's own switch: the .dark class, or the computer's setting only under data-theme=system", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain("@custom-variant dark {");
+    expect(css).toContain("&:where(.dark, .dark *)");
+    expect(css).toMatch(
+      /@media \(prefers-color-scheme: dark\) \{\s*&:where\(\[data-theme="system"\], \[data-theme="system"\] \*\)/,
     );
   });
 });

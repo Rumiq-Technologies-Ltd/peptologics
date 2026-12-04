@@ -108,7 +108,7 @@ describe("AdminShell", () => {
     expect(bar.className).toContain("top-0");
     expect(bar.className).toContain("z-40");
     // White, with the existing bottom border, so content scrolls cleanly under it.
-    expect(bar.className).toContain("bg-white");
+    expect(bar.className).toContain("bg-card");
     expect(bar.className).toContain("border-b");
     // Dialogs, sheets and menus (z-50) still sit above it.
     expect(bar.className).not.toMatch(/z-(50|\[)/);

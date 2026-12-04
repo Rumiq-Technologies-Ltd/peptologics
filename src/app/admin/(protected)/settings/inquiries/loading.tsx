@@ -9,7 +9,7 @@ export default function SettingsInquiriesLoading() {
   return (
     <SettingsLoading label="Loading inquiries settings">
       <SkeletonPageHeader />
-      <div className="border-ink-200 space-y-5 rounded-xl border bg-white p-5">
+      <div className="border-ink-200 bg-card space-y-5 rounded-xl border p-5">
         <AdminSkeleton tone="card" className="h-5 w-40" />
         <AdminSkeleton tone="card" className="h-12 w-full" />
         <AdminSkeleton tone="card" className="h-6 w-44" />

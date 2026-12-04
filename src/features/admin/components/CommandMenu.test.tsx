@@ -11,6 +11,7 @@ vi.mock("@/features/admin/search/actions/searchActions", () => ({ searchAdminAct
 import type { SearchOutcome } from "@/features/admin/search/types";
 
 import CommandMenu from "./CommandMenu";
+import { ThemeProvider } from "./ThemeProvider";
 import { CommandMenuLauncher } from "./CommandMenuLauncher";
 
 const found = (over: Partial<Extract<SearchOutcome, { success: true }>> = {}): SearchOutcome => ({
@@ -51,6 +52,33 @@ function Harness({ role = "owner" as "owner" | "editor" }) {
 async function typeInto(text: string): Promise<void> {
   await userEvent.type(screen.getByRole("combobox", { name: "Search or type a command" }), text);
 }
+
+describe("the palette's theme commands", () => {
+  it("offers Theme: Light, Dark and Follow my computer to every role, and applies one", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider initial="light">
+        <Harness role="editor" />
+      </ThemeProvider>,
+    );
+    const dialog = within(screen.getByRole("dialog", { name: "Search and commands" }));
+    for (const name of ["Theme: Light", "Theme: Dark", "Theme: Follow my computer"]) {
+      expect(dialog.getByRole("option", { name })).toBeInTheDocument();
+    }
+
+    await user.click(dialog.getByRole("option", { name: "Theme: Dark" }));
+    expect(document.documentElement).toHaveClass("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(router.push).not.toHaveBeenCalled();
+    document.documentElement.classList.remove("dark");
+  });
+
+  it("finds them by typing 'dark'", async () => {
+    render(<Harness role="editor" />);
+    await typeInto("dark");
+    expect(screen.getByRole("option", { name: "Theme: Dark" })).toBeInTheDocument();
+  });
+});
 
 describe("the palette's commands", () => {
   it("shows an Owner every page and action, grouped", () => {

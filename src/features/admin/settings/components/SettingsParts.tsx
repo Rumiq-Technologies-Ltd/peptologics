@@ -37,7 +37,7 @@ export function SettingsCard({
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="border-ink-200 space-y-5 rounded-xl border bg-white p-5"
+      className="border-ink-200 bg-card space-y-5 rounded-xl border p-5"
     >
       <div>
         <h2 id={`${id}-title`} className="admin-card-title">

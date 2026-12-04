@@ -7,11 +7,16 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ADMIN_PATHS } from "@/lib/admin/paths";
 import type { AdminRole } from "@/lib/admin/roles";
+import { ADMIN_THEMES, ADMIN_THEME_LABELS, parseAdminTheme } from "@/lib/admin/theme";
+
+import { useAdminTheme } from "./ThemeProvider";
 
 const ROLE_INFO: Record<AdminRole, { label: string; explanation: string }> = {
   owner: {
@@ -38,6 +43,7 @@ export function initialsFromEmail(email: string): string {
 /** The person's avatar button; opens who they are, what their role allows, and Sign out. */
 export function UserMenu({ email, role }: { email: string; role: AdminRole }) {
   const info = ROLE_INFO[role];
+  const { theme, setTheme } = useAdminTheme();
 
   return (
     <DropdownMenu>
@@ -56,6 +62,21 @@ export function UserMenu({ email, role }: { email: string; role: AdminRole }) {
             <strong className="text-ink-950">{info.label}</strong>. {info.explanation}
           </span>
         </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-ink-600 pb-0 text-xs font-medium">
+          Theme
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={theme}
+          onValueChange={(value) => setTheme(parseAdminTheme(value))}
+          aria-label="Theme"
+        >
+          {ADMIN_THEMES.map((option) => (
+            <DropdownMenuRadioItem key={option} value={option}>
+              {ADMIN_THEME_LABELS[option]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           {/* A plain link, not next/link: sign-out is a full navigation through Cognito. */}

@@ -4,7 +4,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightIcon, ExternalLinkIcon, PlusIcon } from "lucide-react";
+import { ArrowRightIcon, ExternalLinkIcon, PaletteIcon, PlusIcon } from "lucide-react";
 
 import {
   CommandDialog,
@@ -17,8 +17,10 @@ import { searchAdminAction } from "@/features/admin/search/actions/searchActions
 import type { SearchOutcome } from "@/features/admin/search/types";
 import { SEARCH_MIN_LENGTH } from "@/features/admin/search/validation/search.schema";
 import type { AdminRole } from "@/lib/admin/roles";
+import type { AdminTheme } from "@/lib/admin/theme";
 
 import { usePendingNavigation } from "./AdminNavigationProvider";
+import { useAdminTheme } from "./ThemeProvider";
 import { commandsFor, filterCommands, type CommandEntry } from "./commandItems";
 
 export const SEARCH_DELAY_MS = 250;
@@ -55,6 +57,7 @@ function GroupMotion({ children }: { children: React.ReactNode }) {
 export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }: CommandMenuProps) {
   const router = useRouter();
   const { start } = usePendingNavigation();
+  const { setTheme } = useAdminTheme();
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState<SearchOutcome | null>(null);
   const [searching, setSearching] = useState(false);
@@ -114,8 +117,12 @@ export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }:
     }
   }
 
-  function go(entry: { href: string; external?: boolean }): void {
+  function go(entry: { href: string; external?: boolean; setTheme?: AdminTheme }): void {
     close(false);
+    if (entry.setTheme) {
+      setTheme(entry.setTheme);
+      return;
+    }
     if (entry.external) window.open(entry.href, "_blank", "noopener,noreferrer");
     else {
       // The page behind the palette answers at once (selected item, progress bar).
@@ -174,7 +181,9 @@ export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }:
                   {groups[name].map((entry) => (
                     <CommandItem key={entry.id} value={entry.id} onSelect={() => go(entry)}>
                       {name === "Actions" ? (
-                        entry.external ? (
+                        entry.setTheme ? (
+                          <PaletteIcon aria-hidden="true" className="text-ink-600 size-4" />
+                        ) : entry.external ? (
                           <ExternalLinkIcon aria-hidden="true" className="text-ink-600 size-4" />
                         ) : (
                           <PlusIcon aria-hidden="true" className="text-ink-600 size-4" />

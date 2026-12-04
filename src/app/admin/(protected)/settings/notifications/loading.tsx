@@ -9,7 +9,7 @@ export default function SettingsNotificationsLoading() {
   return (
     <SettingsLoading label="Loading notifications">
       <SkeletonPageHeader />
-      <div className="border-ink-200 space-y-5 rounded-xl border bg-white p-5">
+      <div className="border-ink-200 bg-card space-y-5 rounded-xl border p-5">
         <AdminSkeleton tone="card" className="h-5 w-44" />
         <AdminSkeleton tone="card" className="h-24 w-full" />
         {[0, 1].map((step) => (

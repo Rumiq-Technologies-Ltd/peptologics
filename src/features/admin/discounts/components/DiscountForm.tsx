@@ -537,7 +537,7 @@ export function DiscountForm({
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-20" aria-label="Summary and usage">
           <section
             aria-labelledby="discount-summary-title"
-            className="border-ink-200 rounded-xl border bg-white p-5"
+            className="border-ink-200 bg-card rounded-xl border p-5"
           >
             <h2 id="discount-summary-title" className="admin-card-title">
               Summary
@@ -548,7 +548,7 @@ export function DiscountForm({
           {current ? (
             <section
               aria-labelledby="discount-report-title"
-              className="border-ink-200 rounded-xl border bg-white p-5"
+              className="border-ink-200 bg-card rounded-xl border p-5"
             >
               <h2 id="discount-report-title" className="admin-card-title">
                 Report

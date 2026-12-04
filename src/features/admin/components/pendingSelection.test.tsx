@@ -18,7 +18,7 @@ beforeEach(() => {
   state.pending = null;
 });
 
-const isSelected = (link: HTMLElement) => /bg-brand-800/.test(link.className);
+const isSelected = (link: HTMLElement) => /bg-primary/.test(link.className);
 
 describe("the sidebar answers a click at once", () => {
   it("shows the clicked item as selected and the old one as not, while the page loads", () => {

@@ -9,7 +9,7 @@ import {
 export default function SectionEditorLoading() {
   return (
     <AdminLoading width="form" label="Loading the editor">
-      <div className="border-ink-200 space-y-2 rounded-xl border bg-white px-4 py-3">
+      <div className="border-ink-200 bg-card space-y-2 rounded-xl border px-4 py-3">
         <AdminSkeleton tone="card" className="h-4 w-48" />
         <AdminSkeleton tone="card" className="h-7 w-56" />
       </div>

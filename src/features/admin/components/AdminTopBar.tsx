@@ -31,7 +31,7 @@ export function AdminTopBar({
   return (
     <header
       data-admin-topbar
-      className="border-ink-200 sticky top-0 z-40 flex h-14 shrink-0 items-center gap-3 border-b bg-white px-4 sm:px-6"
+      className="border-ink-200 bg-card sticky top-0 z-40 flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6"
     >
       {menuButton}
       <NavigationProgress />
@@ -41,7 +41,7 @@ export function AdminTopBar({
         href="/"
         target="_blank"
         rel="noopener noreferrer"
-        className={buttonVariants({ variant: "outline", size: "sm" })}
+        className={buttonVariants({ variant: "ghost", size: "sm" })}
       >
         View site
         <ExternalLinkIcon aria-hidden="true" className="size-3.5" />

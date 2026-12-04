@@ -2,13 +2,25 @@
 @import "tw-animate-css";
 
 /*
- * The site has no dark theme (D51). Tailwind v4's default `dark:` variant follows the
+ * The public site has no dark theme (D51); only the admin has one (Light / Dark / Follow my
+ * computer, chosen in the Account menu). Tailwind v4's default `dark:` variant follows the
  * computer's `prefers-color-scheme`, which turned inputs and outline buttons into grey
- * translucent "disabled-looking" fills on dark-mode computers. Tie `dark:` to a `.dark`
- * class instead; nothing sets it, so every `dark:` utility is inert until a real dark
- * theme is built.
+ * translucent "disabled-looking" fills on dark-mode computers. So `dark:` is tied to the admin's
+ * own switch instead: the `.dark` class the server puts on the admin's <html>, or, for
+ * "Follow my computer" (`data-theme="system"`), the computer's setting. Nothing on the public
+ * site sets either, so a `dark:` utility is inert there. The admin itself uses tokens, not
+ * `dark:` classes: see "Admin dark theme" at the end of this file.
  */
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"], [data-theme="system"] *) {
+      @slot;
+    }
+  }
+}
 
 /*
  * PeptoLogics design tokens.
@@ -84,6 +96,10 @@
   --color-info-bg: var(--color-brand-50);
   --color-neutral-pill: var(--color-ink-100);
   --color-neutral-pill-foreground: var(--color-ink-800);
+  --color-tooltip: var(--color-ink-950);
+  --color-tooltip-foreground: white;
+  /* The well a picture sits in: a product photo is made for a light ground, so it stays light. */
+  --color-image-well: var(--color-ink-200);
 
   /* ---------------------------------------------------------------------
    * Type. Plus Jakarta Sans standing in for General Sans (see layout.tsx);
@@ -167,17 +183,22 @@
  * hold real colours.
  */
 @theme inline {
-  --color-background: white;
+  /*
+   * The surfaces and the primary button read runtime variables (`--ui-*`, set on :root just
+   * below, light by default) so the admin's dark theme can change them. Their light values are
+   * exactly what was written here before: white, white, white and the logo blue.
+   */
+  --color-background: var(--ui-background);
   --color-foreground: var(--color-ink-950);
 
-  --color-card: white;
+  --color-card: var(--ui-card);
   --color-card-foreground: var(--color-ink-950);
 
-  --color-popover: white;
+  --color-popover: var(--ui-popover);
   --color-popover-foreground: var(--color-ink-950);
 
   /* Primary is the logo blue. */
-  --color-primary: var(--color-brand-800);
+  --color-primary: var(--ui-primary);
   --color-primary-foreground: white;
 
   --color-secondary: var(--color-ink-100);
@@ -189,7 +210,7 @@
   --color-accent: var(--color-brand-50);
   --color-accent-foreground: var(--color-brand-800);
 
-  --color-destructive: var(--color-danger);
+  --color-destructive: var(--ui-destructive);
   --color-destructive-foreground: white;
 
   --color-border: var(--color-ink-200);
@@ -202,6 +223,14 @@
   --color-ring: var(--color-brand-600);
 
   --radius: var(--radius-lg);
+}
+
+:root {
+  --ui-background: white;
+  --ui-card: white;
+  --ui-popover: white;
+  --ui-primary: var(--color-brand-800);
+  --ui-destructive: var(--color-danger);
 }
 
 @layer base {
@@ -821,4 +850,258 @@ html[data-motion="on"] [data-reveal]:not([data-revealed]) .process-rail {
     animation: none;
     display: none;
   }
+}
+
+/*
+ * Admin dark theme.
+ *
+ * Applies only where the admin's own <html> says so: `.dark` (the choice "Dark") or, for "Follow
+ * my computer", `data-theme="system"` while the computer prefers dark. The two blocks below
+ * are identical by design (a test compares them). The public site's <html> has neither, so
+ * none of this reaches it. Components use the tokens (ink-*, brand-*, card, popover, primary,
+ * success, ...), so they change with no per-component classes.
+ */
+:root.dark {
+  color-scheme: dark;
+
+  /* Neutrals: the ink scale runs the other way, so every ink-* class turns over at once. */
+  --color-ink-50: #0f0f11;
+  --color-ink-100: #1f1f23;
+  --color-ink-200: #2e2e33;
+  --color-ink-300: #44444a;
+  --color-ink-400: #8a8a90;
+  --color-ink-500: #a1a1a6;
+  --color-ink-600: #c4c4c8;
+  --color-ink-700: #d4d4d8;
+  --color-ink-800: #e4e4e7;
+  --color-ink-900: #f0f0f2;
+  --color-ink-950: #f4f4f5;
+
+  /* Brand: the tints become dark blue panels; the text shades become light blues. */
+  --color-brand-50: #162247;
+  --color-brand-100: #1d2a52;
+  --color-brand-200: #2d417a;
+  --color-brand-300: #94b0ff;
+  --color-brand-400: #668fff;
+  --color-brand-500: #7da0ff;
+  --color-brand-600: #668fff;
+  --color-brand-700: #94b0ff;
+  --color-brand-800: #94b0ff;
+  --color-brand-900: #bdceff;
+  --color-brand-950: #dbe5ff;
+
+  /* Surfaces and the primary button (brand-600 fill, white text 6.4:1, 1px light-blue edge). */
+  --ui-background: #18181b;
+  --ui-card: #18181b;
+  --ui-popover: #212125;
+  --ui-primary: #0044ff;
+  --ui-destructive: #c8321f;
+  --color-tooltip: #f4f4f5;
+  --color-tooltip-foreground: #18181b;
+  --color-image-well: #ffffff;
+
+  /* Status colours. */
+  --color-success: #4ade9a;
+  --color-success-bg: #0f2a1e;
+  --color-warning: #fbbf5c;
+  --color-warning-bg: #2e2208;
+  --color-danger: #ff8a80;
+  --color-danger-bg: #321513;
+
+  /* The Tailwind palette colours the admin still uses (amber attention, discount badges, errors). */
+  --color-amber-50: #2e2208;
+  --color-amber-100: #3a2a0a;
+  --color-amber-400: #fbbf5c;
+  --color-amber-500: #fbbf5c;
+  --color-amber-800: #fbbf5c;
+  --color-amber-900: #fcd98a;
+  --color-amber-950: #fde7bd;
+  --color-emerald-100: #0f2a1e;
+  --color-emerald-900: #86efc0;
+  --color-sky-100: #10283a;
+  --color-sky-900: #a5d8ff;
+  --color-red-700: #ff8a80;
+}
+:root.dark {
+  body {
+    background-color: var(--color-ink-50);
+    color: var(--color-ink-950);
+  }
+  /* A primary fill on a dark card needs an edge to reach 3:1 (WCAG 1.4.11). */
+  .bg-primary,
+  [data-slot="checkbox"][data-state="checked"],
+  [data-slot="switch"][data-state="checked"] {
+    box-shadow: inset 0 0 0 1px var(--color-brand-400);
+  }
+  .admin-logo-light {
+    display: none;
+  }
+  .admin-logo-dark {
+    display: inline-block;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+
+    /* Neutrals: the ink scale runs the other way, so every ink-* class turns over at once. */
+    --color-ink-50: #0f0f11;
+    --color-ink-100: #1f1f23;
+    --color-ink-200: #2e2e33;
+    --color-ink-300: #44444a;
+    --color-ink-400: #8a8a90;
+    --color-ink-500: #a1a1a6;
+    --color-ink-600: #c4c4c8;
+    --color-ink-700: #d4d4d8;
+    --color-ink-800: #e4e4e7;
+    --color-ink-900: #f0f0f2;
+    --color-ink-950: #f4f4f5;
+
+    /* Brand: the tints become dark blue panels; the text shades become light blues. */
+    --color-brand-50: #162247;
+    --color-brand-100: #1d2a52;
+    --color-brand-200: #2d417a;
+    --color-brand-300: #94b0ff;
+    --color-brand-400: #668fff;
+    --color-brand-500: #7da0ff;
+    --color-brand-600: #668fff;
+    --color-brand-700: #94b0ff;
+    --color-brand-800: #94b0ff;
+    --color-brand-900: #bdceff;
+    --color-brand-950: #dbe5ff;
+
+    /* Surfaces and the primary button (brand-600 fill, white text 6.4:1, 1px light-blue edge). */
+    --ui-background: #18181b;
+    --ui-card: #18181b;
+    --ui-popover: #212125;
+    --ui-primary: #0044ff;
+    --ui-destructive: #c8321f;
+    --color-tooltip: #f4f4f5;
+    --color-tooltip-foreground: #18181b;
+    --color-image-well: #ffffff;
+
+    /* Status colours. */
+    --color-success: #4ade9a;
+    --color-success-bg: #0f2a1e;
+    --color-warning: #fbbf5c;
+    --color-warning-bg: #2e2208;
+    --color-danger: #ff8a80;
+    --color-danger-bg: #321513;
+
+    /* The Tailwind palette colours the admin still uses (amber attention, discount badges, errors). */
+    --color-amber-50: #2e2208;
+    --color-amber-100: #3a2a0a;
+    --color-amber-400: #fbbf5c;
+    --color-amber-500: #fbbf5c;
+    --color-amber-800: #fbbf5c;
+    --color-amber-900: #fcd98a;
+    --color-amber-950: #fde7bd;
+    --color-emerald-100: #0f2a1e;
+    --color-emerald-900: #86efc0;
+    --color-sky-100: #10283a;
+    --color-sky-900: #a5d8ff;
+    --color-red-700: #ff8a80;
+  }
+  :root[data-theme="system"] {
+    body {
+      background-color: var(--color-ink-50);
+      color: var(--color-ink-950);
+    }
+    /* A primary fill on a dark card needs an edge to reach 3:1 (WCAG 1.4.11). */
+    .bg-primary,
+    [data-slot="checkbox"][data-state="checked"],
+    [data-slot="switch"][data-state="checked"] {
+      box-shadow: inset 0 0 0 1px var(--color-brand-400);
+    }
+    .admin-logo-light {
+      display: none;
+    }
+    .admin-logo-dark {
+      display: inline-block;
+    }
+  }
+}
+
+/*
+ * Light inside a dark admin: the Content Preview shows the public page, which is always light. The
+ * light values are restated here because custom properties are inherited from <html>.
+ * (A test compares them with the theme tokens above.)
+ */
+.admin-light {
+  color-scheme: light;
+  --color-ink-50: #f7f7f8;
+  --color-ink-100: #efeff0;
+  --color-ink-200: #e2e2e4;
+  --color-ink-300: #c8c8cb;
+  --color-ink-400: #9a9a9e;
+  --color-ink-500: #75757a;
+  --color-ink-600: #444343;
+  --color-ink-700: #45454a;
+  --color-ink-800: #333336;
+  --color-ink-900: #29292b;
+  --color-ink-950: #222223;
+  --color-brand-50: #f0f4ff;
+  --color-brand-100: #dbe5ff;
+  --color-brand-200: #bdceff;
+  --color-brand-300: #94b0ff;
+  --color-brand-400: #668fff;
+  --color-brand-500: #3369ff;
+  --color-brand-600: #0044ff;
+  --color-brand-700: #003adb;
+  --color-brand-800: #0031bc;
+  --color-brand-900: #002794;
+  --color-brand-950: #001b66;
+  --ui-background: white;
+  --ui-card: white;
+  --ui-popover: white;
+  --ui-primary: #0031bc;
+  --ui-destructive: #b42318;
+  --color-tooltip: #222223;
+  --color-tooltip-foreground: white;
+  --color-image-well: #e2e2e4;
+  --color-success: #0f7b4f;
+  --color-success-bg: #e8f5ee;
+  --color-warning: #b45309;
+  --color-warning-bg: #fdf3e7;
+  --color-danger: #b42318;
+  --color-danger-bg: #fdeceb;
+  --color-amber-50: oklch(98.7% 0.022 95.277);
+  --color-amber-100: oklch(96.2% 0.059 95.617);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-amber-500: oklch(76.9% 0.188 70.08);
+  --color-amber-800: oklch(47.3% 0.137 46.201);
+  --color-amber-900: oklch(41.4% 0.112 45.904);
+  --color-amber-950: oklch(27.9% 0.077 45.635);
+  --color-emerald-100: oklch(95% 0.052 163.051);
+  --color-emerald-900: oklch(37.8% 0.077 168.94);
+  --color-sky-100: oklch(95.1% 0.026 236.824);
+  --color-sky-900: oklch(39.1% 0.09 240.876);
+  --color-red-700: oklch(50.5% 0.213 27.518);
+  background-color: white;
+  color: var(--color-ink-950);
+}
+.admin-light .bg-primary {
+  box-shadow: none;
+}
+
+/*
+ * Admin outline buttons: the field border, a card fill and a soft hover, like inputs and cards.
+ * The base `outline` variant has no border colour (Tailwind v4 then uses the text colour, a
+ * near-black or, in dark, near-white frame). Only the admin's <html> carries `data-theme`, so the
+ * public site's outline buttons are untouched; the Content Preview shows public buttons, so it is
+ * left out too. The focus ring is a separate utility and still shows.
+ */
+:root[data-theme] [data-slot="button"][data-variant="outline"]:not(.admin-light *) {
+  border-color: var(--color-input);
+  background-color: var(--color-card);
+}
+:root[data-theme]
+  [data-slot="button"][data-variant="outline"]:not(.admin-light *):hover:not(:disabled) {
+  background-color: var(--color-ink-100);
+  color: var(--color-ink-950);
+}
+
+/* The admin logo has a black-line and a light-line mark; the theme shows one. */
+.admin-logo-dark {
+  display: none;
 }

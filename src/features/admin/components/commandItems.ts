@@ -1,6 +1,7 @@
 import { ADMIN_NAV_GROUPS } from "@/features/admin/constants/adminNav";
 import { SETTINGS_NAV } from "@/features/admin/settings/constants/settingsNav";
 import type { AdminRole } from "@/lib/admin/roles";
+import { ADMIN_THEMES, ADMIN_THEME_LABELS, type AdminTheme } from "@/lib/admin/theme";
 import { roleSatisfies } from "@/lib/admin/roles";
 
 /**
@@ -14,6 +15,8 @@ export interface CommandEntry {
   group: "Go to" | "Actions";
   href: string;
   external?: boolean;
+  /** Set for the theme commands: running one switches the theme instead of opening a page. */
+  setTheme?: AdminTheme;
   /** Extra words that find it ("new", "create"). */
   keywords: string[];
   minRole: AdminRole;
@@ -71,6 +74,17 @@ const ACTIONS: readonly CommandEntry[] = [
   },
 ];
 
+/** "Theme: Light / Dark / Follow my computer". Any signed-in person may use them. */
+const THEME_ACTIONS: readonly CommandEntry[] = ADMIN_THEMES.map((theme) => ({
+  id: `theme-${theme}`,
+  label: `Theme: ${ADMIN_THEME_LABELS[theme]}`,
+  group: "Actions" as const,
+  href: "",
+  setTheme: theme,
+  keywords: ["dark", "light", "mode", "appearance", "colour", "color", "system"],
+  minRole: "editor" as const,
+}));
+
 /** Every command the role may use, in display order. */
 export function commandsFor(role: AdminRole): CommandEntry[] {
   const pages: CommandEntry[] = ADMIN_NAV_GROUPS.flatMap((group) => group.items)
@@ -95,7 +109,9 @@ export function commandsFor(role: AdminRole): CommandEntry[] {
     }),
   );
 
-  return [...pages, ...settings, ...ACTIONS].filter((entry) => roleSatisfies(role, entry.minRole));
+  return [...pages, ...settings, ...ACTIONS, ...THEME_ACTIONS].filter((entry) =>
+    roleSatisfies(role, entry.minRole),
+  );
 }
 
 /** The commands that match what was typed. An empty query shows them all. */

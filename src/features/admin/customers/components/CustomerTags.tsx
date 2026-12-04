@@ -61,7 +61,7 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
 
   return (
     <section
-      className="border-ink-200 rounded-xl border bg-white p-5"
+      className="border-ink-200 bg-card rounded-xl border p-5"
       aria-labelledby="customer-tags"
     >
       <h2 id="customer-tags" className="admin-card-title">

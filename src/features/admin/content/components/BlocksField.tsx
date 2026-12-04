@@ -168,7 +168,7 @@ export function BlocksField({ path }: { path: string }) {
           // By position, not by field id: the id is random, which would differ between server and browser.
           const bodyId = `${baseId}-block-${index}`;
           return (
-            <li key={field.id} className="border-ink-200 rounded-lg border bg-white">
+            <li key={field.id} className="border-ink-200 bg-card rounded-lg border">
               <div className="flex items-center gap-2 pr-2">
                 <button
                   type="button"

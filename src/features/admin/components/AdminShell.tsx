@@ -29,7 +29,7 @@ interface AdminShellProps {
 function SidebarBrand() {
   return (
     <div className="flex items-center gap-2 px-3">
-      <BrandLogo variant="mark" size={28} />
+      <BrandLogo variant="mark" size={28} darkMark />
       <span className="bg-ink-100 text-ink-600 rounded px-1.5 py-0.5 text-xs font-medium">
         Admin
       </span>
@@ -68,7 +68,7 @@ export function AdminShell({ email, role, children }: AdminShellProps) {
     <AdminMotion>
       <AdminNavigationProvider>
         <div className="bg-ink-50 flex min-h-screen">
-          <aside className="border-ink-200 hidden w-[248px] shrink-0 border-r bg-white lg:block">
+          <aside className="border-ink-200 bg-card hidden w-[248px] shrink-0 border-r lg:block">
             <div className="sticky top-0 flex max-h-screen flex-col gap-6 overflow-y-auto p-4">
               <div className="flex h-8 items-center">
                 <SidebarBrand />

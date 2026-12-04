@@ -57,7 +57,7 @@ function NavRow({
           className={cn(
             ROW,
             isActive
-              ? "bg-brand-800 text-white"
+              ? "bg-primary text-primary-foreground"
               : "text-ink-800 hover:bg-ink-50 hover:text-brand-800",
           )}
         >

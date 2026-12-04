@@ -31,7 +31,7 @@ import { MotionBody, MotionRow } from "./DataTableMotion";
  */
 export function DataTable({ className, ...props }: ComponentProps<typeof Table>) {
   return (
-    <div className="border-ink-200 overflow-hidden rounded-xl border bg-white">
+    <div className="border-ink-200 bg-card overflow-hidden rounded-xl border">
       {/* From `sm` a table; on a phone each row is a stacked card (see the cells), so nothing scrolls sideways. */}
       <Table className={cn("max-sm:block max-sm:min-w-0", className)} {...props} />
     </div>

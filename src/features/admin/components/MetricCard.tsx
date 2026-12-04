@@ -15,7 +15,7 @@ interface MetricCardProps {
 
 export function MetricCard({ label, value, hint, href, tone = "default" }: MetricCardProps) {
   const classes = cn(
-    "block rounded-xl border bg-white p-5 sm:p-6",
+    "block rounded-xl border bg-card p-5 sm:p-6",
     tone === "attention" ? "border-amber-400 bg-amber-50" : "border-ink-200",
     href && "hover:border-brand-600 focus-visible:outline-brand-600 transition-colors",
   );

@@ -84,4 +84,13 @@ describe("AdminShell", () => {
       within(screen.getByRole("banner")).getByRole("button", { name: /Search/ }),
     ).toBeInTheDocument();
   });
+
+  it("marks only the admin top bar for the phone touch-target rule, so the public header is not touched", () => {
+    render(
+      <AdminShell email="owner@example.com" role="owner">
+        <p>x</p>
+      </AdminShell>,
+    );
+    expect(screen.getByRole("banner")).toHaveAttribute("data-admin-topbar");
+  });
 });

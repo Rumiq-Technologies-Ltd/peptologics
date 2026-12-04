@@ -691,11 +691,11 @@ html[data-motion="on"] [data-reveal]:not([data-revealed]) .process-rail {
   #admin-main
     :is(button, input:not([type="checkbox"], [type="radio"]), select, textarea, [role="combobox"]),
   #admin-main button[data-size^="icon"],
-  header :is(a, button) {
+  [data-admin-topbar] :is(a, button) {
     min-height: 2.75rem;
   }
   #admin-main button[data-size^="icon"],
-  header button[aria-label] {
+  [data-admin-topbar] button[aria-label] {
     min-width: 2.75rem;
   }
   #admin-main [role="switch"] {

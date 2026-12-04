@@ -15,6 +15,27 @@ import {
 } from "./DataTable";
 
 describe("DataTable", () => {
+  it("pins the header at the top of the table's own scroll area, never offset over the first row", () => {
+    // The table sits in an overflow-x-auto wrapper, so the header's sticky offset is measured
+    // from that wrapper: any top-N other than top-0 pushes it down over the first row.
+    render(
+      <DataTable>
+        <DataTableHeader>
+          <DataTableHeadCell>Name</DataTableHeadCell>
+        </DataTableHeader>
+        <DataTableBody>
+          <DataTableRow>
+            <DataTableCell>Sample</DataTableCell>
+          </DataTableRow>
+        </DataTableBody>
+      </DataTable>,
+    );
+    const header = screen.getAllByRole("rowgroup")[0]!;
+    expect(header.className).toContain("sticky");
+    expect(header.className).toMatch(/(^|\s)top-0(\s|$)/);
+    expect(header.className).not.toMatch(/top-(?!0\b)\d/);
+  });
+
   it("makes the main cell a real link that stretches over the row, with no JS handlers", () => {
     render(
       <DataTable>

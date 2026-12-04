@@ -163,7 +163,7 @@ export function RecipientsForm({
           />
         </Field>
         {!emailOn ? (
-          <p className="text-ink-700 text-sm">
+          <p id="recipients-email-off" className="text-ink-700 text-sm">
             Email is off on this site, so a test email cannot be sent here and a new list cannot be
             saved here.
           </p>
@@ -173,7 +173,13 @@ export function RecipientsForm({
             <StepNumber done={tested}>1</StepNumber>
             <div className="min-w-0 flex-1 space-y-2">
               <p className="text-ink-950 text-sm font-medium">Send a test</p>
-              <Button type="button" variant="outline" disabled={testing} onClick={sendTest}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={testing || !emailOn}
+                aria-describedby={!emailOn ? "recipients-email-off" : undefined}
+                onClick={sendTest}
+              >
                 {testing ? "Sending…" : "Send test email"}
               </Button>
               {testResult ? (

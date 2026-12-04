@@ -100,13 +100,13 @@ export function StaffTable({ members }: { members: StaffMember[] }) {
                   {member.email}
                   {member.isYou ? <span className="text-ink-600 font-normal"> (you)</span> : null}
                 </DataTableCell>
-                <DataTableCell>
+                <DataTableCell label="Role">
                   <Badge variant="outline">{roleLabel(member.role)}</Badge>
                 </DataTableCell>
-                <DataTableCell>
+                <DataTableCell label="Status">
                   <StatusBadge domain="staff" status={member.status} />
                 </DataTableCell>
-                <DataTableCell className="text-ink-700">
+                <DataTableCell label="Added" hideOnPhone className="text-ink-700">
                   {member.createdAt ? <LocalTime value={member.createdAt} /> : "—"}
                 </DataTableCell>
                 <DataTableRowActions>

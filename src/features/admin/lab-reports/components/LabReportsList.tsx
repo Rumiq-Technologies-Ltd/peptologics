@@ -209,21 +209,21 @@ export function LabReportsList({ summaries, tab, search }: LabReportsListProps) 
                 return (
                   <DataTableRow
                     key={product.id}
-                    className={cn(product.status === "archived" && "bg-ink-50/70 text-ink-500")}
+                    className={cn(product.status === "archived" && "bg-ink-50/70 text-ink-600")}
                   >
                     <DataTableCell>
                       <DataTableRowLink href={`/admin/lab-reports/${product.id}`}>
                         {product.name}
                       </DataTableRowLink>
                     </DataTableCell>
-                    <DataTableCell mono>
+                    <DataTableCell label="Strength" mono>
                       {formatStrength(product.strength, product.strengthUnit as "mg" | "ml")}
                     </DataTableCell>
-                    <DataTableCell>{laboratoryText(summary)}</DataTableCell>
-                    <DataTableCell align="right" mono>
+                    <DataTableCell label="Laboratory">{laboratoryText(summary)}</DataTableCell>
+                    <DataTableCell label="Current reports" align="right" mono>
                       {currentCount}
                     </DataTableCell>
-                    <DataTableCell>
+                    <DataTableCell label="Status">
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge domain="product" status={product.status as ProductStatus} />
                         {hasNoCoa ? <StatusBadge domain="flag" status="no_coa" /> : null}

@@ -37,14 +37,15 @@ import { EmptyState } from "./EmptyState";
 export function DataTable({ className, ...props }: ComponentProps<typeof Table>) {
   return (
     <div className="border-ink-200 overflow-hidden rounded-xl border bg-white">
-      <Table className={className} {...props} />
+      {/* From `sm` a table; on a phone each row is a stacked card (see the cells), so nothing scrolls sideways. */}
+      <Table className={cn("max-sm:block max-sm:min-w-0", className)} {...props} />
     </div>
   );
 }
 
 export function DataTableHeader({ children }: { children: ReactNode }) {
   return (
-    <TableHeader className="sticky top-0 z-10">
+    <TableHeader className="sticky top-0 z-10 max-sm:hidden">
       <TableRow>{children}</TableRow>
     </TableHeader>
   );
@@ -58,12 +59,19 @@ export function DataTableHeadCell({
   return <TableHead className={cn(align === "right" && "text-right", className)} {...props} />;
 }
 
-export const DataTableBody = TableBody;
+export function DataTableBody({ className, ...props }: ComponentProps<typeof TableBody>) {
+  return <TableBody className={cn("max-sm:block", className)} {...props} />;
+}
 
 export function DataTableRow({ className, ...props }: ComponentProps<typeof TableRow>) {
   return (
     <TableRow
-      className={cn("hover:bg-ink-50 has-[a:focus-visible]:bg-ink-50", className)}
+      className={cn(
+        "hover:bg-ink-50 has-[a:focus-visible]:bg-ink-50",
+        // A phone card: the first cell leaves room for the row's "…" menu at the top right.
+        "max-sm:block max-sm:px-4 max-sm:py-3 max-sm:[&>td:first-child]:pr-10",
+        className,
+      )}
       {...props}
     />
   );
@@ -72,14 +80,41 @@ export function DataTableRow({ className, ...props }: ComponentProps<typeof Tabl
 export function DataTableCell({
   align = "left",
   mono = false,
+  label,
+  hideOnPhone = false,
   className,
+  children,
   ...props
-}: ComponentProps<typeof TableCell> & { align?: "left" | "right"; mono?: boolean }) {
+}: ComponentProps<typeof TableCell> & {
+  align?: "left" | "right";
+  mono?: boolean;
+  /** The column's name, shown before the value when the row is a card on a phone. */
+  label?: string;
+  /** A minor column that is left out of the phone card. */
+  hideOnPhone?: boolean;
+}) {
   return (
     <TableCell
-      className={cn(align === "right" && "text-right", mono && "admin-data", className)}
+      data-label={label}
+      className={cn(
+        align === "right" && "text-right",
+        mono && "admin-data",
+        // On a phone every cell is its own line; a labelled one puts its name on the left.
+        "max-sm:block max-sm:h-auto max-sm:border-0 max-sm:px-0 max-sm:py-0.5 max-sm:text-left",
+        label &&
+          "max-sm:before:text-ink-600 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:text-right max-sm:before:shrink-0 max-sm:before:text-xs max-sm:before:font-normal max-sm:before:content-[attr(data-label)]",
+        hideOnPhone && "max-sm:hidden",
+        className,
+      )}
       {...props}
-    />
+    >
+      {/* One block for the value, so a two-line value (a name and an email) stays together in the card. */}
+      {label ? (
+        <span className="contents max-sm:block max-sm:min-w-0 max-sm:text-right">{children}</span>
+      ) : (
+        children
+      )}
+    </TableCell>
   );
 }
 
@@ -104,7 +139,7 @@ export function DataTableInteractive({ className, ...props }: ComponentProps<"sp
 /** The last cell: right-aligned, narrow, with its content above the stretched link. */
 export function DataTableRowActions({ children }: { children: ReactNode }) {
   return (
-    <TableCell className="w-12 text-right">
+    <TableCell className="w-12 text-right max-sm:absolute max-sm:top-2 max-sm:right-2 max-sm:block max-sm:h-auto max-sm:w-auto max-sm:p-0">
       <DataTableInteractive>{children}</DataTableInteractive>
     </TableCell>
   );
@@ -125,8 +160,8 @@ export function DataTableEmpty({
   action?: ReactNode;
 }) {
   return (
-    <TableRow>
-      <TableCell colSpan={columns} className="h-auto p-0">
+    <TableRow className="max-sm:block">
+      <TableCell colSpan={columns} className="h-auto p-0 max-sm:block">
         <EmptyState icon={icon} title={title} description={description} action={action} />
       </TableCell>
     </TableRow>

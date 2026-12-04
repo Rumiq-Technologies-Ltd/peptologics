@@ -34,24 +34,31 @@ export function ProductRow({ product, role }: { product: AdminProduct; role: Adm
   const featuredLabel = `${current.featured ? "Remove" : "Mark"} ${current.name} ${current.featured ? "from" : "as"} featured`;
 
   return (
-    <DataTableRow className={cn(archived && "bg-ink-50/70 text-ink-500")} aria-busy={pending}>
+    <DataTableRow className={cn(archived && "bg-ink-50/70 text-ink-600")} aria-busy={pending}>
       <DataTableCell>
         <div className="flex items-center gap-3">
           <ProductThumb src={current.imageUrl} name={current.name} />
           <DataTableRowLink href={`/admin/products/${current.id}`}>{current.name}</DataTableRowLink>
         </div>
       </DataTableCell>
-      <DataTableCell mono className="text-ink-500 max-w-48 truncate">
+      <DataTableCell
+        label="Web address"
+        hideOnPhone
+        mono
+        className="text-ink-600 max-w-48 truncate"
+      >
         {current.slug}
       </DataTableCell>
-      <DataTableCell mono>{formatStrength(current.strength, current.strengthUnit)}</DataTableCell>
-      <DataTableCell align="right" mono>
+      <DataTableCell label="Strength" mono>
+        {formatStrength(current.strength, current.strengthUnit)}
+      </DataTableCell>
+      <DataTableCell label="Price" align="right" mono>
         {formatCurrency(current.priceCents)}
       </DataTableCell>
-      <DataTableCell>
+      <DataTableCell label="Status">
         <StatusBadge domain="product" status={current.status} />
       </DataTableCell>
-      <DataTableCell>
+      <DataTableCell label="Featured">
         <DataTableInteractive>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -82,7 +89,7 @@ export function ProductRow({ product, role }: { product: AdminProduct; role: Adm
           <Loader2Icon
             role="status"
             aria-label={`Saving ${current.name}`}
-            className="text-ink-500 mx-auto size-4 animate-spin"
+            className="text-ink-600 mx-auto size-4 animate-spin"
           />
         ) : (
           <RowActionsMenu label={`Actions for ${current.name}`}>

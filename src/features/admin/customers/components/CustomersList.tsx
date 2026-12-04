@@ -213,19 +213,19 @@ export function CustomersList({ customers, tags, query, canExport }: CustomersLi
                       </div>
                     ) : null}
                   </DataTableCell>
-                  <DataTableCell className="text-ink-700">
+                  <DataTableCell label="Location" hideOnPhone className="text-ink-700">
                     {[customer.city, customer.state].filter(Boolean).join(", ") || "—"}
                   </DataTableCell>
-                  <DataTableCell align="right" mono>
+                  <DataTableCell label="Inquiries" hideOnPhone align="right" mono>
                     {customer.inquiryCount}
                   </DataTableCell>
-                  <DataTableCell align="right" mono>
+                  <DataTableCell label="Inquired total" align="right" mono>
                     {formatCurrencyExact(customer.inquiredCents)}
                   </DataTableCell>
-                  <DataTableCell align="right" mono>
+                  <DataTableCell label="Completed" align="right" mono>
                     {customer.completedCount} · {formatCurrencyExact(customer.completedCents)}
                   </DataTableCell>
-                  <DataTableCell className="text-ink-700 whitespace-nowrap">
+                  <DataTableCell label="Last inquiry" className="text-ink-700 whitespace-nowrap">
                     <RelativeTime value={customer.lastInquiryAt} />
                   </DataTableCell>
                 </DataTableRow>

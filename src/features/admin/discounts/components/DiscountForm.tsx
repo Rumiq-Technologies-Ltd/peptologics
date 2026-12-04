@@ -55,7 +55,7 @@ import {
 } from "@/features/discounts/validation/discount.schema";
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 
-import { CollapsibleSection } from "./CollapsibleSection";
+import { CollapsibleSection } from "@/features/admin/components/CollapsibleSection";
 import { ProductTargetsField } from "./ProductTargetsField";
 import { RadioCards } from "./RadioCards";
 import { TurnOffDiscountDialog } from "./TurnOffDiscountDialog";

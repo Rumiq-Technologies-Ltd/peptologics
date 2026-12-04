@@ -27,14 +27,14 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "border-input data-[placeholder]:text-ink-500 focus-visible:ring-ring aria-invalid:border-destructive disabled:bg-disabled disabled:text-disabled-foreground flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-white px-3 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed",
+        "border-input data-[placeholder]:text-ink-600 focus-visible:ring-ring aria-invalid:border-destructive disabled:bg-disabled disabled:text-disabled-foreground flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-white px-3 text-sm whitespace-nowrap shadow-xs outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed",
         className,
       )}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDownIcon aria-hidden="true" className="text-ink-500 size-4 shrink-0" />
+        <ChevronDownIcon aria-hidden="true" className="text-ink-600 size-4 shrink-0" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );

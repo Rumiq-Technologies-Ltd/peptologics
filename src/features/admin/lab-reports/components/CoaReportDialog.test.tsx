@@ -185,6 +185,13 @@ describe("edit", () => {
     );
   }
 
+  it("starts on Lot when editing, not on the read-only code", async () => {
+    renderEdit();
+
+    await waitFor(() => expect(screen.getByLabelText(/^Lot/)).toHaveFocus());
+    expect(screen.getByLabelText(/Report code/)).not.toHaveFocus();
+  });
+
   it("keeps the lab and code fixed, and saves lot and purity with the report's version", async () => {
     actions.updateReportAction.mockResolvedValue({ success: true, message: "Saved." });
     renderEdit();

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { CollapsibleSection } from "@/features/admin/components/CollapsibleSection";
 import { Field } from "@/features/admin/components/Field";
 import { FormSection } from "@/features/admin/components/FormSection";
 import { PageHeader } from "@/features/admin/components/PageHeader";
@@ -479,29 +480,29 @@ export function ProductForm({
             </p>
           </FormSection>
 
-          <details className="border-ink-200 rounded-xl border bg-white">
-            <summary className="admin-card-title focus-visible:ring-ring cursor-pointer rounded-xl p-5 outline-none focus-visible:ring-[3px] sm:p-6">
-              Advanced
-            </summary>
-            <div className="px-5 pb-5 sm:px-6 sm:pb-6">
-              <Field
+          <CollapsibleSection
+            title="Advanced"
+            summary={`Display order ${Number.isFinite(values.sortOrder) ? values.sortOrder : "not set"}`}
+            defaultOpen={false}
+            hasError={Boolean(errors.sortOrder)}
+          >
+            <Field
+              id="sortOrder"
+              label="Display order"
+              error={errors.sortOrder?.message}
+              hint="Lower numbers come first. Usually set by dragging in the product list."
+            >
+              <Input
                 id="sortOrder"
-                label="Display order"
-                error={errors.sortOrder?.message}
-                hint="Lower numbers come first. Usually set by dragging in the product list."
-              >
-                <Input
-                  id="sortOrder"
-                  type="number"
-                  inputMode="numeric"
-                  step="1"
-                  aria-invalid={Boolean(errors.sortOrder)}
-                  aria-describedby="sortOrder-hint"
-                  {...register("sortOrder", { valueAsNumber: true })}
-                />
-              </Field>
-            </div>
-          </details>
+                type="number"
+                inputMode="numeric"
+                step="1"
+                aria-invalid={Boolean(errors.sortOrder)}
+                aria-describedby="sortOrder-hint"
+                {...register("sortOrder", { valueAsNumber: true })}
+              />
+            </Field>
+          </CollapsibleSection>
         </div>
       </div>
 

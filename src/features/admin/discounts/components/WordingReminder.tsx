@@ -38,7 +38,7 @@ export function WordingReminder() {
           Wording reminder for the name, code and announcement
         </p>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[28rem] text-left">
+          <table className="w-full text-left sm:min-w-[28rem]">
             <thead>
               <tr className="text-ink-600">
                 <th scope="col" className="pr-4 pb-2 font-medium">

@@ -108,7 +108,7 @@ describe("LabReportsList", () => {
 
   it("mutes archived products", () => {
     renderList({ summaries: [summary("Old", {}, "archived")] });
-    expect(screen.getByRole("link", { name: "Old" }).closest("tr")!.className).toContain("ink-500");
+    expect(screen.getByRole("link", { name: "Old" }).closest("tr")!.className).toContain("ink-600");
   });
 
   it("writes the search to the address after a pause in typing, keeping the tab", async () => {

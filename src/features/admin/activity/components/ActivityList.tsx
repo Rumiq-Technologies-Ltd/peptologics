@@ -91,10 +91,10 @@ export function ActivityList({ entries, now }: { entries: ActivityEntry[]; now: 
               </DataTableRow>
               {day.entries.map((entry) => (
                 <DataTableRow key={entry.id}>
-                  <DataTableCell className="text-ink-700 whitespace-nowrap">
+                  <DataTableCell label="When" className="text-ink-700 whitespace-nowrap">
                     <RelativeTime value={entry.timestamp} />
                   </DataTableCell>
-                  <DataTableCell className="whitespace-nowrap">
+                  <DataTableCell label="Who" className="whitespace-nowrap">
                     <span>{entry.actorEmail}</span>
                     {entry.actorRole ? (
                       <Badge variant="outline" className="ml-2 align-middle">
@@ -102,7 +102,9 @@ export function ActivityList({ entries, now }: { entries: ActivityEntry[]; now: 
                       </Badge>
                     ) : null}
                   </DataTableCell>
-                  <DataTableCell className="text-ink-700">{entry.areaLabel}</DataTableCell>
+                  <DataTableCell label="Area" hideOnPhone className="text-ink-700">
+                    {entry.areaLabel}
+                  </DataTableCell>
                   <DataTableCell>
                     <ActivitySentence entry={entry} />
                   </DataTableCell>

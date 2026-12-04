@@ -210,7 +210,7 @@ export function DiscountsList({ discounts, warnings = {}, filters }: DiscountsLi
               visible.map((discount) => (
                 <DataTableRow
                   key={discount.id}
-                  className={cn(discount.status === "turned_off" && "text-ink-500")}
+                  className={cn(discount.status === "turned_off" && "text-ink-600")}
                 >
                   <DataTableCell>
                     <DataTableRowLink href={`/admin/discounts/${discount.id}`}>
@@ -231,11 +231,13 @@ export function DiscountsList({ discounts, warnings = {}, filters }: DiscountsLi
                       </p>
                     ))}
                   </DataTableCell>
-                  <DataTableCell>
+                  <DataTableCell label="Status">
                     <StatusBadge domain="discount" status={discount.status} />
                   </DataTableCell>
-                  <DataTableCell mono>{describeValue(discount)}</DataTableCell>
-                  <DataTableCell>
+                  <DataTableCell label="Value" mono>
+                    {describeValue(discount)}
+                  </DataTableCell>
+                  <DataTableCell label="Used">
                     <span className="admin-data">
                       {discount.useCount}
                       {discount.maxUses !== null ? ` of ${discount.maxUses}` : ""}
@@ -244,7 +246,7 @@ export function DiscountsList({ discounts, warnings = {}, filters }: DiscountsLi
                       {formatCurrencyExact(discount.totalDiscountCents)} given
                     </p>
                   </DataTableCell>
-                  <DataTableCell className="text-ink-700 text-xs">
+                  <DataTableCell label="Dates" hideOnPhone className="text-ink-700 text-xs">
                     <p>
                       From <LocalTime value={discount.startsAt} />
                     </p>

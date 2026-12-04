@@ -62,14 +62,14 @@ export function RecentInquiries({ orders }: { orders: AdminOrderSummary[] | null
                       {order.orderNumber}
                     </DataTableRowLink>
                   </DataTableCell>
-                  <DataTableCell>{order.customerName}</DataTableCell>
-                  <DataTableCell align="right" mono>
+                  <DataTableCell label="Customer">{order.customerName}</DataTableCell>
+                  <DataTableCell label="Total" align="right" mono>
                     {formatCurrency(order.totalCents)}
                   </DataTableCell>
-                  <DataTableCell>
+                  <DataTableCell label="Status">
                     <StatusBadge domain="order" status={order.status} />
                   </DataTableCell>
-                  <DataTableCell className="text-ink-600 whitespace-nowrap">
+                  <DataTableCell label="Received" className="text-ink-600 whitespace-nowrap">
                     <RelativeTime value={order.createdAt} />
                   </DataTableCell>
                 </DataTableRow>

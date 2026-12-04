@@ -180,7 +180,7 @@ export function BlocksField({ path }: { path: string }) {
                   <ChevronRightIcon
                     aria-hidden="true"
                     className={cn(
-                      "text-ink-500 size-4 shrink-0 transition-transform",
+                      "text-ink-600 size-4 shrink-0 transition-transform",
                       expanded && "rotate-90",
                     )}
                   />

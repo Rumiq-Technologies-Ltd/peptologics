@@ -47,8 +47,32 @@ use the authorization-code grant with PKCE, and allow the scopes `openid` and `e
 Tokens live in **httpOnly, Secure, `SameSite=Strict` cookies** set by the server. JavaScript on the
 page never sees them, and nothing is in localStorage. The short-lived state and PKCE cookies used
 during the round trip to Cognito are `SameSite=Lax`, which they must be: a browser does not send a
-Strict cookie when Cognito sends the visitor back (ADR-038). Access and ID tokens last 30 minutes;
-`src/proxy.ts` refreshes them with the refresh token as you browse.
+Strict cookie when Cognito sends the visitor back (ADR-038).
+
+How long a sign-in lasts:
+
+- **Access and ID tokens: 30 minutes.** `src/proxy.ts` refreshes them with the refresh token as you
+  browse, so staff are not interrupted.
+- **Refresh token: 7 days.** This is the setting on the Cognito app client (staging is already at
+  7 days; the production app client must be set to 7 days too before the live release). After 7 days staff sign in
+  again with their password and an MFA code. Cognito's sign-in page cannot skip MFA on a remembered
+  device, so the owner chose "stay signed in for 7 days" instead: sign in once, stay signed in on
+  that browser for a week.
+- **The cookies: 7 days, kept when the browser closes.** `src/lib/admin/sessionCookies.ts` sets an
+  explicit `Max-Age` of 7 days on the token cookies (still httpOnly, Secure, `SameSite=Strict`), so
+  they are persistent cookies that never outlive the token inside them. The library's own default is
+  one year, so without this the cookie would stay for a year after the token had died. The
+  short-lived state and PKCE cookies keep their own 5 minutes and Lax.
+- **The 7 days count from sign-in.** A refresh rewrites the refresh-token cookie with the same
+  value; the proxy leaves an unchanged refresh token alone (`cookiesAfterRefresh`), so browsing does
+  not restart the cookie's clock. If refresh-token rotation is ever switched on in Cognito, the new
+  token is set as a new cookie.
+- **Role changes and turning someone off** still take effect within 30 minutes, when the access
+  token is next refreshed (the Staff screen also signs the person out everywhere). Signing out
+  clears every token cookie.
+
+If the Cognito refresh-token validity is changed, change `ADMIN_SESSION_MAX_AGE_SECONDS` to the same
+number of days.
 
 ## Roles
 

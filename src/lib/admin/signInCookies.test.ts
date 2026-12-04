@@ -10,6 +10,8 @@ import type { NextRequest } from "next/server";
  * state/PKCE cookies must be Lax, while the token cookies, which are only ever read on our own
  * pages, can be Strict. This test pins both, so a library upgrade that changed either fails here.
  */
+import { ADMIN_SESSION_MAX_AGE_SECONDS, ADMIN_TOKEN_COOKIE_OPTIONS } from "./sessionCookies";
+
 const ORIGIN = "https://staging.d10n0qgtlyryh5.amplifyapp.com";
 const DOMAIN = "peptologics-staging.auth.us-east-1.amazoncognito.com";
 
@@ -31,7 +33,7 @@ function cookieNamed(response: Response, fragment: string): string {
   return found;
 }
 
-beforeAll(async () => {
+async function buildHandler(cookies: Record<string, unknown>): Promise<Handler> {
   process.env.AMPLIFY_APP_ORIGIN = ORIGIN;
   const { createServerRunner } = await import("@aws-amplify/adapter-nextjs");
   const { createAuthRouteHandlers } = createServerRunner({
@@ -52,12 +54,49 @@ beforeAll(async () => {
         },
       },
     },
-    runtimeOptions: { cookies: { sameSite: "strict" } },
+    runtimeOptions: { cookies },
   });
 
   const auth = createAuthRouteHandlers({ redirectOnSignInComplete: "/admin" });
-  handler = (req, ctx) => auth(req, ctx) as Promise<Response>;
+  return (req, ctx) => auth(req, ctx) as Promise<Response>;
+}
+
+beforeAll(async () => {
+  // The real options the admin uses (src/lib/admin/sessionCookies.ts).
+  handler = await buildHandler({ ...ADMIN_TOKEN_COOKIE_OPTIONS });
 });
+
+/** Runs the whole sign-in round trip and returns the response that sets the token cookies. */
+async function signIn(run: Handler): Promise<Response> {
+  const { NextRequest: Request } = await import("next/server");
+  const out = await run(new Request(`${ORIGIN}/api/auth/sign-in`), {
+    params: Promise.resolve({ slug: "sign-in" }),
+  });
+  const state = /server_auth\.state=([^;]+)/.exec(cookieNamed(out, "server_auth.state"))![1];
+  const pkce = /server_auth\.pkce=([^;]+)/.exec(cookieNamed(out, "server_auth.pkce"))![1];
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        access_token: jwt({ username: "staff-1", sub: "s" }),
+        id_token: jwt({ sub: "s", email: "staff@example.com" }),
+        refresh_token: "refresh",
+        expires_in: 1800,
+        token_type: "Bearer",
+      }),
+    ),
+  );
+
+  return run(
+    new Request(`${ORIGIN}/api/auth/sign-in-callback?code=abc&state=${state}`, {
+      headers: {
+        cookie: `com.amplify.server_auth.state=${state}; com.amplify.server_auth.pkce=${pkce}`,
+      },
+    }),
+    { params: Promise.resolve({ slug: "sign-in-callback" }) },
+  );
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -120,6 +159,37 @@ describe("sign-in round trip with SameSite=Strict token cookies", () => {
       expect(cookie).toMatch(/Secure/i);
       expect(cookie).toMatch(/SameSite=strict/i);
     }
+  });
+
+  it("keeps the token cookies for 7 days, as a persistent cookie that survives closing the browser", async () => {
+    const back = await signIn(handler);
+
+    expect(ADMIN_SESSION_MAX_AGE_SECONDS).toBe(7 * 24 * 60 * 60);
+    for (const suffix of [".accessToken", ".idToken", ".refreshToken"]) {
+      const cookie = cookieNamed(back, suffix);
+      // An explicit Max-Age makes it persistent (no Max-Age or Expires would end it with the browser).
+      expect(cookie).toMatch(new RegExp(`Max-Age=${ADMIN_SESSION_MAX_AGE_SECONDS}(;|$)`, "i"));
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/Secure/i);
+      expect(cookie).toMatch(/SameSite=strict/i);
+    }
+  });
+
+  it("leaves the short-lived state and PKCE cookies at 5 minutes", async () => {
+    const { NextRequest: Request } = await import("next/server");
+    const out = await handler(new Request(`${ORIGIN}/api/auth/sign-in`), {
+      params: Promise.resolve({ slug: "sign-in" }),
+    });
+    for (const name of ["server_auth.state", "server_auth.pkce"]) {
+      expect(cookieNamed(out, name)).toMatch(/Max-Age=300(;|$)/i);
+    }
+  });
+
+  it("is what the library would not do on its own: its default keeps the cookies for a year", async () => {
+    const byDefault = await buildHandler({ sameSite: "strict" });
+    const back = await signIn(byDefault);
+
+    expect(cookieNamed(back, ".refreshToken")).toMatch(/Max-Age=31536000(;|$)/i);
   });
 
   it("refuses a return whose state does not match", async () => {

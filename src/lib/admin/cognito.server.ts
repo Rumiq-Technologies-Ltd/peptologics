@@ -5,6 +5,7 @@ import { createServerRunner } from "@aws-amplify/adapter-nextjs";
 import { env } from "@/lib/env";
 
 import { ADMIN_PATHS } from "./paths";
+import { ADMIN_TOKEN_COOKIE_OPTIONS } from "./sessionCookies";
 
 /**
  * The Cognito connection (ADR-038).
@@ -62,10 +63,10 @@ function buildRunner() {
         },
       },
     },
-    // Token cookies are httpOnly always; Strict is the library default, stated here so a
-    // change of mind is a visible diff. The short-lived state/PKCE cookies the library sets
-    // for the round trip to Cognito are Lax (they must survive the cross-site return).
-    runtimeOptions: { cookies: { sameSite: "strict" } },
+    // Token cookies: httpOnly always, Strict, and 7 days (the refresh token's life; the library
+    // default is a year). The short-lived state/PKCE cookies the library sets for the round trip
+    // to Cognito are Lax (they must survive the cross-site return) and are not affected.
+    runtimeOptions: { cookies: { ...ADMIN_TOKEN_COOKIE_OPTIONS } },
   });
 }
 

@@ -534,7 +534,7 @@ export function DiscountForm({
           </CollapsibleSection>
         </div>
 
-        <aside className="min-w-0 space-y-6 lg:sticky lg:top-6" aria-label="Summary and usage">
+        <aside className="min-w-0 space-y-6 lg:sticky lg:top-20" aria-label="Summary and usage">
           <section
             aria-labelledby="discount-summary-title"
             className="border-ink-200 rounded-xl border bg-white p-5"

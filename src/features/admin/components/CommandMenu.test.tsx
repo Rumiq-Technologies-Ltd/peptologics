@@ -137,6 +137,70 @@ describe("the palette's commands", () => {
   });
 });
 
+describe("the highlighted item", () => {
+  const selectedOption = () =>
+    screen.queryAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
+
+  it("is the first result once the search answers, so Enter opens it", async () => {
+    render(<Harness />);
+    await typeInto("pl3");
+    // No command matches, so nothing is listed until the server answers.
+    expect(selectedOption()).toBeUndefined();
+
+    await waitFor(() => expect(screen.getByText("PL3 30 mg")).toBeInTheDocument());
+    await waitFor(() => expect(selectedOption()).toHaveTextContent("PL3 30 mg"));
+
+    await userEvent.keyboard("{Enter}");
+    expect(router.push).toHaveBeenCalledWith("/admin/products/p1");
+  });
+
+  it("stays on a command that is still listed when results arrive, and Enter runs it", async () => {
+    document.documentElement.classList.remove("dark");
+    render(
+      <ThemeProvider initial="light">
+        <Harness />
+      </ThemeProvider>,
+    );
+    await typeInto("theme: dark");
+    await waitFor(() => expect(search).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText("PL3 30 mg")).toBeInTheDocument());
+
+    expect(selectedOption()).toHaveTextContent("Theme: Dark");
+    await userEvent.keyboard("{Enter}");
+    expect(document.documentElement).toHaveClass("dark");
+    document.documentElement.classList.remove("dark");
+  });
+
+  it("still has an item highlighted after typing, the search answering and the list settling (Enter runs it)", async () => {
+    document.documentElement.classList.remove("dark");
+    render(
+      <ThemeProvider initial="light">
+        <Harness />
+      </ThemeProvider>,
+    );
+    await typeInto("theme: dark");
+    // Wait past the leaving group's exit, the search answering, and the list settling.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await waitFor(() => expect(screen.getByText("PL3 30 mg")).toBeInTheDocument());
+
+    expect(selectedOption()).toHaveTextContent("Theme: Dark");
+    await userEvent.keyboard("{Enter}");
+    expect(document.documentElement).toHaveClass("dark");
+    document.documentElement.classList.remove("dark");
+  });
+
+  it("moves to the first visible item when the selected one is filtered out", async () => {
+    render(<Harness />);
+    expect(selectedOption()).toHaveTextContent("Go to Dashboard");
+
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(selectedOption()).toHaveTextContent("Go to Customers");
+
+    await typeInto("staf");
+    await waitFor(() => expect(selectedOption()).toHaveTextContent("Go to Staff"));
+  });
+});
+
 describe("searching", () => {
   it("waits for a pause in typing, then searches once with the whole text", async () => {
     render(<Harness />);

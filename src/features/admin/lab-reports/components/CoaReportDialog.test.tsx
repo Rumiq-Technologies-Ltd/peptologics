@@ -49,6 +49,11 @@ const EXISTING: AdminCoaReport = {
   updatedAt: "2026-11-29T00:00:00.000Z",
 };
 
+async function chooseLab(option: string): Promise<void> {
+  await userEvent.click(screen.getByRole("combobox", { name: "Laboratory" }));
+  await userEvent.click(await screen.findByRole("option", { name: new RegExp(option) }));
+}
+
 beforeEach(() => vi.clearAllMocks());
 
 async function fill(label: RegExp, value: string) {
@@ -68,7 +73,7 @@ describe("add", () => {
   it("names the lab's code format when the code does not match", async () => {
     renderAdd();
 
-    await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "axiom");
+    await chooseLab("Axiom");
     await fill(/Report code/, "COA0009");
     await fill(/^Lot/, "L1");
     await fill(/^Purity/, "99.5%");
@@ -81,7 +86,7 @@ describe("add", () => {
   it("refuses an accreditation claim and a purity that is not as the lab states it", async () => {
     renderAdd();
 
-    await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "bioviridian");
+    await chooseLab("Bioviridian");
     await fill(/Report code/, "COA0009");
     await fill(/^Lot/, "Accredited lot");
     await fill(/^Purity/, "99.888%");
@@ -96,7 +101,7 @@ describe("add", () => {
     actions.addReportAction.mockResolvedValue({ success: true, message: "Report added." });
     renderAdd();
 
-    await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "bioviridian");
+    await chooseLab("Bioviridian");
     await fill(/Report code/, "COA0009");
     await fill(/^Lot/, "TEST-LOT-03");
     await fill(/^Purity/, "99.72%");
@@ -118,7 +123,7 @@ describe("add", () => {
   it("hides the code for another company's report, and requires its file", async () => {
     renderAdd();
 
-    await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "other");
+    await chooseLab("Another company");
     expect(screen.queryByLabelText(/Report code/)).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Add report" }));
@@ -136,7 +141,7 @@ describe("add", () => {
     });
     renderAdd();
 
-    await userEvent.selectOptions(screen.getByLabelText("Laboratory"), "axiom");
+    await chooseLab("Axiom");
     await fill(/Report code/, "AX-2026-0001-AAAA");
     await fill(/^Lot/, "L1");
     await fill(/^Purity/, "99.5%");
@@ -180,11 +185,19 @@ describe("edit", () => {
     );
   }
 
+  it("starts on Lot when editing, not on the read-only code", async () => {
+    renderEdit();
+
+    await waitFor(() => expect(screen.getByLabelText(/^Lot/)).toHaveFocus());
+    expect(screen.getByLabelText(/Report code/)).not.toHaveFocus();
+  });
+
   it("keeps the lab and code fixed, and saves lot and purity with the report's version", async () => {
     actions.updateReportAction.mockResolvedValue({ success: true, message: "Saved." });
     renderEdit();
 
     expect(screen.getByLabelText(/Report code/)).toHaveAttribute("readonly");
+    expect(screen.getByLabelText(/Report code/).className).toContain("bg-ink-50");
     expect(screen.queryByRole("combobox", { name: "Laboratory" })).toBeNull();
 
     await userEvent.clear(screen.getByLabelText(/^Lot/));

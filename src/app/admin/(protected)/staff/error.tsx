@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 
+import { TriangleAlertIcon } from "lucide-react";
+
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { EmptyState } from "@/features/admin/components/EmptyState";
 
 /** Content error boundary. The message is never shown: it may hold internal detail. */
 export default function StaffError({
@@ -13,18 +18,28 @@ export default function StaffError({
   retry: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="text-ink-950 text-2xl font-bold">Staff could not be loaded</h1>
-      <p className="text-ink-700 mt-3">
-        This is on our side, not yours. Nothing you saved is lost. Try again, and if it keeps
-        happening, tell the developer{error.digest ? ` and quote ${error.digest}` : ""}.
-      </p>
-      <div className="mt-6 flex gap-3">
-        <Button onClick={() => retry()}>Try again</Button>
-        <Link href="/admin" className={buttonVariants({ variant: "outline" })}>
-          Back to admin home
-        </Link>
-      </div>
-    </div>
+    <AdminPage width="form">
+      <Card>
+        <EmptyState
+          icon={TriangleAlertIcon}
+          titleAs="h1"
+          title="Staff could not be loaded"
+          description={
+            <>
+              This is on our side, not yours. Nothing you saved is lost. Try again, and if it keeps
+              happening, tell the developer{error.digest ? ` and quote ${error.digest}` : ""}.
+            </>
+          }
+          action={
+            <div className="flex gap-3">
+              <Button onClick={() => retry()}>Try again</Button>
+              <Link href="/admin" className={buttonVariants({ variant: "outline" })}>
+                Back to admin home
+              </Link>
+            </div>
+          }
+        />
+      </Card>
+    </AdminPage>
   );
 }

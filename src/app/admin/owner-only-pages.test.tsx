@@ -56,6 +56,13 @@ import ActivityPage from "@/app/admin/(protected)/activity/page";
 import LabReportsPage from "@/app/admin/(protected)/lab-reports/page";
 import OwnerOnlyPage from "@/app/admin/(protected)/owner-only/page";
 import SettingsPage from "@/app/admin/(protected)/settings/page";
+import SettingsLayout from "@/app/admin/(protected)/settings/layout";
+import SettingsNotificationsPage from "@/app/admin/(protected)/settings/notifications/page";
+import SettingsInquiriesPage from "@/app/admin/(protected)/settings/inquiries/page";
+import SettingsCompliancePage from "@/app/admin/(protected)/settings/compliance/page";
+import SettingsGeneralRedirect from "@/app/admin/(protected)/settings/general/page";
+import UnknownAdminPage from "@/app/admin/(protected)/[...unknown]/page";
+import ProtectedAdminNotFound from "@/app/admin/(protected)/not-found";
 import StaffPage from "@/app/admin/(protected)/staff/page";
 import { SECTIONS } from "@/features/content/constants/registry";
 import ContentSectionPage from "@/app/admin/(protected)/content/[page]/[section]/page";
@@ -76,7 +83,11 @@ describe("Owner-only areas", () => {
   it.each([
     ["Staff", () => StaffPage()],
     ["Settings", () => SettingsPage()],
-    ["Discounts", () => DiscountsPage()],
+    ["Settings: Notifications", () => SettingsNotificationsPage()],
+    ["Settings: Inquiries", () => SettingsInquiriesPage()],
+    ["Settings: Compliance", () => SettingsCompliancePage()],
+    ["Settings frame", () => SettingsLayout({ children: null } as never)],
+    ["Discounts", () => DiscountsPage({ searchParams: Promise.resolve({}) } as never)],
     ["New discount", () => NewDiscountPage()],
     [
       "Edit discount",
@@ -116,5 +127,35 @@ describe("OwnerOnlyPage", () => {
   it("sends an Owner who lands there to the admin home", async () => {
     state.role = "owner";
     await expect(OwnerOnlyPage()).rejects.toThrow("REDIRECT:/admin");
+  });
+});
+
+describe("Settings addresses", () => {
+  it("sends /admin/settings/general to /admin/settings, so General has one page", () => {
+    expect(() => SettingsGeneralRedirect()).toThrow("REDIRECT:/admin/settings");
+  });
+});
+
+describe("Unknown admin addresses", () => {
+  it("is Page not found for anyone signed in, and renders inside the admin frame", async () => {
+    state.role = "editor";
+    await expect(UnknownAdminPage()).rejects.toThrow("NOT_FOUND");
+
+    render(<ProtectedAdminNotFound />);
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to admin home" })).toHaveAttribute(
+      "href",
+      "/admin",
+    );
+  });
+});
+
+describe("OwnerOnlyPage wording", () => {
+  it("says who to ask and what an Editor can open, and lists the Owner's areas", async () => {
+    render(await OwnerOnlyPage());
+
+    const message = screen.getByText(/Ask the site owner/);
+    expect(message).toHaveTextContent("Lab reports, discounts, staff, activity, settings");
+    expect(message).toHaveTextContent("legal pages and compliance notices");
   });
 });

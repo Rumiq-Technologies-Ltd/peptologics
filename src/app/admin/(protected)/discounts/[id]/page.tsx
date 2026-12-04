@@ -6,6 +6,7 @@ import { getDiscountAdmin } from "@/features/admin/discounts/services/container.
 import { targetWarnings } from "@/features/discounts/utils/evaluate";
 import { loadCatalogForDiscounts } from "@/features/admin/discounts/services/catalogChoices.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
 
 export const metadata: Metadata = { title: "Edit discount" };
 
@@ -22,12 +23,7 @@ export default async function EditDiscountPage(props: PageProps<"/admin/discount
   if (!discount) notFound();
 
   return (
-    <div className="mx-auto max-w-6xl">
-      {saved === "1" ? (
-        <p role="status" className="mb-4 text-sm text-emerald-800">
-          Discount created.
-        </p>
-      ) : null}
+    <AdminPage width="form">
       <DiscountForm
         discount={discount}
         catalog={catalog.choices}
@@ -35,7 +31,8 @@ export default async function EditDiscountPage(props: PageProps<"/admin/discount
           discount.kind === "products" ? targetWarnings(discount.targets, catalog.refs) : []
         }
         nowIso={new Date().toISOString()}
+        initialNotice={saved === "1" ? "Discount created." : undefined}
       />
-    </div>
+    </AdminPage>
   );
 }

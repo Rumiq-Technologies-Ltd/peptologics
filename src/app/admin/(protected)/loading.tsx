@@ -1,15 +1,16 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AdminLoading,
+  SkeletonCard,
+  SkeletonPageHeader,
+} from "@/features/admin/components/AdminSkeleton";
 
-export default function AdminLoading() {
+/** The fallback for an admin page without a placeholder of its own. */
+export default function AdminLoadingPage() {
   return (
-    <div className="mx-auto max-w-5xl" aria-busy="true" aria-label="Loading">
-      <Skeleton className="h-8 w-40" />
-      <Skeleton className="mt-3 h-5 w-80 max-w-full" />
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="h-28" />
-        ))}
-      </div>
-    </div>
+    <AdminLoading width="list" label="Loading">
+      <SkeletonPageHeader />
+      <SkeletonCard lines={3} />
+      <SkeletonCard lines={3} />
+    </AdminLoading>
   );
 }

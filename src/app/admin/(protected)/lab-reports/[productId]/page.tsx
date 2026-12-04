@@ -5,6 +5,7 @@ import { z } from "zod";
 import { ProductReportsManager } from "@/features/admin/lab-reports/components/ProductReportsManager";
 import { getCoaAdmin } from "@/features/admin/lab-reports/services/container.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
 
 export const metadata: Metadata = { title: "Product lab reports" };
 
@@ -21,8 +22,8 @@ export default async function AdminProductLabReportsPage(
   if (!detail) notFound();
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <AdminPage width="form">
       <ProductReportsManager detail={detail} uploadEnabled={files !== null} />
-    </div>
+    </AdminPage>
   );
 }

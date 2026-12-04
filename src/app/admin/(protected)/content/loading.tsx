@@ -1,15 +1,21 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AdminLoading,
+  AdminSkeleton,
+  SkeletonPageHeader,
+  SkeletonTable,
+} from "@/features/admin/components/AdminSkeleton";
 
+/** Content overview: three groups of page cards, each with its section rows. */
 export default function ContentLoading() {
   return (
-    <div className="mx-auto max-w-4xl" aria-busy="true" aria-label="Loading content">
-      <Skeleton className="h-8 w-40" />
-      <Skeleton className="mt-6 h-6 w-64" />
-      <div className="mt-4 space-y-2">
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} className="h-16 w-full" />
-        ))}
-      </div>
-    </div>
+    <AdminLoading width="form" label="Loading content">
+      <SkeletonPageHeader />
+      {[3, 2, 4].map((rows, index) => (
+        <div key={index} className="space-y-3">
+          <AdminSkeleton className="h-6 w-40" />
+          <SkeletonTable rows={rows} columns={2} />
+        </div>
+      ))}
+    </AdminLoading>
   );
 }

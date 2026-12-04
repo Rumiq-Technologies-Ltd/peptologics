@@ -64,3 +64,11 @@ export interface CoaChangeOutcome {
   report: AdminCoaReport;
   changedFields: string[];
 }
+
+/** One report found by the admin search, with the product it belongs to. */
+export interface CoaReportMatch {
+  report: AdminCoaReport;
+  product: CoaProductRef;
+  /** The lab's short name, or null for another company's report. */
+  labName: string | null;
+}

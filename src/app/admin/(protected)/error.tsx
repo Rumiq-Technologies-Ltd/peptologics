@@ -1,6 +1,11 @@
 "use client";
 
+import { TriangleAlertIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { EmptyState } from "@/features/admin/components/EmptyState";
 
 /** Admin error boundary. The message is never shown: it may hold internal detail. */
 export default function AdminError({
@@ -11,15 +16,22 @@ export default function AdminError({
   retry: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="text-ink-950 text-2xl font-bold">Something went wrong</h1>
-      <p className="text-ink-700 mt-3">
-        This is on our side, not yours. Try again, and if it keeps happening, tell the developer
-        {error.digest ? ` and quote ${error.digest}` : ""}.
-      </p>
-      <Button className="mt-6" onClick={() => retry()}>
-        Try again
-      </Button>
-    </div>
+    <AdminPage width="form">
+      <Card>
+        <EmptyState
+          icon={TriangleAlertIcon}
+          titleAs="h1"
+          title="Something went wrong"
+          description={
+            <>
+              This is on our side, not yours. Try again, and if it keeps happening, tell the
+              developer
+              {error.digest ? ` and quote ${error.digest}` : ""}.
+            </>
+          }
+          action={<Button onClick={() => retry()}>Try again</Button>}
+        />
+      </Card>
+    </AdminPage>
   );
 }

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
-import { LabReportsTable } from "@/features/admin/lab-reports/components/LabReportsTable";
+import { LabReportsList } from "@/features/admin/lab-reports/components/LabReportsList";
 import { getCoaAdmin } from "@/features/admin/lab-reports/services/container.server";
+import { parseCoaTab } from "@/features/admin/lab-reports/utils/coaProductList";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
 
 export const metadata: Metadata = { title: "Lab reports" };
 
@@ -11,12 +13,16 @@ export default async function AdminLabReportsPage(props: PageProps<"/admin/lab-r
   await requireAdmin({ role: "owner" });
 
   const query = await props.searchParams;
-  const filter = Array.isArray(query.filter) ? query.filter[0] : query.filter;
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   const summaries = await getCoaAdmin().reports.listProducts();
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <LabReportsTable summaries={summaries} initialNoCoaOnly={filter === "none"} />
-    </div>
+    <AdminPage width="list">
+      <LabReportsList
+        summaries={summaries}
+        tab={parseCoaTab(first(query.filter))}
+        search={(first(query.q) ?? "").slice(0, 100)}
+      />
+    </AdminPage>
   );
 }

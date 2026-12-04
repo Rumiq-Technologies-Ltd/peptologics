@@ -71,7 +71,7 @@ export function ContentImageField({ uploadEnabled = true }: { uploadEnabled?: bo
     <fieldset className="space-y-4">
       <legend className="text-sm font-medium">Picture</legend>
       <div className="flex flex-wrap items-start gap-4">
-        <div className="bg-ink-200 relative h-40 w-32 shrink-0 overflow-hidden rounded-md">
+        <div className="bg-image-well relative h-40 w-32 shrink-0 overflow-hidden rounded-md">
           {url && width && height ? (
             <Image
               src={url}
@@ -117,7 +117,7 @@ export function ContentImageField({ uploadEnabled = true }: { uploadEnabled?: bo
           ) : (
             <p className="text-ink-600">Picture upload is not set up in this environment.</p>
           )}
-          <p role="alert" className="mt-2 text-red-700">
+          <p role="alert" className="text-danger mt-2">
             {error}
           </p>
         </div>

@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { SettingsActionResult } from "@/features/admin/settings/actions/actionResult";
@@ -18,15 +17,19 @@ import {
 import { storeSchema, type StoreSettings } from "@/features/settings/validation/settings.schema";
 
 import {
-  Field,
   focusSoon,
+  reportOutcome,
   ResultNote,
   SavedStatus,
   serverFieldErrors,
   SettingsCard,
 } from "./SettingsParts";
+import { Field } from "@/features/admin/components/Field";
+import { StickySaveBar } from "@/features/admin/components/StickySaveBar";
+import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
 
 const SUMMARY_ID = "settings-store-summary";
+const FORM_ID = "settings-store-form";
 
 /** A: the details shown on the site. An empty field shows nothing (no empty labels). */
 export function StoreDetailsForm({
@@ -38,6 +41,7 @@ export function StoreDetailsForm({
   fallbackEmail: string | null;
 }) {
   const [group, setGroup] = useState(initial);
+  const [baseline, setBaseline] = useState(initial.content);
   const [result, setResult] = useState<SettingsActionResult | null>(null);
   const form = useForm<StoreSettings>({
     resolver: standardSchemaResolver(storeSchema),
@@ -48,22 +52,27 @@ export function StoreDetailsForm({
     handleSubmit,
     reset,
     setError,
+    control,
     formState: { errors, isSubmitting },
   } = form;
+  const changed = useUnsavedChangesGuard(baseline, useWatch({ control }));
 
   const onSubmit = handleSubmit(async (values) => {
     setResult(null);
     const outcome = await saveSettingsAction("store", group.version, values, false);
     if (outcome.success) {
-      setGroup(outcome.group as GroupEdit<"store">);
-      reset((outcome.group as GroupEdit<"store">).content);
+      const saved = outcome.group as GroupEdit<"store">;
+      setGroup(saved);
+      setBaseline(saved.content);
+      reset(saved.content);
     } else {
       for (const [path, message] of serverFieldErrors(outcome)) {
         setError(path as keyof StoreSettings, { type: "server", message });
       }
     }
     setResult(outcome);
-    focusSoon(SUMMARY_ID);
+    reportOutcome(outcome);
+    if (!outcome.success) focusSoon(SUMMARY_ID);
   });
 
   // What visitors see now: the saved address, else the one set up for this site.
@@ -80,7 +89,7 @@ export function StoreDetailsForm({
     >
       <SavedStatus group={group} />
       <ResultNote result={result} id={SUMMARY_ID} />
-      <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <form id={FORM_ID} onSubmit={onSubmit} noValidate className="space-y-5">
         <Field
           id="store-contact-email"
           label="Contact email shown on the site"
@@ -147,9 +156,13 @@ export function StoreDetailsForm({
             {...register("reply_time_note")}
           />
         </Field>
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving…" : "Save store details"}
-        </Button>
+        <StickySaveBar
+          dirty={changed}
+          saving={isSubmitting}
+          formId={FORM_ID}
+          saveLabel="Save store details"
+          onDiscard={() => reset(baseline)}
+        />
       </form>
     </SettingsCard>
   );

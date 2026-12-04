@@ -1,13 +1,20 @@
-import Link from "next/link";
-
-import { Badge } from "@/components/ui/badge";
 import type { AdminCustomer, CustomerOrderRow } from "@/features/admin/customers/types";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
-import { OrderStatusBadge } from "@/features/admin/orders/components/OrderStatusBadge";
+import {
+  DataTable,
+  DataTableBody,
+  DataTableCell,
+  DataTableEmpty,
+  DataTableHeadCell,
+  DataTableHeader,
+  DataTableRow,
+  DataTableRowLink,
+} from "@/features/admin/components/DataTable";
+import { StatusBadge } from "@/features/admin/components/StatusBadge";
 import { formatCurrencyExact } from "@/utils/formatCurrency";
 
-const CARD = "border-ink-200 rounded-lg border bg-white p-5";
-const HEADING = "text-ink-950 text-base font-semibold";
+const CARD = "border-ink-200 rounded-xl border bg-card p-5";
+const HEADING = "admin-card-title";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -33,7 +40,7 @@ export function CustomerDetailsCard({ customer }: { customer: AdminCustomer }) {
       <dl className="divide-ink-100 mt-2 divide-y">
         <Row label="Email">
           <a
-            className="text-primary underline underline-offset-4"
+            className="text-brand-600 font-medium hover:underline"
             href={`mailto:${customer.email}`}
           >
             {customer.email}
@@ -41,7 +48,7 @@ export function CustomerDetailsCard({ customer }: { customer: AdminCustomer }) {
         </Row>
         <Row label="Phone">
           <a
-            className="text-primary underline underline-offset-4"
+            className="text-brand-600 font-medium hover:underline"
             href={`tel:${customer.phone.replace(/[^\d+]/g, "")}`}
           >
             {customer.phone}
@@ -76,7 +83,7 @@ export function CustomerTotalsCard({ customer }: { customer: AdminCustomer }) {
       <dl className="mt-3 space-y-3 text-sm">
         <div>
           <dt className="text-ink-600">Inquired</dt>
-          <dd className="text-ink-950 text-xl font-bold">
+          <dd className="admin-data text-ink-950 text-xl font-semibold">
             {formatCurrencyExact(customer.inquiredCents)}
           </dd>
           <dd className="text-ink-700">
@@ -85,7 +92,7 @@ export function CustomerTotalsCard({ customer }: { customer: AdminCustomer }) {
         </div>
         <div>
           <dt className="text-ink-600">Completed</dt>
-          <dd className="text-ink-950 text-xl font-bold">
+          <dd className="admin-data text-ink-950 text-xl font-semibold">
             {formatCurrencyExact(customer.completedCents)}
           </dd>
           <dd className="text-ink-700">
@@ -100,66 +107,48 @@ export function CustomerTotalsCard({ customer }: { customer: AdminCustomer }) {
   );
 }
 
-/** Every order of the customer, newest first, each linking to its page. */
+/** Every order of the customer, newest first; the whole row opens the order. */
 export function CustomerOrdersCard({ orders }: { orders: CustomerOrderRow[] }) {
   return (
-    <section className={CARD} aria-labelledby="customer-orders">
+    <section aria-labelledby="customer-orders" className="space-y-3">
       <h2 id="customer-orders" className={HEADING}>
         Orders
       </h2>
-      {orders.length === 0 ? (
-        <p className="text-ink-600 mt-3 text-sm">No orders.</p>
-      ) : (
-        <div
-          role="region"
-          aria-label="Customer orders table"
-          tabIndex={0}
-          className="mt-2 overflow-x-auto"
-        >
-          <table className="w-full text-left text-sm">
-            <thead className="text-ink-700">
-              <tr>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Order
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Date
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Status
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
-                  Total
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-ink-100 divide-y">
-              {orders.map((order) => (
-                <tr key={order.orderId}>
-                  <td className="py-2 pr-4">
-                    <Link
-                      href={`/admin/orders/${order.orderNumber}`}
-                      className="text-primary font-medium underline underline-offset-4"
-                    >
-                      {order.orderNumber}
-                    </Link>
-                  </td>
-                  <td className="py-2 pr-4">
-                    <LocalTime value={order.createdAt} />
-                  </td>
-                  <td className="py-2 pr-4">
-                    <span className="inline-flex flex-wrap items-center gap-2">
-                      <OrderStatusBadge status={order.status} />
-                      {order.hidden ? <Badge variant="outline">Hidden</Badge> : null}
-                    </span>
-                  </td>
-                  <td className="py-2 text-right">{formatCurrencyExact(order.totalCents)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DataTable className="min-w-[30rem]">
+        <DataTableHeader>
+          <DataTableHeadCell>Order</DataTableHeadCell>
+          <DataTableHeadCell>Date</DataTableHeadCell>
+          <DataTableHeadCell>Status</DataTableHeadCell>
+          <DataTableHeadCell align="right">Total</DataTableHeadCell>
+        </DataTableHeader>
+        <DataTableBody>
+          {orders.length === 0 ? (
+            <DataTableEmpty columns={4} title="No orders" />
+          ) : (
+            orders.map((order) => (
+              <DataTableRow key={order.orderId}>
+                <DataTableCell mono>
+                  <DataTableRowLink href={`/admin/orders/${order.orderNumber}`}>
+                    {order.orderNumber}
+                  </DataTableRowLink>
+                </DataTableCell>
+                <DataTableCell label="Date" className="text-ink-700">
+                  <LocalTime value={order.createdAt} />
+                </DataTableCell>
+                <DataTableCell label="Status">
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <StatusBadge domain="order" status={order.status} />
+                    {order.hidden ? <StatusBadge domain="flag" status="hidden" /> : null}
+                  </span>
+                </DataTableCell>
+                <DataTableCell label="Total" align="right" mono>
+                  {formatCurrencyExact(order.totalCents)}
+                </DataTableCell>
+              </DataTableRow>
+            ))
+          )}
+        </DataTableBody>
+      </DataTable>
     </section>
   );
 }

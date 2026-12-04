@@ -1,17 +1,27 @@
 import Link from "next/link";
+import { SearchXIcon } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { EmptyState } from "@/features/admin/components/EmptyState";
 
 export default function CustomerNotFound() {
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="text-ink-950 text-2xl font-bold">Customer not found</h1>
-      <p className="text-ink-700 mt-3">
-        There is no customer with that address. They may have been erased, or the link may be wrong.
-      </p>
-      <Link href="/admin/customers" className={buttonVariants({ className: "mt-6" })}>
-        Back to customers
-      </Link>
-    </div>
+    <AdminPage width="form">
+      <Card>
+        <EmptyState
+          icon={SearchXIcon}
+          titleAs="h1"
+          title="Customer not found"
+          description="There is no customer with that address. They may have been erased, or the link may be wrong."
+          action={
+            <Link href="/admin/customers" className={buttonVariants()}>
+              Back to customers
+            </Link>
+          }
+        />
+      </Card>
+    </AdminPage>
   );
 }

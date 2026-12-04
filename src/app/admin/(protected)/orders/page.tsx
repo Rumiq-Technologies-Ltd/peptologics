@@ -1,35 +1,33 @@
 import type { Metadata } from "next";
 
-import { OrdersTable } from "@/features/admin/orders/components/OrdersTable";
+import { OrdersList } from "@/features/admin/orders/components/OrdersList";
 import { getOrderAdmin } from "@/features/admin/orders/services/container.server";
-import { MAX_MONTHS } from "@/features/admin/orders/utils/orderMonths";
-import { parseStatusFilter } from "@/features/admin/orders/utils/orderList";
+import { parseMonths, parseStatusFilter } from "@/features/admin/orders/utils/orderList";
 import { requireAdmin } from "@/lib/admin/authorize.server";
+import { AdminPage } from "@/features/admin/components/AdminPage";
 
 export const metadata: Metadata = { title: "Orders" };
 
-/** `?months=` from the address bar, kept between 1 and the limit. */
-function parseMonths(value: string | string[] | undefined): number {
-  const parsed = Number(Array.isArray(value) ? value[0] : value);
-  return Number.isInteger(parsed) && parsed >= 1 ? Math.min(parsed, MAX_MONTHS) : 1;
+/** One value from the address bar, whether it came once or repeated. */
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
 }
 
 export default async function AdminOrdersPage(props: PageProps<"/admin/orders">) {
   await requireAdmin({ role: "editor" });
 
-  const query = await props.searchParams;
-  const months = parseMonths(query.months);
-  const status = parseStatusFilter(Array.isArray(query.status) ? query.status[0] : query.status);
-  const orders = await getOrderAdmin().listRecent(months);
+  const params = await props.searchParams;
+  const query = {
+    months: parseMonths(first(params.months)),
+    status: parseStatusFilter(first(params.status)),
+    search: (first(params.q) ?? "").slice(0, 100),
+    showHidden: first(params.hidden) === "1",
+  };
+  const orders = await getOrderAdmin().listRecent(query.months);
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <OrdersTable
-        orders={orders}
-        months={months}
-        canLoadOlder={months < MAX_MONTHS}
-        initialStatus={status}
-      />
-    </div>
+    <AdminPage width="list">
+      <OrdersList orders={orders} query={query} />
+    </AdminPage>
   );
 }

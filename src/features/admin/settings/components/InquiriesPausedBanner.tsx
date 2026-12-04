@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PauseCircleIcon } from "lucide-react";
 
+import { Alert } from "@/components/ui/alert";
 import { LocalTime } from "@/features/admin/orders/components/LocalTime";
 import type { AdminRole } from "@/lib/admin/roles";
 import type { PauseState } from "@/features/settings/utils/resolveSettings";
@@ -10,10 +11,7 @@ export function InquiriesPausedBanner({ pause, role }: { pause: PauseState; role
   if (!pause.active) return null;
 
   return (
-    <div
-      role="status"
-      className="mb-6 flex items-start gap-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"
-    >
+    <Alert tone="warning" className="mb-6">
       <PauseCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <p>
         <strong>Inquiries are paused.</strong> Visitors cannot send an inquiry or a contact message.{" "}
@@ -25,11 +23,14 @@ export function InquiriesPausedBanner({ pause, role }: { pause: PauseState; role
           "They stay off until the pause is switched off."
         )}{" "}
         {role === "owner" ? (
-          <Link href="/admin/settings" className="font-semibold underline underline-offset-2">
+          <Link
+            href="/admin/settings/inquiries"
+            className="font-semibold underline underline-offset-2"
+          >
             Open Settings
           </Link>
         ) : null}
       </p>
-    </div>
+    </Alert>
   );
 }

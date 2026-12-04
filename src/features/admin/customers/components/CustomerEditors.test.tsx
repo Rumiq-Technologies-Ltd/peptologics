@@ -1,10 +1,12 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push }) }));
+const notify = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock("@/features/admin/utils/notify", () => ({ notify }));
 
 const actions = vi.hoisted(() => ({
   saveCustomerNotesAction: vi.fn(),
@@ -16,7 +18,11 @@ const actions = vi.hoisted(() => ({
 vi.mock("@/features/admin/customers/actions/customerActions", () => actions);
 
 import { CustomerNotes } from "@/features/admin/customers/components/CustomerNotes";
-import { CustomerOwnerTools } from "@/features/admin/customers/components/CustomerOwnerTools";
+import {
+  CustomerDangerZone,
+  CustomerHeaderMenu,
+  ERASED_MESSAGE,
+} from "@/features/admin/customers/components/CustomerOwnerTools";
 import { CustomerTags } from "@/features/admin/customers/components/CustomerTags";
 import { ExportCustomersButton } from "@/features/admin/customers/components/ExportCustomersButton";
 
@@ -44,12 +50,12 @@ describe("CustomerNotes", () => {
     await userEvent.type(screen.getByLabelText("Note"), "Call back");
     await userEvent.click(screen.getByRole("button", { name: "Save note" }));
 
-    await waitFor(() => expect(screen.getByText("Note saved.")).toBeInTheDocument());
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Note saved."));
     expect(actions.saveCustomerNotesAction).toHaveBeenCalledWith(ID, 3, "Call back");
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("shows a refusal in red without refreshing", async () => {
+  it("shows a refusal as an error toast without refreshing", async () => {
     actions.saveCustomerNotesAction.mockResolvedValue({
       success: false,
       code: "VALIDATION_FAILED",
@@ -60,8 +66,27 @@ describe("CustomerNotes", () => {
     await userEvent.type(screen.getByLabelText("Note"), "x");
     await userEvent.click(screen.getByRole("button", { name: "Save note" }));
 
-    expect(await screen.findByText(/Keep the note under/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith("Keep the note under 2000 characters."),
+    );
+    expect(notify.success).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("warns on leaving only while the note has unsaved changes", async () => {
+    const leave = (): boolean => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    render(<CustomerNotes customerId={ID} version={1} notes="Existing" />);
+
+    expect(leave()).toBe(false);
+    await userEvent.type(screen.getByLabelText("Note"), "!");
+    expect(leave()).toBe(true);
+    expect(screen.getByText("Unsaved")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Note"), "{Backspace}");
+    expect(leave()).toBe(false);
   });
 });
 
@@ -77,6 +102,7 @@ describe("CustomerTags", () => {
       expect(actions.saveCustomerTagsAction).toHaveBeenCalledWith(ID, 1, ["repeat", "vip"]),
     );
     expect(refresh).toHaveBeenCalled();
+    expect(notify.success).toHaveBeenCalledWith("Tags saved.");
   });
 
   it("removes a tag", async () => {
@@ -143,7 +169,7 @@ describe("ExportCustomersButton", () => {
 
     await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
     expect(actions.exportCustomersAction).toHaveBeenCalledWith(FILTER);
-    expect(await screen.findByText("Exported 4 customers.")).toBeInTheDocument();
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Exported 4 customers."));
   });
 
   it("has nothing to export from an empty list", () => {
@@ -153,10 +179,42 @@ describe("ExportCustomersButton", () => {
   });
 });
 
-describe("CustomerOwnerTools", () => {
-  function renderTools() {
+describe("CustomerHeaderMenu", () => {
+  it("offers Recalculate totals, then toasts and refreshes once the server confirms", async () => {
+    actions.recalculateCustomerAction.mockResolvedValue({
+      success: true,
+      message: "Totals recalculated.",
+    });
+    render(<CustomerHeaderMenu customerId={ID} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Recalculate totals" }));
+
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Totals recalculated."));
+    expect(actions.recalculateCustomerAction).toHaveBeenCalledWith(ID);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("shows an error toast and does not refresh when it fails", async () => {
+    actions.recalculateCustomerAction.mockResolvedValue({
+      success: false,
+      code: "ERROR",
+      message: "Could not recalculate.",
+    });
+    render(<CustomerHeaderMenu customerId={ID} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Recalculate totals" }));
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith("Could not recalculate."));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("CustomerDangerZone", () => {
+  function renderZone() {
     return render(
-      <CustomerOwnerTools
+      <CustomerDangerZone
         customerId={ID}
         customerName="Zed Madeup"
         customerEmail="zed@example.com"
@@ -165,12 +223,25 @@ describe("CustomerOwnerTools", () => {
     );
   }
 
+  async function openDialog(): Promise<HTMLElement> {
+    await userEvent.click(screen.getByRole("button", { name: "Erase personal data…" }));
+    return screen.findByRole("dialog", { name: "Erase Zed Madeup?" });
+  }
+
+  it("is a red-bordered card titled Danger zone, with the red button", () => {
+    renderZone();
+
+    const zone = screen.getByRole("region", { name: "Danger zone" });
+    expect(zone.className).toContain("border-danger");
+    expect(screen.getByRole("button", { name: "Erase personal data…" }).className).toMatch(
+      /bg-destructive/,
+    );
+  });
+
   it("names the customer, says it cannot be undone and carries the inbox and backup warnings", async () => {
-    renderTools();
+    renderZone();
+    const dialog = await openDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: "Erase personal data" }));
-
-    const dialog = screen.getByRole("dialog", { name: "Erase Zed Madeup?" });
     expect(dialog).toHaveTextContent("This cannot be undone");
     expect(dialog).toHaveTextContent("zed@example.com");
     expect(dialog).toHaveTextContent("3 orders");
@@ -180,19 +251,37 @@ describe("CustomerOwnerTools", () => {
     expect(actions.eraseCustomerAction).not.toHaveBeenCalled();
   });
 
-  it("erases only after the confirm button, then returns to the list", async () => {
+  it("keeps the red button disabled until the exact email is typed", async () => {
+    renderZone();
+    const dialog = await openDialog();
+    const confirm = within(dialog).getByRole("button", { name: "Erase permanently" });
+    expect(confirm).toBeDisabled();
+
+    const field = within(dialog).getByLabelText(/Type/);
+    await userEvent.type(field, "zed@example.co");
+    expect(confirm).toBeDisabled();
+
+    await userEvent.type(field, "m");
+    expect(confirm).toBeEnabled();
+    expect(actions.eraseCustomerAction).not.toHaveBeenCalled();
+  });
+
+  it("erases only after that, toasts 'Personal data erased.' and returns to the list", async () => {
     actions.eraseCustomerAction.mockResolvedValue({
       success: true,
       message: "Erased.",
       erasedOrders: 3,
     });
-    renderTools();
+    renderZone();
+    const dialog = await openDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: "Erase personal data" }));
-    await userEvent.click(screen.getByRole("button", { name: "Erase permanently" }));
+    await userEvent.type(within(dialog).getByLabelText(/Type/), "zed@example.com");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Erase permanently" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/customers"));
     expect(actions.eraseCustomerAction).toHaveBeenCalledWith(ID);
+    expect(notify.success).toHaveBeenCalledWith(ERASED_MESSAGE);
+    expect(ERASED_MESSAGE).toBe("Personal data erased.");
   });
 
   it("stays on the page and says why when the erase fails", async () => {
@@ -201,24 +290,14 @@ describe("CustomerOwnerTools", () => {
       code: "ERROR",
       message: "The erase did not finish.",
     });
-    renderTools();
+    renderZone();
+    const dialog = await openDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: "Erase personal data" }));
-    await userEvent.click(screen.getByRole("button", { name: "Erase permanently" }));
+    await userEvent.type(within(dialog).getByLabelText(/Type/), "zed@example.com");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Erase permanently" }));
 
-    expect(await screen.findByText("The erase did not finish.")).toBeInTheDocument();
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith("The erase did not finish."));
     expect(push).not.toHaveBeenCalled();
-  });
-
-  it("recalculates and refreshes", async () => {
-    actions.recalculateCustomerAction.mockResolvedValue({
-      success: true,
-      message: "Totals recalculated.",
-    });
-    renderTools();
-
-    await userEvent.click(screen.getByRole("button", { name: "Recalculate totals" }));
-
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(notify.success).not.toHaveBeenCalled();
   });
 });

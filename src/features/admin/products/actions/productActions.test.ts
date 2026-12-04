@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     update: vi.fn(),
     archive: vi.fn(),
     restore: vi.fn(),
-    reorder: vi.fn(),
+    setProductOrder: vi.fn(),
   },
   images: { createUploadTicket: vi.fn(), finalizeUpload: vi.fn() } as {
     createUploadTicket: ReturnType<typeof vi.fn>;
@@ -36,7 +36,7 @@ vi.mock("@/features/admin/products/services/container.server", () => ({
 import {
   createProductAction,
   finalizeImageUploadAction,
-  reorderProductAction,
+  setProductOrderAction,
   requestImageUploadAction,
   setProductFeaturedAction,
   setProductStatusAction,
@@ -45,6 +45,7 @@ import {
 import type { AdminProduct, ProductChangeOutcome } from "@/features/admin/products/types";
 
 const ID = "11111111-1111-4111-8111-111111111111";
+const ID2 = "22222222-2222-4222-8222-222222222222";
 const PRODUCT = { id: ID, slug: "new-5mg", name: "New", version: 2 } as AdminProduct;
 
 function outcome(over: Partial<ProductChangeOutcome> = {}) {
@@ -68,11 +69,11 @@ describe("access", () => {
     mocks.requireAdmin.mockRejectedValue(new Error("NEXT_REDIRECT"));
 
     await expect(createProductAction({})).rejects.toThrow("NEXT_REDIRECT");
-    await expect(reorderProductAction(ID, "up")).rejects.toThrow("NEXT_REDIRECT");
+    await expect(setProductOrderAction([ID])).rejects.toThrow("NEXT_REDIRECT");
     await expect(requestImageUploadAction({ contentType: "image/png", size: 1 })).rejects.toThrow();
 
     expect(mocks.products.create).not.toHaveBeenCalled();
-    expect(mocks.products.reorder).not.toHaveBeenCalled();
+    expect(mocks.products.setProductOrder).not.toHaveBeenCalled();
 
     mocks.requireAdmin.mockResolvedValue({ email: "e@example.com", role: "editor" });
     mocks.products.create.mockResolvedValue(outcome());
@@ -163,7 +164,7 @@ describe("update", () => {
   });
 });
 
-describe("archive, restore, featured and reorder", () => {
+describe("archive, restore, featured and whole-order save", () => {
   it("archives, and tells staff it can be restored", async () => {
     mocks.products.archive.mockResolvedValue(outcome());
 
@@ -196,20 +197,51 @@ describe("archive, restore, featured and reorder", () => {
     );
   });
 
-  it("reorders and refreshes the catalog pages", async () => {
-    mocks.products.reorder.mockResolvedValue({
-      success: true,
-      data: { moved: true },
-    });
+  it("saves a whole order and refreshes the catalog pages", async () => {
+    mocks.products.setProductOrder.mockResolvedValue({ success: true, data: { changed: 3 } });
 
-    expect(await reorderProductAction(ID, "down")).toMatchObject({ success: true });
+    expect(await setProductOrderAction([ID, ID2])).toEqual({
+      success: true,
+      message: "Order saved.",
+    });
+    expect(mocks.products.setProductOrder).toHaveBeenCalledWith([ID, ID2], expect.any(Object));
     expect(mocks.revalidateCatalog).toHaveBeenCalledOnce();
   });
 
-  it("refuses a direction that is not up or down", async () => {
-    expect(await reorderProductAction(ID, "sideways" as never)).toMatchObject({ success: false });
-    expect(mocks.products.reorder).not.toHaveBeenCalled();
+  it("does not refresh anything when the order did not change", async () => {
+    mocks.products.setProductOrder.mockResolvedValue({ success: true, data: { changed: 0 } });
+
+    expect(await setProductOrderAction([ID])).toMatchObject({
+      success: true,
+      message: "The order is already saved.",
+    });
+    expect(mocks.revalidateCatalog).not.toHaveBeenCalled();
   });
+
+  it("passes a changed list back with its own code so the screen can offer a reload", async () => {
+    mocks.products.setProductOrder.mockResolvedValue({
+      success: false,
+      code: "LIST_CHANGED",
+      message: "The product list changed while you were reordering. Reload.",
+    });
+
+    expect(await setProductOrderAction([ID])).toMatchObject({
+      success: false,
+      code: "LIST_CHANGED",
+    });
+    expect(mocks.revalidateCatalog).not.toHaveBeenCalled();
+  });
+
+  it.each([[[]], [["not-a-uuid"]], ["nope"], [null], [Array.from({ length: 501 }, () => ID)]])(
+    "refuses an invalid list before calling the service (%#)",
+    async (input) => {
+      expect(await setProductOrderAction(input)).toMatchObject({
+        success: false,
+        code: "VALIDATION_FAILED",
+      });
+      expect(mocks.products.setProductOrder).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("images", () => {

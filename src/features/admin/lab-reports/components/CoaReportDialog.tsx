@@ -14,7 +14,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Field } from "@/features/admin/components/Field";
 import type { CoaActionResult } from "@/features/admin/lab-reports/actions/actionResult";
 import {
   addReportAction,
@@ -33,8 +40,10 @@ import {
   toFieldErrors,
 } from "@/features/admin/lab-reports/validation/coaReport.schema";
 import { COA_LABS } from "@/features/coa/constants/labs";
+import { cn } from "@/utils/cn";
 
 import { CoaFileField } from "./CoaFileField";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
 interface FormValues {
   labId: ReportLab | "";
@@ -57,9 +66,6 @@ interface CoaReportDialogProps {
   /** Absent when adding a report. */
   report?: AdminCoaReport;
 }
-
-const SELECT_CLASS =
-  "border-input bg-background h-9 w-full rounded-md border px-3 text-sm focus-visible:ring-[3px] focus-visible:ring-ring outline-none";
 
 function toValues(report: AdminCoaReport | undefined): FormValues {
   return {
@@ -162,7 +168,15 @@ export function CoaReportDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !isSubmitting && onClose()}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-xl">
+      <DialogContent
+        className="max-h-[92svh] overflow-y-auto sm:max-w-xl"
+        onOpenAutoFocus={(event) => {
+          // Editing: the code is read-only, so start on the first thing that can change.
+          if (!editing) return;
+          event.preventDefault();
+          document.getElementById("coa-lot")?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{editing ? "Edit lab report" : "Add a lab report"}</DialogTitle>
           <DialogDescription>
@@ -175,71 +189,88 @@ export function CoaReportDialog({
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           {summary ? (
-            <p role="alert" className="flex items-start gap-2 text-sm text-red-700">
+            <p role="alert" className="text-danger flex items-start gap-2 text-sm">
               <AlertCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               {summary}
             </p>
           ) : null}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="coa-lab">Laboratory</Label>
+          <Field id="coa-lab" label="Laboratory" error={errors.labId?.message}>
             {editing ? (
               <p id="coa-lab" className="text-sm">
                 {report?.labId ? COA_LABS[report.labId].name : "Another company's report"}
               </p>
             ) : (
-              <select
-                id="coa-lab"
-                className={SELECT_CLASS}
-                aria-invalid={errors.labId ? true : undefined}
-                {...register("labId")}
-              >
-                <option value="">Choose…</option>
-                {Object.values(COA_LABS).map((lab) => (
-                  <option key={lab.id} value={lab.id}>
-                    {lab.name}
-                  </option>
-                ))}
-                <option value={OTHER_LAB}>
-                  Another company&apos;s report (no lab verification)
-                </option>
-              </select>
+              <Controller
+                control={control}
+                name="labId"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger
+                      id="coa-lab"
+                      className="w-full"
+                      aria-invalid={errors.labId ? true : undefined}
+                    >
+                      <SelectValue placeholder="Choose…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.values(COA_LABS).map((lab) => (
+                        <SelectItem key={lab.id} value={lab.id}>
+                          {lab.name}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={OTHER_LAB}>
+                        Another company&apos;s report (no lab verification)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
             )}
-            {errors.labId ? <p className="text-sm text-red-700">{errors.labId.message}</p> : null}
-          </div>
+          </Field>
 
           {isOther ? null : (
-            <div className="space-y-1.5">
-              <Label htmlFor="coa-code">Report code</Label>
+            <Field
+              id="coa-code"
+              label="Report code"
+              hint={editing ? "The code never changes. Add a new report instead." : undefined}
+              error={errors.reportCode?.message}
+            >
               <Input
                 id="coa-code"
                 autoComplete="off"
                 spellCheck={false}
-                className="font-mono"
+                className={cn(
+                  "font-mono",
+                  editing &&
+                    "bg-ink-50 text-ink-700 focus-visible:border-input cursor-default focus-visible:ring-0",
+                )}
                 placeholder={codeExample ? `For example ${codeExample}` : undefined}
                 readOnly={editing}
                 aria-invalid={errors.reportCode ? true : undefined}
                 {...register("reportCode")}
               />
-              {errors.reportCode ? (
-                <p className="text-sm text-red-700">{errors.reportCode.message}</p>
-              ) : null}
-            </div>
+            </Field>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="coa-lot">Lot{isOther ? " (optional)" : ""}</Label>
+            <Field
+              id="coa-lot"
+              label={`Lot${isOther ? " (optional)" : ""}`}
+              error={errors.lot?.message}
+            >
               <Input
                 id="coa-lot"
                 autoComplete="off"
                 aria-invalid={errors.lot ? true : undefined}
                 {...register("lot")}
               />
-              {errors.lot ? <p className="text-sm text-red-700">{errors.lot.message}</p> : null}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="coa-purity">Purity{isOther ? " (optional)" : ""}</Label>
+            </Field>
+            <Field
+              id="coa-purity"
+              label={`Purity${isOther ? " (optional)" : ""}`}
+              error={errors.purity?.message}
+            >
               <Input
                 id="coa-purity"
                 autoComplete="off"
@@ -247,10 +278,7 @@ export function CoaReportDialog({
                 aria-invalid={errors.purity ? true : undefined}
                 {...register("purity")}
               />
-              {errors.purity ? (
-                <p className="text-sm text-red-700">{errors.purity.message}</p>
-              ) : null}
-            </div>
+            </Field>
           </div>
 
           <Controller
@@ -268,8 +296,11 @@ export function CoaReportDialog({
           />
 
           {report?.role === "previous" ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="coa-label">Button label (optional)</Label>
+            <Field
+              id="coa-label"
+              label="Button label (optional)"
+              error={errors.previousLabel?.message}
+            >
               <Input
                 id="coa-label"
                 maxLength={MAX_PREVIOUS_LABEL_LENGTH}
@@ -277,10 +308,7 @@ export function CoaReportDialog({
                 aria-invalid={errors.previousLabel ? true : undefined}
                 {...register("previousLabel")}
               />
-              {errors.previousLabel ? (
-                <p className="text-sm text-red-700">{errors.previousLabel.message}</p>
-              ) : null}
-            </div>
+            </Field>
           ) : null}
 
           <DialogFooter>
@@ -288,7 +316,11 @@ export function CoaReportDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Saving…" : editing ? "Save changes" : "Add report"}
+              <PendingLabel
+                pending={isSubmitting}
+                idle={editing ? "Save changes" : "Add report"}
+                busy="Saving…"
+              />
             </Button>
           </DialogFooter>
         </form>

@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { CoaProductSummary } from "@/features/admin/lab-reports/types";
 
-import { DEFAULT_COA_FILTERS, filterCoaProducts } from "./coaProductList";
+import {
+  DEFAULT_COA_FILTERS,
+  buildCoaListHref,
+  coaListFigures,
+  filterCoaProducts,
+  parseCoaTab,
+} from "./coaProductList";
 
 function summary(name: string, slug: string, currentCount: number): CoaProductSummary {
   return {
@@ -38,5 +44,38 @@ describe("filterCoaProducts", () => {
 
   it("combines the search and the no-COA filter", () => {
     expect(filterCoaProducts(LIST, { search: "mots", noCoaOnly: true })).toHaveLength(0);
+  });
+});
+
+describe("lab reports address and figures", () => {
+  it("only reads filter=none", () => {
+    expect(parseCoaTab("none")).toBe("none");
+    expect(parseCoaTab("x")).toBe("all");
+    expect(parseCoaTab(undefined)).toBe("all");
+  });
+
+  it("builds the address without defaults", () => {
+    expect(buildCoaListHref({ tab: "all", search: "" })).toBe("/admin/lab-reports");
+    expect(buildCoaListHref({ tab: "none", search: " bpc " })).toBe(
+      "/admin/lab-reports?filter=none&q=bpc",
+    );
+  });
+
+  it("counts missing among active products only", () => {
+    const make = (status: string, currentCount: number, hasNoCoa: boolean) =>
+      ({
+        product: { id: "i", name: "n", slug: "s", status, strength: 1, strengthUnit: "mg" },
+        currentCount,
+        labs: [],
+        hasOtherCompanyReport: false,
+        hasNoCoa,
+      }) as CoaProductSummary;
+    expect(
+      coaListFigures([
+        make("active", 2, false),
+        make("active", 0, true),
+        make("archived", 0, true),
+      ]),
+    ).toEqual({ missing: 1, withCurrent: 1, totalCurrent: 2 });
   });
 });

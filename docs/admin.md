@@ -47,8 +47,32 @@ use the authorization-code grant with PKCE, and allow the scopes `openid` and `e
 Tokens live in **httpOnly, Secure, `SameSite=Strict` cookies** set by the server. JavaScript on the
 page never sees them, and nothing is in localStorage. The short-lived state and PKCE cookies used
 during the round trip to Cognito are `SameSite=Lax`, which they must be: a browser does not send a
-Strict cookie when Cognito sends the visitor back (ADR-038). Access and ID tokens last 30 minutes;
-`src/proxy.ts` refreshes them with the refresh token as you browse.
+Strict cookie when Cognito sends the visitor back (ADR-038).
+
+How long a sign-in lasts:
+
+- **Access and ID tokens: 30 minutes.** `src/proxy.ts` refreshes them with the refresh token as you
+  browse, so staff are not interrupted.
+- **Refresh token: 7 days.** This is the setting on the Cognito app client (staging is already at
+  7 days; the production app client must be set to 7 days too before the live release). After 7 days staff sign in
+  again with their password and an MFA code. Cognito's sign-in page cannot skip MFA on a remembered
+  device, so the owner chose "stay signed in for 7 days" instead: sign in once, stay signed in on
+  that browser for a week.
+- **The cookies: 7 days, kept when the browser closes.** `src/lib/admin/sessionCookies.ts` sets an
+  explicit `Max-Age` of 7 days on the token cookies (still httpOnly, Secure, `SameSite=Strict`), so
+  they are persistent cookies that never outlive the token inside them. The library's own default is
+  one year, so without this the cookie would stay for a year after the token had died. The
+  short-lived state and PKCE cookies keep their own 5 minutes and Lax.
+- **The 7 days count from sign-in.** A refresh rewrites the refresh-token cookie with the same
+  value; the proxy leaves an unchanged refresh token alone (`cookiesAfterRefresh`), so browsing does
+  not restart the cookie's clock. If refresh-token rotation is ever switched on in Cognito, the new
+  token is set as a new cookie.
+- **Role changes and turning someone off** still take effect within 30 minutes, when the access
+  token is next refreshed (the Staff screen also signs the person out everywhere). Signing out
+  clears every token cookie.
+
+If the Cognito refresh-token validity is changed, change `ADMIN_SESSION_MAX_AGE_SECONDS` to the same
+number of days.
 
 ## Roles
 
@@ -97,6 +121,76 @@ Passwords and codes never reach the site, so they cannot be logged.
 
 The site calls Cognito through its IAM role (no keys); the exact permissions are in
 [deployment.md](./deployment.md#staff-management-cognito-permission).
+
+## Design system and shell (D51, Phase 1)
+
+The admin looks and behaves the same everywhere because every page is built from one set of parts. Light
+and dark are made of tokens, not `dark:` classes: nothing in the shell, the shared components or the primitives
+uses `dark:` (a test enforces it). See [Light and dark mode](#light-and-dark-mode).
+
+- **Tokens** (`src/app/globals.css`): the site's tokens plus `disabled`, `info` and `neutral-pill`, and the admin
+  type styles as classes: `admin-page-title`, `admin-section-title`, `admin-card-title`, `admin-label`,
+  `admin-hint`, `admin-table-heading`, `admin-kpi`, `admin-data` (Plex Mono).
+- **Primitives** (`src/components/ui`): `card`, `table`, `select`, `dropdown-menu`, `tabs`, `switch`,
+  `radio-group`, `tooltip`, `alert`, on top of the existing ones.
+- **Shared components** (`src/features/admin/components`): `AdminPage` (`list` = `max-w-6xl`, `form` =
+  `max-w-4xl`) and `PageHeader` on every page; `StatusBadge`; `DataTable`; `FilterBar`, `SearchInput`,
+  `StatusTabs`; `EmptyState`; `MetricCard`; `Field`, `FormSection`, `StickySaveBar`; `ConfirmDialog`;
+  `RowActionsMenu`.
+- **One status map** (`constants/statusTone.ts`): label and tone for every order, product, discount and staff
+  status plus "No COA" and "Hidden". It is typed from the existing status types, so adding a status without
+  giving it a tone is a compile error. Red is for destructive actions only; amber means attention.
+- **`DataTable` is a set of composable server-safe pieces**, with no function props. The main cell holds a real
+  `<Link>` (`DataTableRowLink`) whose `::after` covers the row (the row is `relative`), so the whole row is
+  clickable with no JavaScript and keyboard users get an ordinary link. Anything else clickable in a row goes in
+  `DataTableRowActions` or `DataTableInteractive` (`relative z-10`).
+- **Toasts:** `notify.success / info / error` (`utils/notify.ts`); the admin root layout mounts the `Toaster`.
+- **Reversible single-field choices** (`hooks/useReversibleAction`): the control shows the new value at once, the
+  success toast (with **Undo**) appears only after the server confirms, a failure puts the previous value back
+  with an error toast, and Undo runs the reverse through the same path.
+- **Unsaved changes** (`hooks/useUnsavedChangesGuard`): compares the saved and current values, so it warns only
+  after a real change. It covers the browser prompt and in-app links; the browser's Back button inside the app
+  cannot be intercepted reliably in the App Router.
+- **Shell:** a white 248px sidebar from `lg` (a drawer below it) with the groups Dashboard · Sales · Catalog ·
+  Website · Administration (`constants/adminNav.ts`, role gating by `minRole`; a group with nothing visible
+  hides its label), and a 56px top bar with the section name (taken from the path and the nav data, nothing
+  more), "View site" and the user menu (email, role with one line on what it allows, Sign out). The
+  full title lives in each page's `PageHeader`. "Home" is now **Dashboard** (the URL is still `/admin`).
+- **`/admin/ui-kit`:** Owner only, and a 404 whenever `APP_ENV` is `production`. Not in the sidebar. It lists every
+  primitive and shared component with its states for review on staging.
+
+Pages keep their own tables, filters, forms and badges until their phase; Phase 1 changed their frame only.
+
+## Light and dark mode
+
+The admin (only) has three themes: **Light** (the default), **Dark** and **Follow my computer**. Pick one in the
+Account menu (a "Theme" group) or in ⌘K ("Theme: Light / Dark / Follow my computer"). The public site, the Content
+Preview, images, emails and the Cognito sign-in page stay light.
+
+- **Where it is stored:** the cookie `admin_theme` (`light` | `dark` | `system`), one year, `SameSite=Lax`, path
+  `/admin`, readable by script. Per browser; no database item. `src/lib/admin/theme.ts` owns the names and the
+  cookie string.
+- **No flash, no script:** the admin root layout reads the cookie on the server and renders `<html class="dark"
+data-theme="dark">`, or `data-theme="system"`, or `data-theme="light"`. Changing the choice updates `<html>` at once
+  (`ThemeProvider`) and writes the cookie. For "Follow my computer" the same dark tokens apply under
+  `@media (prefers-color-scheme: dark)` when `data-theme="system"`: CSS only. No `next-themes`.
+- **Tokens, not classes:** at the end of `globals.css`, `:root.dark` (and the identical system block) remaps the `ink-*`
+  scale (it runs the other way), the `brand-*` tints and shades, the surfaces (`--ui-background`, `--ui-card`,
+  `--ui-popover`), the primary and destructive buttons, the status colours and the few Tailwind palette colours the
+  admin uses (amber, emerald, sky, red-700). Components use `bg-card`, `bg-popover`, `bg-primary`, `bg-image-well`,
+  `bg-tooltip` and the `ink-*`/`brand-*` classes, so most need no theme code. `color-scheme` follows the theme.
+- **The public site is untouched:** its `<html>` has neither the class nor the attribute, so none of the dark rules
+  match. The surface variables default to the old values (`white`, the logo blue), so light looks exactly as before.
+- **Contrast (WCAG AA):** `src/features/admin/theme/cssTokens.ts` lists every token pair and its minimum; the test in
+  `theme.test.ts` fails below it, in both themes. The dark primary button is brand-600 with white text (6.4:1) and a
+  1px brand-400 edge so the fill itself reaches 3:1 on a card. Red stays only for Erase personal data; amber for
+  attention.
+- **Stays light on purpose:** the Content Preview (`.admin-light` restores the light tokens, a test keeps the two in
+  step), product photos and certificate previews (`bg-image-well` is a white tile in dark), emails and the sign-in
+  page.
+- **Logo:** `public/brand/peptologics-mark-dark.png` is the existing mark with its black lines and white node fills
+  swapped for near-white and the card colour, blue unchanged. Only the admin asks for it (`BrandLogo darkMark`).
+- **Toasts** follow the theme through `AdminToaster` (sonner's `theme` prop).
 
 ## Activity (Phase 6)
 
@@ -169,13 +263,42 @@ To read the log, query `PK = AUDIT#2026-11` in the DynamoDB console.
 `requireAdmin({ role: "editor", mutating: true })` and written to the audit log in the same
 transaction as the change.
 
-**List.** Image, name, strength, price, status (Active, Out of stock, Archived), featured and display
-order. Search by name, filter by status and category, sort. All of it runs over the whole list in the
-browser (about thirty products). The list says which products the home page shows: the first three
-featured active ones in display order (D32).
+**List (D51, Phase 3).** Status tabs with counts (All, Active, Out of stock, Archived), one toolbar (search by
+name or web address, Category, Sort) and a table: thumbnail, name (a real link; the whole row opens the
+product), web address, strength, price, status badge, Featured and a "…" menu (Edit, View on site, Lab
+reports for the Owner, Archive or Restore). The filters live in the address
+(`?status=&category=&q=&sort=`), so a filtered list can be shared or reloaded. The server sends the whole
+list (about thirty products) and filters it. An info line says which products the home page shows: the
+first three featured active ones in display order (D32). Archived rows are muted.
+
+- **Featured, Archive and Restore** save at once through `useReversibleAction`: the row shows the new value
+  straight away, the toast (with **Undo**) appears only after the server confirms, and a failure puts the
+  old value back with an error toast. There is no confirm dialog (all three are reversible). Undo of an
+  archive restores the status the product had: an out-of-stock product goes back to out of stock, not to
+  active. Only the row being saved shows a spinner.
+- **Reorder.** The Reorder button works on the All tab with no search or category filter, sorted by
+  display order; otherwise it is disabled with a tooltip saying why. Reorder mode shows a handle and the
+  position on every row, with **Save order** and **Cancel**; leaving with an unsaved order asks first.
+  Drag with a pointer, or with the keyboard on the handle: Space or Enter picks up, the arrow keys move,
+  Space or Enter drops, Escape cancels, and each step is announced to screen readers. "Move to top" and
+  "Move to bottom" in a row's menu do the same without dragging. Nothing is saved until **Save order**.
+- **Whole-order save** (`setProductOrderAction` / `products.setProductOrder`). The browser sends the ids in
+  their new order. The server requires them to be exactly the current catalog (archived products
+  included), otherwise it answers "The product list changed while you were reordering. Reload." (code
+  `LIST_CHANGED`). Position `i` gets display order `(i + 1) × 10`; only products whose number changes are
+  written, each guarded by its version, in **one transaction** with **one** `product_reordered` audit entry
+  (target `catalog`; `changes.order` lists the names of the products that moved, before and after, first
+  ten). An unchanged order writes nothing. More than 99 changed products is refused ("too many products to
+  reorder in one step"). The public pages are refreshed as for any product change. The earlier
+  one-step up/down action was removed.
 
 **Add and edit** (`/admin/products/new`, `/admin/products/[id]`). One Zod schema is used by the form and
-by the server action. The web address is suggested from the name and vial size (`bpc-157-10mg`) and can
+by the server action. Two columns from `lg`: **Basic information**, **Pricing & specification** and **Photo** on
+the left; **Publishing** (Status, and Featured as a switch), **Web address** and a collapsed **Advanced**
+(Display order, "usually set by dragging in the product list") on the right. A Save bar appears once a value has
+really changed (always on a new product) and leaving with unsaved changes asks first. Saving shows the toast
+"Product saved."; adding goes to the product's page with "Product added.". The "…" menu in the header has View
+on site, Lab reports (Owner) and Archive or Restore, with the same Undo pattern as the list. The web address is suggested from the name and vial size (`bpc-157-10mg`) and can
 be edited. Cost per mg is worked out on save and never typed. The price is typed in dollars and stored as
 cents.
 
@@ -208,8 +331,8 @@ keep working: `image_url` is either `/products/<file>` or `<NEXT_PUBLIC_MEDIA_BA
 upload is off and the form says so.
 
 **Audit actions.** `product_created`, `product_updated` (each changed field as before and after; price in
-cents), `product_archived`, `product_restored`, `product_reordered` and `product_image_uploaded`. There
-is no customer data in any of them.
+cents), `product_archived`, `product_restored`, `product_reordered` (one entry per whole-order save, see above) and
+`product_image_uploaded`. There is no customer data in any of them.
 
 **Settings.** `NEXT_PUBLIC_MEDIA_BUCKET_NAME` and `NEXT_PUBLIC_MEDIA_BASE_URL`. No new variable prefix.
 

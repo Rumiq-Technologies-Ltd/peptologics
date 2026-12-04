@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 
-import { ProductsTable } from "@/features/admin/products/components/ProductsTable";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { ProductsList } from "@/features/admin/products/components/ProductsList";
 import { getProductAdmin } from "@/features/admin/products/services/container.server";
+import { parseProductQuery } from "@/features/admin/products/utils/productList";
 import { requireAdmin } from "@/lib/admin/authorize.server";
 
 export const metadata: Metadata = { title: "Products" };
 
-export default async function AdminProductsPage() {
-  await requireAdmin({ role: "editor" });
+export default async function AdminProductsPage(props: PageProps<"/admin/products">) {
+  const session = await requireAdmin({ role: "editor" });
 
-  const list = await getProductAdmin().products.list();
+  const filters = parseProductQuery(await props.searchParams);
+  const products = await getProductAdmin().products.list();
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <ProductsTable products={list} />
-    </div>
+    <AdminPage width="list">
+      <ProductsList products={products} filters={filters} role={session.role} />
+    </AdminPage>
   );
 }

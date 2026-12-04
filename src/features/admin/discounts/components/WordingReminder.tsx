@@ -1,7 +1,13 @@
+import { InfoIcon } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
 /**
  * The wording rule from the Phase 7 plan, shown beside the label, code and announcement fields
  * (D48). A reminder applied by hand: there is no blocklist (D25). The compliance notices are never
- * hidden or replaced by a discount.
+ * hidden or replaced by a discount. A popover, so the form stays short and the help is one click
+ * away.
  */
 const ROWS: readonly { safe: string; avoid: string }[] = [
   {
@@ -21,36 +27,43 @@ const ROWS: readonly { safe: string; avoid: string }[] = [
 
 export function WordingReminder() {
   return (
-    <details className="border-ink-200 rounded-lg border bg-white p-4 text-sm">
-      <summary className="text-ink-950 cursor-pointer font-medium">
-        Wording reminder for the name, code and announcement
-      </summary>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[32rem] text-left">
-          <thead>
-            <tr className="text-ink-600">
-              <th scope="col" className="pr-4 pb-2 font-medium">
-                Safe
-              </th>
-              <th scope="col" className="pb-2 font-medium">
-                Avoid
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map((row) => (
-              <tr key={row.safe} className="border-ink-100 border-t align-top">
-                <td className="py-2 pr-4">{row.safe}</td>
-                <td className="py-2">{row.avoid}</td>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="ghost" size="sm">
+          <InfoIcon aria-hidden="true" /> Wording reminder
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent aria-label="Wording reminder for the name, code and announcement">
+        <p className="text-ink-950 font-medium">
+          Wording reminder for the name, code and announcement
+        </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left sm:min-w-[28rem]">
+            <thead>
+              <tr className="text-ink-600">
+                <th scope="col" className="pr-4 pb-2 font-medium">
+                  Safe
+                </th>
+                <th scope="col" className="pb-2 font-medium">
+                  Avoid
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-ink-600 mt-3">
-        Code names count as marketing text: plain codes like RESEARCH2026 or LAB15. The compliance
-        notices stay on every page and are never hidden by a discount.
-      </p>
-    </details>
+            </thead>
+            <tbody>
+              {ROWS.map((row) => (
+                <tr key={row.safe} className="border-ink-100 border-t align-top">
+                  <td className="py-2 pr-4">{row.safe}</td>
+                  <td className="py-2">{row.avoid}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-ink-600 mt-3">
+          Code names count as marketing text: plain codes like RESEARCH2026 or LAB15. The compliance
+          notices stay on every page and are never hidden by a discount.
+        </p>
+      </PopoverContent>
+    </Popover>
   );
 }

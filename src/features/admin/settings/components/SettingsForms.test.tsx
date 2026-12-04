@@ -11,6 +11,8 @@ const actions = vi.hoisted(() => ({
   previewComplianceChangeAction: vi.fn(),
 }));
 vi.mock("@/features/admin/settings/actions/settingsActions", () => actions);
+const notify = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }));
+vi.mock("@/features/admin/utils/notify", () => ({ notify }));
 
 import { ComplianceForm } from "@/features/admin/settings/components/ComplianceForm";
 import { PauseForm } from "@/features/admin/settings/components/PauseForm";
@@ -56,6 +58,7 @@ describe("StoreDetailsForm", () => {
     expect(screen.getByText(/Currently used on the site: hello@example\.com\./)).toBeVisible();
 
     actions.saveSettingsAction.mockResolvedValue({ success: false, message: "x", code: "ERROR" });
+    await user.type(screen.getByLabelText("Phone number (optional)"), "555 0100");
     await user.click(screen.getByRole("button", { name: "Save store details" }));
     expect(actions.saveSettingsAction.mock.calls[0]?.[2]).toMatchObject({ contact_email: "" });
   });
@@ -113,14 +116,59 @@ describe("StoreDetailsForm", () => {
     await user.type(screen.getByLabelText("Phone number (optional)"), "+1 555 0100");
     await user.click(screen.getByRole("button", { name: "Save store details" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved. The site follows");
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith("Saved. The site follows within about a minute."),
+    );
     expect(actions.saveSettingsAction).toHaveBeenCalledWith(
       "store",
       0,
       expect.objectContaining({ phone: "+1 555 0100" }),
       false,
     );
-    expect(screen.getByText(/Version 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Last saved/)).toBeInTheDocument();
+    // Saved: the bar goes away and leaving no longer warns.
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+  });
+
+  it("shows the save bar only after a real change, warns on leaving only then, and Discard puts the values back", async () => {
+    const leave = (): boolean => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const user = userEvent.setup();
+    render(<StoreDetailsForm group={edit("store")} fallbackEmail={null} />);
+
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+    expect(leave()).toBe(false);
+
+    const phone = screen.getByLabelText("Phone number (optional)");
+    await user.type(phone, "5");
+    expect(screen.getByRole("region", { name: "Unsaved changes" })).toBeInTheDocument();
+    expect(leave()).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(phone).toHaveValue("");
+    expect(leave()).toBe(false);
+  });
+
+  it("keeps what was typed and shows an error toast when the save is refused", async () => {
+    actions.saveSettingsAction.mockResolvedValue({
+      success: false,
+      code: "ERROR",
+      message: "We could not save this. Please try again.",
+    });
+    const user = userEvent.setup();
+    render(<StoreDetailsForm group={edit("store")} fallbackEmail={null} />);
+
+    await user.type(screen.getByLabelText("Phone number (optional)"), "555 0100");
+    await user.click(screen.getByRole("button", { name: "Save store details" }));
+
+    await waitFor(() =>
+      expect(notify.error).toHaveBeenCalledWith("We could not save this. Please try again."),
+    );
+    expect(notify.success).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Phone number (optional)")).toHaveValue("555 0100");
   });
 
   it("shows the conflict message with a reload button", async () => {
@@ -161,6 +209,26 @@ describe("RecipientsForm", () => {
     expect(
       screen.getByText(/can only be saved after SES accepted a test email/),
     ).toBeInTheDocument();
+  });
+
+  it("shows the rule as two steps: 1 Send a test, 2 Save, with the state of each", async () => {
+    actions.sendTestEmailAction.mockResolvedValue(SENT);
+    const user = userEvent.setup();
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn />);
+
+    const steps = within(screen.getByRole("list", { name: "How to change the recipients" }));
+    expect(steps.getAllByRole("listitem")).toHaveLength(2);
+    expect(steps.getByText("Send a test")).toBeInTheDocument();
+    expect(steps.getByText("Not sent yet for this list.")).toBeInTheDocument();
+    expect(steps.getByText(/This is the saved list/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Addresses, one per line"), "a@peptologics.com");
+    expect(steps.getByText(/Unlocks after a test email/)).toBeInTheDocument();
+    await user.click(steps.getByRole("button", { name: "Send test email" }));
+
+    expect(await steps.findByText(SENT.message)).toBeInTheDocument();
+    expect(steps.getByText(/The test was accepted\. You can save this list\./)).toBeInTheDocument();
+    expect(steps.getByRole("button", { name: "Save recipients" })).toBeEnabled();
   });
 
   it("checks the list before sending a test", async () => {
@@ -210,7 +278,9 @@ describe("RecipientsForm", () => {
         true,
       ),
     );
-    expect(await screen.findByRole("status", { name: "" })).toBeDefined();
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith("Saved. The site follows within about a minute."),
+    );
   });
 
   it("asks for a new test as soon as the list is edited after a successful one", async () => {
@@ -226,6 +296,22 @@ describe("RecipientsForm", () => {
 
     await user.type(field, "{Enter}b@peptologics.com");
     expect(screen.getByRole("button", { name: "Save recipients" })).toBeDisabled();
+  });
+
+  it("disables Send test email, with the reason, on a site where email is off", () => {
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn={false} />);
+
+    const send = screen.getByRole("button", { name: "Send test email" });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription(
+      /Email is off on this site, so a test email cannot be sent here/,
+    );
+    expect(screen.getByRole("button", { name: "Save recipients" })).toBeDisabled();
+  });
+
+  it("keeps Send test email on where email is on", () => {
+    render(<RecipientsForm group={edit("recipients")} fallbackRecipients={[]} emailOn />);
+    expect(screen.getByRole("button", { name: "Send test email" })).toBeEnabled();
   });
 
   it("shows the reason when a test cannot be sent, and stays unsaveable", async () => {
@@ -251,7 +337,7 @@ describe("PauseForm", () => {
     const user = userEvent.setup();
     render(<PauseForm group={edit("pause")} />);
 
-    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.click(screen.getByRole("switch", { name: "Pause inquiries" }));
     await user.click(screen.getByRole("button", { name: "Save and pause inquiries" }));
 
     expect(
@@ -269,7 +355,7 @@ describe("PauseForm", () => {
     const user = userEvent.setup();
     render(<PauseForm group={edit("pause")} />);
 
-    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.click(screen.getByRole("switch", { name: "Pause inquiries" }));
     await user.type(screen.getByLabelText("Message visitors see"), "Back on 5 January.");
     await user.click(screen.getByRole("button", { name: "Save and pause inquiries" }));
 
@@ -286,7 +372,7 @@ describe("PauseForm", () => {
         true,
       ),
     );
-    expect(await screen.findByText("Inquiries are paused now.")).toBeInTheDocument();
+    expect(await screen.findByText("Inquiries are paused")).toBeInTheDocument();
   });
 
   it("sends the end time as UTC, never as a bare local string", async () => {
@@ -298,7 +384,7 @@ describe("PauseForm", () => {
     const user = userEvent.setup();
     render(<PauseForm group={edit("pause")} />);
 
-    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.click(screen.getByRole("switch", { name: "Pause inquiries" }));
     await user.type(screen.getByLabelText("Message visitors see"), "Away");
     await user.type(screen.getByLabelText(/Switch back on by itself/), "2030-01-05T09:00");
     await user.click(screen.getByRole("button", { name: "Save and pause inquiries" }));
@@ -330,9 +416,11 @@ describe("PauseForm", () => {
         })}
       />,
     );
-    expect(screen.getByText("Inquiries are paused now.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Inquiries are paused until you switch the pause off.",
+    );
 
-    await user.click(screen.getByRole("checkbox", { name: "Pause inquiries" }));
+    await user.click(screen.getByRole("switch", { name: "Pause inquiries" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -344,6 +432,40 @@ describe("PauseForm", () => {
       ),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Saved."));
+  });
+
+  it("shows an amber line at the top while paused, with the end time when there is one, and a calm line when on", () => {
+    const { unmount } = render(
+      <PauseForm
+        group={edit("pause", {
+          content: { enabled: true, message: "Away", ends_at: "2030-01-05T09:00:00.000Z" },
+          version: 1,
+          isDefault: false,
+        })}
+      />,
+    );
+    const note = screen.getByRole("status");
+    expect(note).toHaveTextContent(/Inquiries are paused until/);
+    expect(note.className).toContain("amber");
+    unmount();
+
+    render(<PauseForm group={edit("pause")} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Inquiries are on.");
+  });
+
+  it("uses a neutral confirm for turning the pause on: it can be switched off again", async () => {
+    const user = userEvent.setup();
+    render(<PauseForm group={edit("pause")} />);
+
+    await user.click(screen.getByRole("switch", { name: "Pause inquiries" }));
+    await user.type(screen.getByLabelText("Message visitors see"), "Away");
+    await user.click(screen.getByRole("button", { name: "Save and pause inquiries" }));
+
+    const confirm = within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "Pause inquiries",
+    });
+    expect(confirm.className).not.toMatch(/(^|\s)bg-(destructive|danger|red)/);
   });
 });
 
@@ -418,7 +540,9 @@ describe("ComplianceForm", () => {
         true,
       ),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    await waitFor(() =>
+      expect(notify.success).toHaveBeenCalledWith("Saved. The site follows within about a minute."),
+    );
   });
 
   it("cancelling saves nothing", async () => {
@@ -456,7 +580,7 @@ describe("ComplianceForm", () => {
 
     await user.click(screen.getByRole("button", { name: "Review and save" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Nothing to save");
+    await waitFor(() => expect(notify.info).toHaveBeenCalledWith("Nothing to save: no changes."));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

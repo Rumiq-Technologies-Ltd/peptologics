@@ -1,5 +1,7 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { XIcon } from "lucide-react";
@@ -7,13 +9,14 @@ import { XIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Field } from "@/features/admin/components/Field";
 import { saveCustomerTagsAction } from "@/features/admin/customers/actions/customerActions";
 import {
   MAX_CUSTOMER_TAGS,
   MAX_TAG_LENGTH,
   tagSchema,
 } from "@/features/admin/customers/validation/customer.schema";
-import { cn } from "@/utils/cn";
+import { notify } from "@/features/admin/utils/notify";
 
 interface CustomerTagsProps {
   customerId: string;
@@ -26,15 +29,19 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
   const router = useRouter();
   const fieldId = useId();
   const [draft, setDraft] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   function save(next: string[]): void {
-    setMessage(null);
+    setProblem(null);
     startTransition(async () => {
       const result = await saveCustomerTagsAction(customerId, version, next);
-      setMessage({ ok: result.success, text: result.message });
-      if (result.success) setDraft("");
+      if (result.success) {
+        notify.success(result.message);
+        setDraft("");
+      } else {
+        notify.error(result.message);
+      }
       if (result.success || result.code === "VERSION_CONFLICT") router.refresh();
     });
   }
@@ -42,11 +49,11 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
   function add(): void {
     const parsed = tagSchema.safeParse(draft);
     if (!parsed.success) {
-      setMessage({ ok: false, text: parsed.error.issues[0]?.message ?? "Check the tag." });
+      setProblem(parsed.error.issues[0]?.message ?? "Check the tag.");
       return;
     }
     if (tags.includes(parsed.data)) {
-      setMessage({ ok: false, text: "That tag is already on this customer." });
+      setProblem("That tag is already on this customer.");
       return;
     }
     save([...tags, parsed.data]);
@@ -54,13 +61,13 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
 
   return (
     <section
-      className="border-ink-200 rounded-lg border bg-white p-5"
+      className="border-ink-200 bg-card rounded-xl border p-5"
       aria-labelledby="customer-tags"
     >
-      <h2 id="customer-tags" className="text-ink-950 text-base font-semibold">
+      <h2 id="customer-tags" className="admin-card-title">
         Tags
       </h2>
-      <p className="text-ink-600 mt-1 text-xs">
+      <p className="admin-hint mt-1">
         Up to {MAX_CUSTOMER_TAGS} tags of {MAX_TAG_LENGTH} characters. The customers list can be
         filtered by tag.
       </p>
@@ -69,22 +76,30 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
         <p className="text-ink-600 mt-3 text-sm">No tags yet.</p>
       ) : (
         <ul className="mt-3 flex flex-wrap gap-2">
-          {tags.map((tag) => (
-            <li key={tag}>
-              <Badge variant="outline" className="gap-1">
-                {tag}
-                <button
-                  type="button"
-                  className="hover:text-red-700"
-                  aria-label={`Remove the tag ${tag}`}
-                  disabled={pending}
-                  onClick={() => save(tags.filter((existing) => existing !== tag))}
-                >
-                  <XIcon className="size-3" aria-hidden="true" />
-                </button>
-              </Badge>
-            </li>
-          ))}
+          <AnimatePresence initial={false}>
+            {tags.map((tag) => (
+              <m.li
+                key={tag}
+                layout="position"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                <Badge variant="secondary" className="gap-1">
+                  {tag}
+                  <button
+                    type="button"
+                    className="hover:text-ink-950 focus-visible:ring-ring rounded-full focus-visible:ring-2 focus-visible:outline-none"
+                    aria-label={`Remove the tag ${tag}`}
+                    disabled={pending}
+                    onClick={() => save(tags.filter((existing) => existing !== tag))}
+                  >
+                    <XIcon className="size-3" aria-hidden="true" />
+                  </button>
+                </Badge>
+              </m.li>
+            ))}
+          </AnimatePresence>
         </ul>
       )}
 
@@ -96,17 +111,17 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
         }}
       >
         <div className="flex-1">
-          <label htmlFor={fieldId} className="block text-sm font-medium">
-            Add a tag
-          </label>
-          <Input
-            id={fieldId}
-            className="mt-1 bg-white dark:bg-white"
-            value={draft}
-            maxLength={MAX_TAG_LENGTH}
-            onChange={(event) => setDraft(event.target.value)}
-            disabled={pending || tags.length >= MAX_CUSTOMER_TAGS}
-          />
+          <Field id={fieldId} label="Add a tag" error={problem ?? undefined}>
+            <Input
+              id={fieldId}
+              value={draft}
+              maxLength={MAX_TAG_LENGTH}
+              onChange={(event) => setDraft(event.target.value)}
+              disabled={pending || tags.length >= MAX_CUSTOMER_TAGS}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem ? `${fieldId}-error` : undefined}
+            />
+          </Field>
         </div>
         <Button
           type="submit"
@@ -115,13 +130,6 @@ export function CustomerTags({ customerId, version, tags }: CustomerTagsProps) {
           Add
         </Button>
       </form>
-      <p
-        role="status"
-        aria-live="polite"
-        className={cn("mt-2 min-h-5 text-sm", message && !message.ok && "text-red-700")}
-      >
-        {message?.text}
-      </p>
     </section>
   );
 }

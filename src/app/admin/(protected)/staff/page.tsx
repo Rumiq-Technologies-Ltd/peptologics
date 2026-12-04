@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 
-import { InviteStaffForm } from "@/features/admin/staff/components/InviteStaffForm";
+import { Alert } from "@/components/ui/alert";
+import { AdminPage } from "@/features/admin/components/AdminPage";
+import { PageHeader } from "@/features/admin/components/PageHeader";
+import { InviteStaffDialog } from "@/features/admin/staff/components/InviteStaffDialog";
 import { StaffTable } from "@/features/admin/staff/components/StaffTable";
 import { getStaffService } from "@/features/admin/staff/services/container.server";
 import { requireAdmin } from "@/lib/admin/authorize.server";
@@ -14,34 +17,24 @@ export default async function AdminStaffPage() {
   const result = service ? await service.list({ sub: session.sub }) : null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
-      <div>
-        <h1 className="text-ink-950 text-2xl font-bold">Staff</h1>
-        <p className="text-ink-700 mt-2 text-sm">
-          Invite people, change their role, or turn them off. A role change or turn-off signs the
-          person out everywhere and takes effect within 30 minutes.
-        </p>
-      </div>
+    <AdminPage width="list">
+      <PageHeader
+        title="Staff"
+        description="Invite people, change their role, or turn them off. A role change or turn-off signs the person out everywhere and takes effect within 30 minutes."
+        actions={service ? <InviteStaffDialog /> : undefined}
+      />
 
       {!result ? (
-        <p role="alert" className="text-ink-700 text-sm">
+        <Alert tone="info" role="alert">
           Staff management is not set up in this environment.
-        </p>
+        </Alert>
+      ) : result.success ? (
+        <StaffTable members={result.data} />
       ) : (
-        <>
-          <InviteStaffForm />
-          {result.success ? (
-            <StaffTable members={result.data} />
-          ) : (
-            <p
-              role="alert"
-              className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900"
-            >
-              {result.message}
-            </p>
-          )}
-        </>
+        <Alert tone="danger" role="alert">
+          {result.message}
+        </Alert>
       )}
-    </div>
+    </AdminPage>
   );
 }

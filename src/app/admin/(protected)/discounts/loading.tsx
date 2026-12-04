@@ -1,15 +1,19 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AdminLoading,
+  SkeletonFilterBar,
+  SkeletonPageHeader,
+  SkeletonTable,
+  SkeletonTabs,
+} from "@/features/admin/components/AdminSkeleton";
 
+/** Discounts list: header, status tabs, filters and the table. */
 export default function DiscountsLoading() {
   return (
-    <div className="mx-auto max-w-6xl" aria-busy="true" aria-label="Loading discounts">
-      <Skeleton className="h-8 w-40" />
-      <Skeleton className="mt-6 h-6 w-64" />
-      <div className="mt-4 space-y-2">
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} className="h-16 w-full" />
-        ))}
-      </div>
-    </div>
+    <AdminLoading width="list" label="Loading discounts">
+      <SkeletonPageHeader actions />
+      <SkeletonTabs count={6} />
+      <SkeletonFilterBar />
+      <SkeletonTable rows={5} columns={5} />
+    </AdminLoading>
   );
 }

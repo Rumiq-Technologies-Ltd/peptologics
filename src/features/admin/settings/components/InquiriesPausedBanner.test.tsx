@@ -18,7 +18,7 @@ describe("InquiriesPausedBanner", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Inquiries are paused.");
     expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
       "href",
-      "/admin/settings",
+      "/admin/settings/inquiries",
     );
   });
 

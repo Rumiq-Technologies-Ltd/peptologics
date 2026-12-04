@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
 
 import { Button } from "@/components/ui/button";
@@ -20,13 +20,17 @@ import {
 
 import {
   ConfirmDialog,
-  Field,
   focusSoon,
+  reportOutcome,
   ResultNote,
   SavedStatus,
   serverFieldErrors,
   SettingsCard,
 } from "./SettingsParts";
+import { Field } from "@/features/admin/components/Field";
+import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
+import { PendingLabel } from "@/features/admin/components/PendingLabel";
+import { UnsavedMarker } from "@/features/admin/components/UnsavedMarker";
 
 const SUMMARY_ID = "settings-compliance-summary";
 
@@ -44,6 +48,7 @@ function inputFrom(group: GroupEdit<"compliance">): ComplianceInput {
  */
 export function ComplianceForm({ group: initial }: { group: GroupEdit<"compliance"> }) {
   const [group, setGroup] = useState(initial);
+  const [baseline, setBaseline] = useState(() => inputFrom(initial));
   const [result, setResult] = useState<SettingsActionResult | null>(null);
   const [pending, setPending] = useState<{
     values: ComplianceInput;
@@ -59,8 +64,10 @@ export function ComplianceForm({ group: initial }: { group: GroupEdit<"complianc
     handleSubmit,
     reset,
     setError,
+    control,
     formState: { errors },
   } = form;
+  const changed = useUnsavedChangesGuard(baseline, useWatch({ control }));
 
   const onSubmit = handleSubmit(async (values) => {
     setResult(null);
@@ -72,12 +79,12 @@ export function ComplianceForm({ group: initial }: { group: GroupEdit<"complianc
           setError(path as keyof ComplianceInput, { type: "server", message });
         }
         setResult(outcome);
+        reportOutcome(outcome);
         focusSoon(SUMMARY_ID);
         return;
       }
       if (outcome.preview.changes.length === 0) {
-        setResult({ success: true, message: "Nothing to save: no changes.", group });
-        focusSoon(SUMMARY_ID);
+        reportOutcome({ success: true, message: "Nothing to save: no changes." });
         return;
       }
       setPending({ values, preview: outcome.preview });
@@ -95,10 +102,12 @@ export function ComplianceForm({ group: initial }: { group: GroupEdit<"complianc
       if (outcome.success) {
         const saved = outcome.group as GroupEdit<"compliance">;
         setGroup(saved);
+        setBaseline(inputFrom(saved));
         reset(inputFrom(saved));
       }
       setResult(outcome);
-      focusSoon(SUMMARY_ID);
+      reportOutcome(outcome);
+      if (!outcome.success) focusSoon(SUMMARY_ID);
     } finally {
       setBusy(false);
     }
@@ -158,9 +167,17 @@ export function ComplianceForm({ group: initial }: { group: GroupEdit<"complianc
             {...register("reminder_days", { valueAsNumber: true })}
           />
         </Field>
-        <Button type="submit" disabled={busy}>
-          {busy && !pending ? "Checking…" : "Review and save"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={busy}>
+            <PendingLabel pending={busy && !pending} idle="Review and save" busy="Checking…" />
+          </Button>
+          <UnsavedMarker show={changed} />
+          {changed ? (
+            <Button type="button" variant="ghost" onClick={() => reset(baseline)}>
+              Discard
+            </Button>
+          ) : null}
+        </div>
       </form>
       <ConfirmDialog
         open={pending !== null}

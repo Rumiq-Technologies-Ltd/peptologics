@@ -1,20 +1,24 @@
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AdminLoading,
+  SkeletonCard,
+  SkeletonPageHeader,
+} from "@/features/admin/components/AdminSkeleton";
 
+/** One order: header with its actions, items and details on the left, notes on the right. */
 export default function OrderLoading() {
   return (
-    <div className="mx-auto max-w-6xl" aria-busy="true" aria-label="Loading order">
-      <Skeleton className="h-6 w-24" />
-      <Skeleton className="mt-4 h-8 w-48" />
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_22rem]">
+    <AdminLoading width="list" label="Loading the order">
+      <SkeletonPageHeader back actions />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-6">
-          <Skeleton className="h-64" />
-          <Skeleton className="h-48" />
+          <SkeletonCard lines={4} />
+          <SkeletonCard lines={5} />
         </div>
         <div className="space-y-6">
-          <Skeleton className="h-32" />
-          <Skeleton className="h-56" />
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={4} />
         </div>
       </div>
-    </div>
+    </AdminLoading>
   );
 }

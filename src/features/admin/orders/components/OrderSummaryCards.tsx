@@ -5,7 +5,7 @@ import { formatCurrencyExact } from "@/utils/formatCurrency";
 
 import { LocalTime } from "./LocalTime";
 
-const CARD = "border-ink-200 rounded-lg border bg-white p-5";
+const CARD = "border-ink-200 rounded-lg border bg-card p-5";
 const HEADING = "text-ink-950 text-base font-semibold";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -99,9 +99,9 @@ export function OrderLinesCard({ order, lines }: { order: AdminOrder; lines: Adm
         tabIndex={0}
         className="mt-3 overflow-x-auto"
       >
-        <table className="w-full min-w-[32rem] text-left text-sm">
+        <table className="w-full min-w-[32rem] text-left text-sm max-sm:block max-sm:min-w-0">
           <caption className="sr-only">Items in this order</caption>
-          <thead className="border-ink-200 text-ink-600 border-b text-xs uppercase">
+          <thead className="border-ink-200 text-ink-600 border-b text-xs uppercase max-sm:hidden">
             <tr>
               <th scope="col" className="py-2 pr-3">
                 Product
@@ -120,16 +120,39 @@ export function OrderLinesCard({ order, lines }: { order: AdminOrder; lines: Adm
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {lines.map((line) => (
-              <tr key={line.productId} className="border-ink-100 border-b last:border-0">
-                <th scope="row" className="py-2 pr-3 font-medium">
+              <tr
+                key={line.productId}
+                className="border-ink-100 border-b last:border-0 max-sm:block max-sm:py-2"
+              >
+                <th scope="row" className="py-2 pr-3 font-medium max-sm:block max-sm:py-0.5">
                   {line.productName}
                 </th>
-                <td className="py-2 pr-3">{line.strengthMg} mg</td>
-                <td className="py-2 pr-3 text-right">{line.quantity}</td>
-                <td className="py-2 pr-3 text-right">{formatCurrencyExact(line.unitPriceCents)}</td>
-                <td className="py-2 text-right">{formatCurrencyExact(line.subtotalCents)}</td>
+                <td
+                  data-label="Strength"
+                  className="max-sm:before:text-ink-600 py-2 pr-3 max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                >
+                  {line.strengthMg} mg
+                </td>
+                <td
+                  data-label="Qty"
+                  className="max-sm:before:text-ink-600 py-2 pr-3 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                >
+                  {line.quantity}
+                </td>
+                <td
+                  data-label="Unit price"
+                  className="max-sm:before:text-ink-600 py-2 pr-3 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                >
+                  {formatCurrencyExact(line.unitPriceCents)}
+                </td>
+                <td
+                  data-label="Line total"
+                  className="max-sm:before:text-ink-600 py-2 text-right max-sm:flex max-sm:justify-between max-sm:gap-3 max-sm:py-0.5 max-sm:before:text-xs max-sm:before:content-[attr(data-label)]"
+                >
+                  {formatCurrencyExact(line.subtotalCents)}
+                </td>
               </tr>
             ))}
           </tbody>

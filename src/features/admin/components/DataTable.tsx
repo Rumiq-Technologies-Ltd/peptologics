@@ -3,17 +3,12 @@ import type { LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import type { TableBody } from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/utils/cn";
 
 import { EmptyState } from "./EmptyState";
+import { MotionBody, MotionRow } from "./DataTableMotion";
 
 /**
  * Composable table pieces (D51). All server-component safe: no state, no handlers, no function
@@ -60,20 +55,29 @@ export function DataTableHeadCell({
 }
 
 export function DataTableBody({ className, ...props }: ComponentProps<typeof TableBody>) {
-  return <TableBody className={cn("max-sm:block", className)} {...props} />;
+  return <MotionBody className={cn("max-sm:block", className)} {...props} />;
 }
 
-export function DataTableRow({ className, ...props }: ComponentProps<typeof TableRow>) {
-  return (
-    <TableRow
-      className={cn(
-        "hover:bg-ink-50 has-[a:focus-visible]:bg-ink-50",
-        // A phone card: the first cell leaves room for the row's "…" menu at the top right.
-        "max-sm:block max-sm:px-4 max-sm:py-3 max-sm:[&>td:first-child]:pr-10",
-        className,
-      )}
-      {...props}
-    />
+/**
+ * A row. It fades out when it leaves and in when it returns, and the rows below move smoothly
+ * (`animated={false}` turns that off for a row something else moves, such as a drag-to-reorder
+ * row).
+ */
+export function DataTableRow({
+  className,
+  animated = true,
+  ...props
+}: ComponentProps<typeof TableRow> & { animated?: boolean }) {
+  const classes = cn(
+    "hover:bg-ink-50 has-[a:focus-visible]:bg-ink-50",
+    // A phone card: the first cell leaves room for the row's "…" menu at the top right.
+    "max-sm:block max-sm:px-4 max-sm:py-3 max-sm:[&>td:first-child]:pr-10",
+    className,
+  );
+  return animated ? (
+    <MotionRow className={classes} {...props} />
+  ) : (
+    <TableRow className={classes} {...props} />
   );
 }
 

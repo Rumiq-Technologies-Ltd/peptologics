@@ -77,6 +77,7 @@ function SortableProductRow({
 
   return (
     <DataTableRow
+      animated={false}
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(

@@ -1,5 +1,7 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightIcon, ExternalLinkIcon, PlusIcon } from "lucide-react";
@@ -35,6 +37,21 @@ interface CommandMenuProps {
  * one request at a time: if a search is still running, only the latest text waits for it. The
  * server checks the role again and decides which groups are searched.
  */
+/** One group of the palette's list. It fades in and out and slides to its place as the list changes. */
+function GroupMotion({ children }: { children: React.ReactNode }) {
+  return (
+    <m.div
+      layout="position"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.15 }}
+    >
+      {children}
+    </m.div>
+  );
+}
+
 export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }: CommandMenuProps) {
   const router = useRouter();
   const { start } = usePendingNavigation();
@@ -148,46 +165,57 @@ export default function CommandMenu({ role, open, onOpenChange, returnFocusTo }:
           <p className="text-ink-600 px-2 py-2 text-xs">Type 2 or more characters to search.</p>
         ) : null}
 
-        {(["Go to", "Actions"] as const).map((name) =>
-          groups[name].length > 0 ? (
-            <CommandGroup key={name} heading={name}>
-              {groups[name].map((entry) => (
-                <CommandItem key={entry.id} value={entry.id} onSelect={() => go(entry)}>
-                  {name === "Actions" ? (
-                    entry.external ? (
-                      <ExternalLinkIcon aria-hidden="true" className="text-ink-600 size-4" />
-                    ) : (
-                      <PlusIcon aria-hidden="true" className="text-ink-600 size-4" />
-                    )
-                  ) : (
-                    <ArrowRightIcon aria-hidden="true" className="text-ink-600 size-4" />
-                  )}
-                  <span>{name === "Go to" ? `Go to ${entry.label}` : entry.label}</span>
-                  {entry.external ? <span className="sr-only"> (opens in a new tab)</span> : null}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          ) : null,
-        )}
+        {/* Groups appear, leave and reorder smoothly as the text changes; the keys keep them steady. */}
+        <AnimatePresence initial={false}>
+          {(["Go to", "Actions"] as const).map((name) =>
+            groups[name].length > 0 ? (
+              <GroupMotion key={name}>
+                <CommandGroup heading={name}>
+                  {groups[name].map((entry) => (
+                    <CommandItem key={entry.id} value={entry.id} onSelect={() => go(entry)}>
+                      {name === "Actions" ? (
+                        entry.external ? (
+                          <ExternalLinkIcon aria-hidden="true" className="text-ink-600 size-4" />
+                        ) : (
+                          <PlusIcon aria-hidden="true" className="text-ink-600 size-4" />
+                        )
+                      ) : (
+                        <ArrowRightIcon aria-hidden="true" className="text-ink-600 size-4" />
+                      )}
+                      <span>{name === "Go to" ? `Go to ${entry.label}` : entry.label}</span>
+                      {entry.external ? (
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      ) : null}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </GroupMotion>
+            ) : null,
+          )}
 
-        {found.map((group) => (
-          <CommandGroup key={group.type} heading={group.label}>
-            {group.results.map((result) => (
-              <CommandItem
-                key={`${group.type}:${result.id}`}
-                value={`${group.type}:${result.id}`}
-                onSelect={() => go(result)}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{result.title}</span>
-                  {result.subtitle ? (
-                    <span className="text-ink-600 block truncate text-xs">{result.subtitle}</span>
-                  ) : null}
-                </span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
+          {found.map((group) => (
+            <GroupMotion key={group.type}>
+              <CommandGroup heading={group.label}>
+                {group.results.map((result) => (
+                  <CommandItem
+                    key={`${group.type}:${result.id}`}
+                    value={`${group.type}:${result.id}`}
+                    onSelect={() => go(result)}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{result.title}</span>
+                      {result.subtitle ? (
+                        <span className="text-ink-600 block truncate text-xs">
+                          {result.subtitle}
+                        </span>
+                      ) : null}
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </GroupMotion>
+          ))}
+        </AnimatePresence>
 
         {searched && searching ? (
           <p className="text-ink-600 px-2 py-2 text-xs" role="status">

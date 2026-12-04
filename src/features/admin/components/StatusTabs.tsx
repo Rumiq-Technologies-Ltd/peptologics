@@ -1,5 +1,7 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 
 import { cn } from "@/utils/cn";
@@ -45,9 +47,17 @@ export function StatusTabs({ tabs, label }: { tabs: readonly StatusTab[]; label:
               >
                 {tab.label}
                 {tab.count !== undefined ? (
-                  <span className="bg-ink-100 text-ink-700 rounded-full px-1.5 py-0.5 text-xs tabular-nums">
-                    {tab.count}
-                  </span>
+                  // A count that changes fades in, in a pill of fixed shape, so nothing jumps.
+                  <AnimatePresence initial={false}>
+                    <m.span
+                      key={tab.count}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="bg-ink-100 text-ink-700 rounded-full px-1.5 py-0.5 text-xs tabular-nums"
+                    >
+                      {tab.count}
+                    </m.span>
+                  </AnimatePresence>
                 ) : null}
               </Link>
             </li>

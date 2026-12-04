@@ -1,5 +1,8 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
+
 import { Button } from "@/components/ui/button";
 import { PendingLabel } from "@/features/admin/components/PendingLabel";
 
@@ -21,23 +24,30 @@ export function StickySaveBar({
   saveLabel = "Save",
   onDiscard,
 }: StickySaveBarProps) {
-  if (!dirty) return null;
-
+  // It slides up when there is a real change and away after a save or when the change is undone.
   return (
-    <div
-      role="region"
-      aria-label="Unsaved changes"
-      className="border-ink-200 shadow-panel sticky bottom-4 z-30 mt-6 flex items-center justify-between gap-3 rounded-xl border bg-white px-4 py-3"
-    >
-      <p className="text-ink-950 text-sm font-medium">Unsaved changes</p>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" onClick={onDiscard} disabled={saving}>
-          Discard
-        </Button>
-        <Button type="submit" form={formId} disabled={saving}>
-          <PendingLabel pending={saving} idle={saveLabel} busy="Saving…" />
-        </Button>
-      </div>
-    </div>
+    <AnimatePresence initial={false}>
+      {dirty ? (
+        <m.div
+          key="save-bar"
+          role="region"
+          aria-label="Unsaved changes"
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 24 }}
+          className="border-ink-200 shadow-panel sticky bottom-4 z-30 mt-6 flex items-center justify-between gap-3 rounded-xl border bg-white px-4 py-3"
+        >
+          <p className="text-ink-950 text-sm font-medium">Unsaved changes</p>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" onClick={onDiscard} disabled={saving}>
+              Discard
+            </Button>
+            <Button type="submit" form={formId} disabled={saving}>
+              <PendingLabel pending={saving} idle={saveLabel} busy="Saving…" />
+            </Button>
+          </div>
+        </m.div>
+      ) : null}
+    </AnimatePresence>
   );
 }

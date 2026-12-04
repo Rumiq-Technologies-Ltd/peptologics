@@ -1,5 +1,7 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -104,15 +106,18 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
             No lab report yet. This product shows no COA on Lab Testing. {add} to publish it.
           </OneLine>
         ) : (
-          current.map((report) => (
-            <ReportCard
-              key={report.id}
-              productId={product.id}
-              report={report}
-              lastCurrent={current.length === 1}
-              onEdit={() => setDialog({ kind: "edit", report })}
-            />
-          ))
+          <AnimatePresence initial={false}>
+            {current.map((report) => (
+              <CardMotion key={report.id}>
+                <ReportCard
+                  productId={product.id}
+                  report={report}
+                  lastCurrent={current.length === 1}
+                  onEdit={() => setDialog({ kind: "edit", report })}
+                />
+              </CardMotion>
+            ))}
+          </AnimatePresence>
         )}
       </Section>
 
@@ -151,15 +156,18 @@ export function ProductReportsManager({ detail, uploadEnabled }: ProductReportsM
               Archived ({archived.length})
             </summary>
             <div className="mt-3 space-y-3">
-              {archived.map((report) => (
-                <ReportCard
-                  key={report.id}
-                  productId={product.id}
-                  report={report}
-                  canSetPrevious={eligiblePreviousIds.includes(report.id)}
-                  onSetPrevious={() => setDialog({ kind: "previous", report })}
-                />
-              ))}
+              <AnimatePresence initial={false}>
+                {archived.map((report) => (
+                  <CardMotion key={report.id}>
+                    <ReportCard
+                      productId={product.id}
+                      report={report}
+                      canSetPrevious={eligiblePreviousIds.includes(report.id)}
+                      onSetPrevious={() => setDialog({ kind: "previous", report })}
+                    />
+                  </CardMotion>
+                ))}
+              </AnimatePresence>
             </div>
           </details>
         )}
@@ -211,6 +219,20 @@ function Section({
       </h2>
       <div className="mt-3 space-y-3">{children}</div>
     </section>
+  );
+}
+
+/** A report card that fades out when it leaves a list, and in when it arrives or returns. */
+function CardMotion({ children }: { children: React.ReactNode }) {
+  return (
+    <m.div
+      layout="position"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+    >
+      {children}
+    </m.div>
   );
 }
 

@@ -30,6 +30,7 @@ import {
 import { Field } from "@/features/admin/components/Field";
 import { useUnsavedChangesGuard } from "@/features/admin/hooks/useUnsavedChangesGuard";
 import { PendingLabel } from "@/features/admin/components/PendingLabel";
+import { UnsavedMarker } from "@/features/admin/components/UnsavedMarker";
 
 const SUMMARY_ID = "settings-compliance-summary";
 
@@ -170,13 +171,11 @@ export function ComplianceForm({ group: initial }: { group: GroupEdit<"complianc
           <Button type="submit" disabled={busy}>
             <PendingLabel pending={busy && !pending} idle="Review and save" busy="Checking…" />
           </Button>
+          <UnsavedMarker show={changed} />
           {changed ? (
-            <>
-              <span className="text-warning text-xs font-medium">Unsaved changes</span>
-              <Button type="button" variant="ghost" onClick={() => reset(baseline)}>
-                Discard
-              </Button>
-            </>
+            <Button type="button" variant="ghost" onClick={() => reset(baseline)}>
+              Discard
+            </Button>
           ) : null}
         </div>
       </form>

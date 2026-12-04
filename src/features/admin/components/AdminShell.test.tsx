@@ -93,4 +93,21 @@ describe("AdminShell", () => {
     );
     expect(screen.getByRole("banner")).toHaveAttribute("data-admin-topbar");
   });
+
+  it("keeps the top bar at the top of the screen while the page scrolls, above the page content", () => {
+    render(
+      <AdminShell email="owner@example.com" role="owner">
+        <p>x</p>
+      </AdminShell>,
+    );
+    const bar = screen.getByRole("banner");
+    expect(bar.className).toContain("sticky");
+    expect(bar.className).toContain("top-0");
+    expect(bar.className).toContain("z-40");
+    // White, with the existing bottom border, so content scrolls cleanly under it.
+    expect(bar.className).toContain("bg-white");
+    expect(bar.className).toContain("border-b");
+    // Dialogs, sheets and menus (z-50) still sit above it.
+    expect(bar.className).not.toMatch(/z-(50|\[)/);
+  });
 });

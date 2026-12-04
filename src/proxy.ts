@@ -5,6 +5,7 @@ import { getAdminAuth } from "@/lib/admin/cognito.server";
 import { buildAdminCsp, mediaUploadOrigin } from "@/lib/admin/csp";
 import { AWS_REGION } from "@/lib/aws/config";
 import { ADMIN_PATHS } from "@/lib/admin/paths";
+import { cookiesAfterRefresh } from "@/lib/admin/sessionCookies";
 import { adminEnabled, env } from "@/lib/env";
 
 /** A path no route matches, so a rewrite to it is a plain 404. */
@@ -59,7 +60,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   requestHeaders.set("content-security-policy", csp);
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  for (const cookie of refreshed.cookies.getAll()) response.cookies.set(cookie);
+  // A refresh must not restart the refresh-token cookie's 7 days: set only what really changed.
+  const before = new Map(request.cookies.getAll().map(({ name, value }) => [name, value]));
+  for (const cookie of cookiesAfterRefresh(refreshed.cookies.getAll(), before)) {
+    response.cookies.set(cookie);
+  }
   response.headers.set("content-security-policy", csp);
 
   return response;

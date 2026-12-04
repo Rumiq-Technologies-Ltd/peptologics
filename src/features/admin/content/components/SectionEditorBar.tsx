@@ -41,7 +41,7 @@ export function SectionEditorBar({
   onRestore,
 }: SectionEditorBarProps) {
   return (
-    <header className="border-ink-200 shadow-panel sticky top-0 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border bg-white px-4 py-3">
+    <header className="border-ink-200 shadow-panel sticky top-14 z-30 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border bg-white px-4 py-3">
       <div className="min-w-0">
         <nav aria-label="Breadcrumb">
           <ol className="text-ink-600 flex flex-wrap items-center gap-1 text-sm">

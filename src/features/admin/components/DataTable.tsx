@@ -45,7 +45,7 @@ export function DataTable({ className, ...props }: ComponentProps<typeof Table>)
 
 export function DataTableHeader({ children }: { children: ReactNode }) {
   return (
-    <TableHeader className="sticky top-0 z-10 max-sm:hidden">
+    <TableHeader className="sticky top-14 z-10 max-sm:hidden">
       <TableRow>{children}</TableRow>
     </TableHeader>
   );

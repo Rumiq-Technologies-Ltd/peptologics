@@ -298,6 +298,8 @@ describe("SectionForm header bar", () => {
 
     const bar = screen.getByRole("banner");
     expect(bar.className).toContain("sticky");
+    // Below the 56px admin top bar, never under it.
+    expect(bar.className).toContain("top-14");
     expect(within(bar).getByRole("heading", { level: 1, name: "Top of the page" })).toBeVisible();
     const crumbs = within(bar).getByRole("navigation", { name: "Breadcrumb" });
     expect(within(crumbs).getByRole("link", { name: "Content" })).toHaveAttribute(

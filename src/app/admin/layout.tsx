@@ -29,7 +29,10 @@ export default function AdminRootLayout({ children }: LayoutProps<"/admin">) {
   if (!adminEnabled) notFound();
 
   return (
-    <html lang="en" className={`${displaySans.variable} ${plexMono.variable} h-full antialiased`}>
+    <html
+      lang="en" // `scroll-pt-16`: a focused field or an anchor jump never lands under the sticky top bar (56px).
+      className={`${displaySans.variable} ${plexMono.variable} h-full scroll-pt-16 antialiased`}
+    >
       <body className="min-h-full">
         <a
           href="#admin-main"
